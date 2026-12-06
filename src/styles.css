@@ -13451,6 +13451,21 @@ body,
   grid-column: 1 / -1;
 }
 
+.catalog-product-editor-page .has-barcode-field .catalog-field-productCode {
+  grid-column: 1;
+  align-content: start;
+}
+
+.catalog-field-barcodes > div {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.catalog-field-barcodes output {
+  overflow-wrap: anywhere;
+}
+
 .catalog-field input,
 .catalog-field select,
 .catalog-field textarea {
