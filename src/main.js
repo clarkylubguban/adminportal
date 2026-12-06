@@ -531,7 +531,8 @@ let inventoryLocations = [];
 let inventoryMovements = [];
 let inventoryLoadState = shouldLoadSupabaseOrders ? "idle" : "empty";
 let inventoryLoadError = "";
-let hasLoadedInventory = false;
+let inventoryRouteKey = null;
+let inventoryRequestId = 0;
 let inventoryView = "stock";
 let inventoryQuery = "";
 let inventoryLocationFilter = "all";
@@ -820,7 +821,20 @@ function render() {
   if (purchasingSuppliersEffectiveAccessLoadState === "idle") window.setTimeout(loadPurchasingSuppliersEffectiveAccess, 0);
   if (currentRoute === "Settings" && staffLoadState === "idle") window.setTimeout(loadStaffUsers, 0);
   if (currentRoute === "Settings" && employeeTempAccessLoadState === "idle") window.setTimeout(loadEmployeeTemporaryAccess, 0);
-  if (getRoutePath() === "/catalog/inventory" && inventoryLoadState === "idle") window.setTimeout(loadInventory, 0);
+  const inventoryRoute = getRoutePath() === "/catalog/inventory" ? window.location.search : null;
+  if (inventoryRoute !== inventoryRouteKey) {
+    inventoryRouteKey = inventoryRoute;
+    if (inventoryRoute !== null) {
+      const search = new URLSearchParams(inventoryRoute).get("q");
+      if (search !== null) {
+        inventoryQuery = search;
+        inventoryView = "stock";
+        inventoryStockStateFilter = "all";
+        inventoryLocationFilter = "all";
+      }
+      loadInventory();
+    }
+  }
   if (getRoutePath() === "/catalog/purchasing" && purchasingLoadState === "idle") window.setTimeout(loadPurchaseOrders, 0);
   if (getRoutePath() === "/catalog/suppliers" && supplierLoadState === "idle") window.setTimeout(loadSuppliers, 0);
 
@@ -1546,7 +1560,6 @@ function startAdminDataLoading() {
   loadCatalogProducts();
   loadProductCategories();
   loadBrands();
-  loadInventory();
   loadSuppliers();
   loadPurchaseOrders();
   loadWorkboardEffectiveAccess();
@@ -1682,14 +1695,14 @@ async function loadBrands() {
   }
 }
 
-async function loadInventory({ force = false } = {}) {
-  if (!force && hasLoadedInventory && inventoryLoadState !== "loading") return;
-  hasLoadedInventory = true;
+async function loadInventory() {
+  const requestId = ++inventoryRequestId;
   inventoryLoadState = "loading";
   inventoryLoadError = "";
 
   try {
     const result = await getAdminInventory(adminAuthSession);
+    if (requestId !== inventoryRequestId) return;
     inventoryRows = Array.isArray(result?.rows) ? result.rows : [];
     inventoryLocations = Array.isArray(result?.locations) ? result.locations : [];
     inventoryMovements = Array.isArray(result?.movements) ? result.movements : [];
@@ -1700,6 +1713,7 @@ async function loadInventory({ force = false } = {}) {
       inventoryReceiveDrawer = createClosedInventoryReceiveDrawer();
     }
   } catch (error) {
+    if (requestId !== inventoryRequestId) return;
     console.error("Unable to apply inventory.", error);
     inventoryRows = [];
     inventoryLocations = [];
@@ -1707,7 +1721,7 @@ async function loadInventory({ force = false } = {}) {
     inventoryLoadState = "error";
     inventoryLoadError = error.message || "Unable to load inventory records.";
   } finally {
-    render();
+    if (requestId === inventoryRequestId) render();
   }
 }
 
@@ -7264,6 +7278,7 @@ function renderInventoryPage() {
           <p class="subtitle">${inventoryView === "movements" ? "Complete audit trail of every quantity change across catalog-linked variants." : "Control physical stock without editing quantities directly. Every change creates a stock movement."}</p>
         </div>
         <div class="inventory-heading-actions">
+          <button class="note-button" data-inventory-refresh type="button" ${inventoryLoadState === "loading" ? "disabled" : ""}>Refresh inventory</button>
           <button class="note-button" data-inventory-parked="stock-count" type="button" disabled>Stock Count</button>
           ${inventoryView === "stock" ? `<button class="primary-button" data-inventory-open-receive type="button" ${canReceive && visibleRows.length ? "" : "disabled"}>+ Receive Stock</button>` : `<button class="note-button" data-inventory-export type="button" disabled>Export CSV</button>`}
         </div>
@@ -7718,8 +7733,7 @@ async function submitInventoryReceive() {
       reason: inventoryReceiveDrawer.reason,
     }, adminAuthSession);
     inventoryReceiveDrawer = { ...createClosedInventoryReceiveDrawer(), status: "success" };
-    hasLoadedInventory = false;
-    await loadInventory({ force: true });
+    await loadInventory();
   } catch (error) {
     console.error("Unable to receive inventory stock.", error);
     inventoryReceiveDrawer = { ...inventoryReceiveDrawer, status: "idle", error: error.message || "Receive Stock failed." };
@@ -12838,6 +12852,10 @@ function bindEvents() {
     render();
   });
 
+  document.querySelector("[data-inventory-refresh]")?.addEventListener("click", () => {
+    loadInventory();
+    render();
+  });
   document.querySelector("[data-inventory-open-receive]")?.addEventListener("click", () => openInventoryReceiveDrawer());
   document.querySelectorAll("[data-inventory-receive]").forEach((button) => {
     button.addEventListener("click", () => openInventoryReceiveDrawer(button.dataset.inventoryReceive));
