@@ -1,3 +1,4 @@
+import { assignVariantBarcode, generateVariantBarcode, lookupVariantByBarcode, normalizeBarcode } from "./services/adminBarcodes.js";
 import { createMvpDashboard } from "./mvpDashboard.js";
 import {
   approveTaskDraft,
@@ -8644,17 +8645,82 @@ function renderCatalogProductEditorPage(editorRoute) {
   `;
 }
 
+function getCatalogBarcodeRows(draft) {
+  if (!canWriteCatalogProducts() || draft.productType !== "PHYSICAL" || draft.status === "archived") return [];
+  if (catalogEditorMode !== "create" && !draft.barcodeChoices) return [];
+  const variants = getCatalogDraftVariantRows(draft);
+  return (variants.length ? variants : [{}]).map((variant) => {
+    const key = getCatalogVariantCombinationKey(variant);
+    const choice = draft.barcodeChoices?.[key] ?? {};
+    return {
+      key, variantId: variant.id, label: [variant.color, variant.size].filter(Boolean).join(" / ") || "Single item",
+      mode: choice.mode || "later", code: choice.code || "", savedCode: choice.savedCode || "",
+    };
+  });
+}
+
+function renderCatalogBarcodeField(rows, disabled) {
+  if (!rows.length) return "";
+  return `<div class="catalog-field catalog-field-barcodes" role="group" aria-label="Barcode">
+    <span>Barcode</span>
+    ${rows.map((row, index) => {
+      const label = escapeHtml(row.label);
+      if (row.savedCode) return `<div><small>${label}</small><output>${escapeHtml(row.savedCode)}</output></div>`;
+      return `<div>${rows.length > 1 ? `<small>${label}</small>` : ""}
+        <select data-barcode-mode="${index}" aria-label="Barcode for ${label}" ${disabled ? "disabled" : ""}>
+          <option value="later" ${row.mode === "later" ? "selected" : ""}>Add later</option>
+          <option value="generate" ${row.mode === "generate" ? "selected" : ""}>Generate Barcode on save</option>
+          <option value="existing" ${row.mode === "existing" ? "selected" : ""}>Use existing barcode</option>
+        </select>
+        ${row.mode === "existing" ? `<input type="text" data-barcode-input="${index}" aria-label="Existing barcode for ${label}" placeholder="Scan or type the tag barcode" value="${escapeHtml(row.code)}" autocomplete="off" required ${disabled ? "disabled" : ""} />` : ""}
+      </div>`;
+    }).join("")}
+  </div>`;
+}
+
+function bindCatalogBarcodeFields() {
+  if (!document.querySelector(".catalog-field-barcodes")) return;
+  const rows = getCatalogBarcodeRows(catalogDraft);
+  function update(index, change) {
+    const row = rows[index];
+    if (!row || row.savedCode) return;
+    catalogDraft.barcodeChoices ??= {};
+    catalogDraft.barcodeChoices[row.key] = { ...catalogDraft.barcodeChoices[row.key], ...change };
+    catalogSaveError = "";
+  }
+  document.querySelectorAll("[data-barcode-mode]").forEach((select) => {
+    select.addEventListener("change", () => {
+      const index = select.dataset.barcodeMode;
+      update(index, { mode: select.value });
+      render();
+      const field = document.querySelector(`[data-barcode-input="${index}"]`) || document.querySelector(`[data-barcode-mode="${index}"]`);
+      field?.focus();
+    });
+  });
+  document.querySelectorAll("[data-barcode-input]").forEach((input) => {
+    input.addEventListener("input", () => update(input.dataset.barcodeInput, { code: input.value }));
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") event.preventDefault();
+    });
+  });
+}
+
 function renderCatalogEditorProductInformation(draft, disabled = false) {
+  const barcodeRows = getCatalogBarcodeRows(draft);
+  const barcodeField = !draft.productType && catalogEditorMode === "create" && canWriteCatalogProducts()
+    ? renderCatalogField("barcode", "Barcode", '<select id="catalog-barcode" disabled><option>Select a physical product first</option></select>')
+    : renderCatalogBarcodeField(barcodeRows, disabled);
   return `
     <article class="catalog-editor-card" id="catalog-section-product-identity" tabindex="-1" aria-label="Product Information">
       <header><h2>Product Information</h2><p>Customer-facing identity and category binding.</p></header>
-      <div class="catalog-editor-field-grid">
+      <div class="catalog-editor-field-grid ${barcodeField ? "has-barcode-field" : ""}">
         ${renderCatalogInput("name", "Product Name", draft.name, "text", true, disabled, "Enter product name")}
         ${renderCatalogField("brandId", "Brand", renderCatalogBrandSelect(draft, disabled))}
         ${renderCatalogField("productType", "Product Type", renderCatalogProductTypeSelect(draft, disabled))}
         ${renderCatalogField("category", "Category", renderCatalogCategorySelect(draft, disabled || !draft.productType), draft.productType ? "" : "Select Product Type first.")}
         ${renderCatalogInput("subcategory", "Subcategory", draft.subcategory || "", "text", false, disabled, "Select subcategory")}
         ${renderCatalogField("productCode", "Product Code", `<input id="catalog-productCode" value="${escapeHtml(getCatalogEditorSku(draft))}" type="text" readonly />`, draft.productCode ? "" : "Generated on save.")}
+        ${barcodeField}
         ${renderCatalogField("salesChannels", "Sales Channels", renderCatalogSalesChannels(draft, disabled), "Choose where this Product is intentionally available. Brand stays separate.")}
       </div>
     </article>
@@ -11883,6 +11949,21 @@ function focusCatalogEditorSection(sectionId) {
   if (control) control.focus({ preventScroll: true });
 }
 
+async function checkCatalogBarcodeChoices(rows) {
+  const seen = new Set();
+  for (const row of rows) {
+    if (row.mode !== "existing") continue;
+    const code = normalizeBarcode(row.code);
+    if (!code) throw new Error(`Scan or enter a barcode for ${row.label}.`);
+    if (seen.has(code)) throw new Error(`Barcode ${code} appears on multiple variants.`);
+    seen.add(code);
+    const match = await runCatalogAuthenticatedWrite(() => lookupVariantByBarcode(code, adminAuthSession));
+    if (match && match.variantId !== row.variantId) {
+      throw new Error(`Barcode ${code} is already assigned to ${match.productName} · ${match.variantLabel}.`);
+    }
+  }
+}
+
 async function saveCatalogDraft() {
   if (!canChangeCatalogEditor() || !catalogDraft || catalogSaveState === "saving" || catalogSaveState === "uploading") return;
 
@@ -11898,6 +11979,7 @@ async function saveCatalogDraft() {
     return;
   }
 
+  const barcodeRows = getCatalogBarcodeRows(draft).filter((row) => !row.savedCode && row.mode !== "later");
   const draftImages = getCatalogEditorImages(draft);
   for (const image of draftImages) {
     if (!image.file) continue;
@@ -11920,7 +12002,9 @@ async function saveCatalogDraft() {
 
   try {
     adminAuthSession = await getFreshCatalogAuthSession();
+    await checkCatalogBarcodeChoices(barcodeRows);
     const baseProduct = { ...product };
+    delete baseProduct.barcodeChoices;
     delete baseProduct.images;
     let savedProduct;
     if (!canWriteCatalogProducts()) {
@@ -11951,10 +12035,30 @@ async function saveCatalogDraft() {
     catalogEditorMode = savedProduct?.id ? "edit" : catalogEditorMode;
     catalogEditorRouteKey = savedProduct?.id ? `edit:${savedProduct.id}` : catalogEditorRouteKey;
     catalogDraft = createCatalogDraft(savedProduct ?? product);
-    catalogSaveState = "success";
+    if (draft.barcodeChoices) catalogDraft.barcodeChoices = { ...draft.barcodeChoices };
     if (savedProduct?.id && !isEdit) {
       window.history.replaceState({}, "", `/catalog?product=${encodeURIComponent(savedProduct.id)}`);
     }
+    if (barcodeRows.length) {
+      // The product and images are committed. A barcode retry must use this edit route.
+      const savedVariants = new Map(savedProduct.variants.map((variant) => [getCatalogVariantCombinationKey(variant), variant]));
+      for (const row of barcodeRows) {
+        try {
+          const variant = savedVariants.get(row.key);
+          if (!variant?.id) throw new Error("The saved variant could not be found.");
+          const barcode = await runCatalogAuthenticatedWrite(() => row.mode === "generate"
+            ? generateVariantBarcode(variant.id, adminAuthSession)
+            : assignVariantBarcode(variant.id, row.code, adminAuthSession));
+          catalogDraft.barcodeChoices[row.key] = { savedCode: barcode.code };
+        } catch (error) {
+          catalogSaveState = "idle";
+          catalogSaveError = `Product saved. Barcode for ${row.label} is pending. ${error.message || "Try again."} Review the barcode and select Save Changes.`;
+          render();
+          return;
+        }
+      }
+    }
+    catalogSaveState = "success";
     window.setTimeout(() => {
       if (catalogSaveState === "success") {
         catalogSaveState = "idle";
@@ -13149,6 +13253,7 @@ function bindEvents() {
     render();
   });
 
+  bindCatalogBarcodeFields();
   document.querySelectorAll("[data-catalog-field]").forEach((field) => {
     const eventName = field.type === "checkbox" ? "change" : "input";
     field.addEventListener(eventName, (event) => {
