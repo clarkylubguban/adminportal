@@ -65,6 +65,8 @@ import {
   createAdminBrand,
   createAdminProductCategory,
   createAdminProduct,
+  createStaffCatalogDraft,
+  getAdminProductById,
   getAdminBrands,
   getAdminProductCategories,
   getAdminCatalogProducts,
@@ -5989,7 +5991,7 @@ function renderCatalogPage() {
   }
 
   const visibleProducts = getVisibleCatalogProducts();
-  const canWriteCatalog = canWriteCatalogProducts();
+  const canCreateCatalog = canCreateCatalogProduct();
   const brandOptions = getCatalogBrandOptions();
   const categoryOptions = getCatalogCategoryOptions();
   const summaryCards = getCatalogProductSummaryCards(visibleProducts);
@@ -6002,7 +6004,7 @@ function renderCatalogPage() {
           <p class="subtitle">Manage products, variants, cost, and selling price from one source of truth.</p>
         </div>
         <div class="catalog-heading-actions">
-          ${canWriteCatalog ? `<button class="catalog-add-button" data-catalog-add-product type="button">+ New Product</button>` : ""}
+          ${canCreateCatalog ? `<button class="catalog-add-button" data-catalog-add-product type="button">+ New Product</button>` : ""}
         </div>
       </div>
 
@@ -8397,6 +8399,7 @@ function renderCatalogNotice() {
   }
 
   if (!canWriteCatalogProducts()) {
+    if (canCreateCatalogProduct()) return `<div class="catalog-notice">You can create product drafts for owner or admin review.</div>`;
     return `<div class="catalog-notice">Viewer access: catalog publishing records are read-only.</div>`;
   }
 
@@ -8535,7 +8538,7 @@ function renderCatalogProductEditorPage(editorRoute) {
   }
   const draft = prepareCatalogEditorDraft(editorRoute, selectedProduct);
   const isSaving = catalogSaveState === "saving" || catalogSaveState === "uploading";
-  const canWrite = canWriteCatalogProducts();
+  const canWrite = canChangeCatalogEditor();
   const isEdit = editorRoute.mode === "edit";
   const title = isEdit ? "Edit Product" : "New Product";
   const displayName = draft.name || "New Product";
@@ -8621,7 +8624,7 @@ function renderCatalogProductEditorPage(editorRoute) {
             ${renderCatalogEditorProduction(draft, isSaving || !canWrite)}
           </div>
           <aside class="catalog-editor-side-column">
-            ${renderCatalogEditorStatusCard(draft, isSaving || !canWrite)}
+            ${renderCatalogEditorStatusCard(draft, isSaving || !canWriteCatalogProducts())}
             ${renderCatalogEditorSummaryCard(draft, skuValue, categoryValue, imageCount)}
             ${renderCatalogEditorReadinessCard(readiness)}
             ${renderCatalogEditorAvailabilityCard(draft)}
@@ -8731,7 +8734,7 @@ function renderCatalogEditorProduction(draft, disabled = false) {
 
 function renderCatalogEditorVariants(draft, disabled = false) {
   const variants = getCatalogDraftVariantRows(draft);
-  const canWrite = canWriteCatalogProducts();
+  const canWrite = canChangeCatalogEditor();
   const generatorDisabled = disabled || !canWrite;
   const selectedSizes = splitCatalogList(draft.availableSizesText);
   const selectedColors = splitCatalogList(draft.availableColorsText);
@@ -8820,12 +8823,12 @@ function renderCatalogVariantOption(type, value, selected, disabled = false) {
 
 function addCatalogCustomVariantValue(type, rawValue) {
   const value = String(rawValue || "").trim();
-  if (!value || !catalogDraft || !canWriteCatalogProducts()) return;
+  if (!value || !catalogDraft || !canChangeCatalogEditor()) return;
   updateCatalogVariantGeneratorSelection(type, value, true);
 }
 
 function generateCatalogVariantDrafts() {
-  if (!catalogDraft || !canWriteCatalogProducts()) return;
+  if (!catalogDraft || !canChangeCatalogEditor()) return;
   const sizes = splitCatalogList(catalogDraft.availableSizesText);
   const colors = splitCatalogList(catalogDraft.availableColorsText);
   if (!sizes.length && !colors.length) {
@@ -8918,7 +8921,7 @@ function renderCatalogVariantRow(draft, variant, index, disabled = false, fields
 }
 
 function openCatalogVariantEditor(index) {
-  if (!catalogDraft || !canWriteCatalogProducts()) return;
+  if (!catalogDraft || !canChangeCatalogEditor()) return;
   const variant = getCatalogDraftVariantRows(catalogDraft)[index];
   if (!variant) return;
   catalogVariantPanel = {
@@ -8955,7 +8958,7 @@ function cancelCatalogVariantPanel() {
 }
 
 function submitCatalogVariantPanel() {
-  if (!catalogDraft || !canWriteCatalogProducts()) return;
+  if (!catalogDraft || !canChangeCatalogEditor()) return;
   const variants = getCatalogDraftVariantRows(catalogDraft);
   const size = String(catalogVariantPanel.size || "").trim();
   const color = String(catalogVariantPanel.color || "").trim();
@@ -9008,7 +9011,7 @@ function submitCatalogVariantPanel() {
 }
 
 function updateCatalogExistingVariantField(index, field, value) {
-  if (!catalogDraft || !canWriteCatalogProducts()) return;
+  if (!catalogDraft || !canChangeCatalogEditor()) return;
   const variants = getCatalogDraftVariantRows(catalogDraft);
   const current = variants[index];
   if (!current) return;
@@ -9029,7 +9032,7 @@ function updateCatalogExistingVariantField(index, field, value) {
 }
 
 function saveCatalogExistingVariant(index) {
-  if (!catalogDraft || !canWriteCatalogProducts()) return;
+  if (!catalogDraft || !canChangeCatalogEditor()) return;
   const variants = getCatalogDraftVariantRows(catalogDraft);
   const variant = variants[index];
   if (!variant) return;
@@ -9057,7 +9060,7 @@ function saveCatalogExistingVariant(index) {
 }
 
 function deleteCatalogVariantDraft(index) {
-  if (!catalogDraft || !canWriteCatalogProducts()) return;
+  if (!catalogDraft || !canChangeCatalogEditor()) return;
   const variants = getCatalogDraftVariantRows(catalogDraft);
   if (!variants[index]) return;
   const nextVariants = variants.filter((_, variantIndex) => variantIndex !== index);
@@ -9073,7 +9076,7 @@ function deleteCatalogVariantDraft(index) {
 }
 
 function updateCatalogVariantGeneratorSelection(type, value, checked) {
-  if (!catalogDraft || !canWriteCatalogProducts()) return;
+  if (!catalogDraft || !canChangeCatalogEditor()) return;
   const currentSizes = splitCatalogList(catalogDraft.availableSizesText);
   const currentColors = splitCatalogList(catalogDraft.availableColorsText);
   const selectedSizes = type === "size" ? updateCatalogVariantOptionList(currentSizes, value, checked) : currentSizes;
@@ -9284,7 +9287,7 @@ function prepareCatalogEditorDraft(editorRoute, selectedProduct) {
 }
 
 function openCatalogProductEditor(mode, productId = "") {
-  if (mode === "create" && !canWriteCatalogProducts()) return;
+  if (mode === "create" && !canCreateCatalogProduct()) return;
   navigateTo(mode === "create" ? "/catalog?product=new" : `/catalog?product=${encodeURIComponent(productId)}`);
   render();
 }
@@ -9637,6 +9640,14 @@ function formatCatalogPrice(item) {
     return `PHP ${Number(item.startingPrice).toLocaleString("en-US")}`;
   }
   return "-";
+}
+
+function canCreateCatalogProduct() {
+  return canWriteCatalogProducts() || (canViewMasterCatalogRoute() && adminUser?.canCreateCatalogProduct === true);
+}
+
+function canChangeCatalogEditor() {
+  return catalogEditorMode === "create" ? canCreateCatalogProduct() : canWriteCatalogProducts();
 }
 
 function canWriteCatalogProducts() {
@@ -11566,7 +11577,7 @@ function clearCatalogImagePreview() {
 }
 
 async function updateCatalogImageFile(file) {
-  if (!catalogDraft || !canWriteCatalogProducts()) return;
+  if (!catalogDraft || !canChangeCatalogEditor()) return;
 
   const images = getCatalogEditorImages(catalogDraft);
   if (images.length >= CATALOG_PRODUCT_IMAGE_LIMIT) {
@@ -11608,7 +11619,7 @@ async function updateCatalogImageFile(file) {
 }
 
 function removeCatalogImageFromDraft(index = 0) {
-  if (!catalogDraft || !canWriteCatalogProducts()) return;
+  if (!catalogDraft || !canChangeCatalogEditor()) return;
 
   const images = getCatalogEditorImages(catalogDraft);
   const removed = images[index];
@@ -11626,7 +11637,7 @@ function removeCatalogImageFromDraft(index = 0) {
 }
 
 function moveCatalogImageInDraft(index, direction) {
-  if (!catalogDraft || !canWriteCatalogProducts()) return;
+  if (!catalogDraft || !canChangeCatalogEditor()) return;
   const images = getCatalogEditorImages(catalogDraft);
   const nextIndex = direction === "left" ? index - 1 : index + 1;
   if (index < 0 || nextIndex < 0 || index >= images.length || nextIndex >= images.length) return;
@@ -11639,7 +11650,7 @@ function moveCatalogImageInDraft(index, direction) {
 }
 
 function setCatalogPrimaryImageInDraft(index) {
-  if (!catalogDraft || !canWriteCatalogProducts()) return;
+  if (!catalogDraft || !canChangeCatalogEditor()) return;
   const images = getCatalogEditorImages(catalogDraft);
   if (index < 0 || index >= images.length) return;
   catalogDraft = {
@@ -11873,7 +11884,7 @@ function focusCatalogEditorSection(sectionId) {
 }
 
 async function saveCatalogDraft() {
-  if (!canWriteCatalogProducts() || !catalogDraft || catalogSaveState === "saving" || catalogSaveState === "uploading") return;
+  if (!canChangeCatalogEditor() || !catalogDraft || catalogSaveState === "saving" || catalogSaveState === "uploading") return;
 
   const draft = catalogDraft;
   const product = normalizeCatalogDraft(draft);
@@ -11898,6 +11909,7 @@ async function saveCatalogDraft() {
     }
   }
 
+  if (draft !== catalogDraft || !canChangeCatalogEditor()) return;
   const uploadedImages = [];
   const isEdit = catalogEditorMode === "edit" && draft.id;
   catalogSaveState = draftImages.some((image) => image.file) ? "uploading" : "saving";
@@ -11910,32 +11922,25 @@ async function saveCatalogDraft() {
     adminAuthSession = await getFreshCatalogAuthSession();
     const baseProduct = { ...product };
     delete baseProduct.images;
-    let savedProduct = isEdit
-      ? await runCatalogAuthenticatedWrite(() => updateAdminProduct(draft.id, baseProduct, adminAuthSession))
-      : await runCatalogAuthenticatedWrite(() => createAdminProduct(baseProduct, adminAuthSession));
-
-    const finalImages = [];
-    for (const image of draftImages) {
-      if (image.file) {
-        catalogSaveState = "uploading";
-        render();
-        const uploadedImage = await uploadCatalogImage(image.file, savedProduct, adminAuthSession);
-        uploadedImages.push(uploadedImage);
-        finalImages.push({
-          storagePath: uploadedImage.path,
-          publicUrl: uploadedImage.publicUrl,
-          url: uploadedImage.publicUrl,
-          altText: image.altText || savedProduct.name || "Product image",
-          isPrimary: image.isPrimary === true,
-        });
-      } else if (image.storagePath) {
-        finalImages.push(image);
+    let savedProduct;
+    if (!canWriteCatalogProducts()) {
+      // The draft ID also makes a retry after a lost response safe.
+      savedProduct = await getAdminProductById(draft.imageDraftId, adminAuthSession);
+      if (!savedProduct) {
+        const target = { id: draft.imageDraftId, catalogKey: getAdminActorUserId(), name: product.name };
+        const images = await uploadCatalogDraftImages(draftImages, target, uploadedImages);
+        savedProduct = await runCatalogAuthenticatedWrite(() => createStaffCatalogDraft(baseProduct, images, adminAuthSession));
       }
+      if (!savedProduct) throw new Error("Could not reload the saved draft. Retry to check its status.");
+    } else {
+      savedProduct = isEdit
+        ? await runCatalogAuthenticatedWrite(() => updateAdminProduct(draft.id, baseProduct, adminAuthSession))
+        : await runCatalogAuthenticatedWrite(() => createAdminProduct(baseProduct, adminAuthSession));
+      const images = await uploadCatalogDraftImages(draftImages, savedProduct, uploadedImages);
+      catalogSaveState = "saving";
+      render();
+      savedProduct = await runCatalogAuthenticatedWrite(() => updateAdminProduct(savedProduct.id, { ...savedProduct, images }, adminAuthSession));
     }
-
-    catalogSaveState = "saving";
-    render();
-    savedProduct = await runCatalogAuthenticatedWrite(() => updateAdminProduct(savedProduct.id, { ...savedProduct, images: normalizeCatalogDraftImages(finalImages) }, adminAuthSession));
 
     if (savedProduct) {
       catalogProducts = upsertCatalogProduct(catalogProducts, savedProduct);
@@ -11974,6 +11979,28 @@ async function saveCatalogDraft() {
 
     render();
   }
+}
+
+async function uploadCatalogDraftImages(draftImages, uploadTarget, uploadedImages) {
+  const finalImages = [];
+  for (const image of draftImages) {
+    if (image.file) {
+      catalogSaveState = "uploading";
+      render();
+      const uploadedImage = await uploadCatalogImage(image.file, uploadTarget, adminAuthSession);
+      uploadedImages.push(uploadedImage);
+      finalImages.push({
+        storagePath: uploadedImage.path,
+        publicUrl: uploadedImage.publicUrl,
+        url: uploadedImage.publicUrl,
+        altText: image.altText || uploadTarget.name || "Product image",
+        isPrimary: image.isPrimary === true,
+      });
+    } else if (image.storagePath) {
+      finalImages.push(image);
+    }
+  }
+  return normalizeCatalogDraftImages(finalImages);
 }
 
 function normalizeCatalogDraft(draft) {

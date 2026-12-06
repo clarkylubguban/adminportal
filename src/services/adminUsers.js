@@ -36,6 +36,7 @@ export async function getApprovedAdminUser(session) {
       "TRRY Admin",
     displayName: adminUser.display_name || "",
     role,
+    canCreateCatalogProduct: adminUser.can_create_catalog_product === true,
   };
 }
 
@@ -44,7 +45,7 @@ async function readAdminUserRows(session) {
     return await readSupabaseTableWithAuth(
       "admin_users",
       {
-        select: "id,user_id,email,display_name,role,is_active",
+        select: "id,user_id,email,display_name,role,is_active,can_create_catalog_product",
         user_id: `eq.${session.user.id}`,
         limit: "1",
       },

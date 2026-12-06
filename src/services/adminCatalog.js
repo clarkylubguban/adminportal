@@ -262,6 +262,24 @@ export async function createAdminProduct(product, authSession) {
   return getAdminProductById(savedRow.id, authSession);
 }
 
+export async function createStaffCatalogDraft(product, images, authSession) {
+  const variants = buildDesiredVariants(product);
+  assertUniqueDesiredVariantCombinations(variants);
+  const response = await fetch("/api/admin-users/catalog-drafts", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${getAccessToken(authSession)}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      id: product.imageDraftId,
+      product: mapProductToCanonicalRow(product, { create: true }),
+      variants: variants.map((variant) => mapVariantToRow(variant, product)),
+      images,
+    }),
+  });
+  const result = await response.json();
+  if (!response.ok || result.id !== product.imageDraftId) throw new Error(result.error || "Draft save failed.");
+  return getAdminProductById(result.id, authSession);
+}
+
 export async function updateAdminProduct(id, product, authSession) {
   const accessToken = getAccessToken(authSession);
   const rows = await updateSupabaseRowsWithAuth(
@@ -307,7 +325,7 @@ export async function duplicateAdminProduct(product, authSession) {
   return createAdminProduct(duplicate, authSession);
 }
 
-async function getAdminProductById(id, authSession) {
+export async function getAdminProductById(id, authSession) {
   const accessToken = getAccessToken(authSession);
   const [products, categories, brands, variants, images] = await Promise.all([
     readSupabaseTableWithAuth(MASTER_PRODUCTS_TABLE, { select: "*", id: `eq.${id}`, limit: "1" }, accessToken),

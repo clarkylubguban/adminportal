@@ -1,3 +1,4 @@
+import handleStaffCatalogDraft from "../_lib/staffCatalogDraftRoute.js";
 import handleEffectiveAccessRequest from "../_lib/adminUsersEffectiveAccessRoute.js";
 import handleAdminUserRequest from "../_lib/adminUsersIdRoute.js";
 import handleTemporaryAccessRequest from "../_lib/adminUsersTemporaryAccessRoute.js";
@@ -12,6 +13,7 @@ export default async function handler(request, response) {
   }
 
   const [segment] = segments;
+  if (segment === "catalog-drafts") return handleStaffCatalogDraft(request, response);
   if (segment === "effective-access") return handleEffectiveAccessRequest(request, response);
   if (segment === "temporary-access") return handleTemporaryAccessRequest(request, response);
   if (NAMED_ROUTES.has(segment) || !segment) {
