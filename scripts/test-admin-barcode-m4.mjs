@@ -16,6 +16,7 @@ const service = await read("src/services/adminBarcodes.js");
 const scanner = await read("src/shared/barcodeScanner.js");
 const code128 = await read("src/shared/code128.js");
 const barcodeUi = await read("src/barcodeM4.js");
+const adminShell = await read("src/main.js");
 const barcodeCss = await read("src/barcodeM4.css");
 const m3 = await read("src/purchasingReceivingM3.js");
 const m3Css = await read("src/purchasingReceivingM3.css");
@@ -136,7 +137,7 @@ assert.ok(barcodeUi.includes("requestAnimationFrame") && !barcodeUi.includes("qu
 assert.ok(barcodeUi.includes("if (state.loading) return state.loading"), "M4 duplicate data refreshes must share an in-flight load");
 assert.ok(barcodeUi.includes("feedback.textContent !== nextFeedback"), "M4 Inventory feedback must avoid identical text rewrites");
 
-assert.ok(barcodeUi.includes("Barcode & Labels") && barcodeUi.includes("[data-m4-barcode-page]"), "Master Catalog label route missing");
+assert.ok(adminShell.includes("Barcode & Labels") && barcodeUi.includes("[data-m4-barcode-page]"), "Master Catalog label route missing");
 assert.ok(!barcodeUi.includes("m4-barcode-open-button"), "Label manager should not inject duplicate header buttons");
 assert.equal(barcodeUi.split('${renderLabelHeading(row)}').length - 1, 2, "Preview and printed labels must share their heading");
 assert.ok(!barcodeUi.includes('escapeHtml(row.variantLabel)'), "The raw placeholder must not be printed");
@@ -144,7 +145,7 @@ assert.ok(barcodeUi.includes("<th>Product / Variant</th>"), "Barcode Manager mus
 assert.ok(barcodeUi.includes('.label strong { font-size: 8px;'), "30x20 print label product name must use the enlarged 8px size");
 assert.ok(barcodeUi.includes("Generate Missing"), "Generate Missing action missing");
 assert.ok(barcodeUi.includes("Print Selected"), "Print Selected action missing");
-assert.ok(barcodeUi.includes("XPrinter XP-236B"), "XP-236B printer profile missing");
+assert.ok(adminShell.includes("XPrinter XP-236B"), "XP-236B printer profile missing");
 assert.equal(barcodeUi.includes("assignVariantBarcode"), false, "Barcode UI must not call manual assignment RPC");
 assert.equal(barcodeUi.includes("data-m4-assign"), false, "visible Assign action must be removed");
 assert.equal(barcodeUi.includes("data-m4-assign-input"), false, "editable manual barcode input must be removed");
@@ -169,8 +170,9 @@ assert.ok(barcodeUi.includes("window.open") && barcodeUi.includes(".print()"), "
 assert.ok(barcodeUi.includes("page-break-after: always"), "one print document must create physical labels");
 assert.ok(barcodeUi.includes("Generate, scan, print, and reprint never change inventory."), "stock boundary copy missing");
 assert.ok(barcodeUi.includes('data-qty inputmode="numeric"'), "quantities must be editable per variant");
+assert.ok(barcodeUi.includes("page.replaceChildren(panel)") && !barcodeUi.includes('role="dialog"'), "Catalog label controls must stay inline in the workspace");
 assert.ok(barcodeUi.includes("review.showModal()"), "print runs need a review dialog");
-assert.ok(barcodeUi.includes("visibleMissingIds(overlay)"), "generation must respect filters");
+assert.ok(barcodeUi.includes("visibleMissingIds(panel)"), "generation must respect filters");
 assert.ok(!barcodeUi.includes('class="products-table catalog-table'), "the mobile catalog card layout must not affect label rows");
 assert.ok(barcodeCss.includes("table-layout: fixed") && barcodeCss.includes("fonts/inter.woff2"));
 assert.deepEqual(["", -2, 2.5, "50", 10000].map(labelQuantity), [0, 0, 2, 50, 9999]);

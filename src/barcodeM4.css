@@ -5,7 +5,7 @@
   font-style: normal;
   font-display: swap;
 }
-.m4-barcode-overlay {
+.m4-barcode-panel {
   --caption: 12px;
   --detail: 13px;
   --body: 14px;
@@ -16,41 +16,41 @@
   font: var(--body) var(--trry-font-ui);
   color: #111;
 }
-.m4-barcode-overlay [hidden] { display:none!important }
-.m4-barcode-overlay :is(button, input, table, dialog, td, th) { font-family: var(--trry-font-ui) !important; }
-.m4-barcode-overlay :where(button, input, dialog) { font-size:var(--body); }
-.m4-barcode-overlay :is(.m4-name, .m4-list, .m4-sticker) strong { font-weight: 700; }
-.m4-barcode-overlay small { font-size:var(--caption) }
-.m4-barcode-overlay button:disabled { cursor:default; opacity:.5 }
+.m4-barcode-panel [hidden] { display:none!important }
+.m4-barcode-panel :is(button, input, table, dialog, td, th) { font-family: var(--trry-font-ui) !important; }
+.m4-barcode-panel :where(button, input, dialog) { font-size:var(--body); }
+.m4-barcode-panel :is(.m4-name, .m4-list, .m4-sticker) strong { font-weight: 700; }
+.m4-barcode-panel small { font-size:var(--caption) }
+.m4-barcode-panel button:disabled { cursor:default; opacity:.5 }
 .m4-barcode-table td { border-top:0; font-size:var(--detail); }
 .m4-barcode-table tbody tr:hover td { background:#fbfaf7; }
-.m4-barcode-overlay [data-m4-feedback], .m4-review [data-print-error] { padding:8px 16px; margin:0; background:#f7f7f2; }
+.m4-barcode-panel [data-m4-feedback], .m4-review [data-print-error] { padding:8px 16px; margin:0; background:#f7f7f2; }
 .m4-review [data-print-error] {color:#b42318}
 .m4-review .m4-list b { white-space:nowrap; }
 .m4-review .m4-sticker { overflow:hidden; }
 .m4-review .m4-sticker > :is(strong,span) { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
-.m4-barcode-overlay .m4-barcode-filter-button { font-size:var(--detail); }
-.m4-barcode-overlay .m4-icon-button { font-size:var(--emphasis); }
-.m4-barcode-overlay,
-.m4-barcode-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 1200;
+.m4-barcode-panel .m4-barcode-filter-button { font-size:var(--detail); }
+.m4-barcode-panel .m4-icon-button { font-size:var(--emphasis); }
+/* Work inside the catalog column, including when the sidebar is expanded. */
+.app-shell.admin-saas-shell .catalog-page[data-m4-labels] {
+  display: block;
+  min-width: 0;
 }
-
-.m4-barcode-backdrop {
-  background: rgba(17, 17, 17, 0.52);
+.app-shell.admin-saas-shell [data-m4-labels].catalog-page .page-heading h1 {
+  font-size: 22px !important;
 }
-
-.m4-barcode-modal {
-  position: fixed;
-  inset: 24px;
-  z-index: 1201;
-  background: #ffffff;
-  border: 1px solid #111111;
+[data-m4-barcode-page] {
+  min-width: 0;
+  container: labels / inline-size;
+}
+.m4-barcode-panel {
+  background: #fff;
+  border: 1px solid #e1e4e8;
   border-radius: 6px;
   display: flex;
   flex-direction: column;
+  height: max(480px, calc(100dvh - 240px));
+  min-width: 0;
   overflow: hidden;
 }
 
@@ -271,14 +271,16 @@
 }
 
 @media (max-width: 760px) {
-  .m4-barcode-modal {
-    inset: 8px;
+  .m4-inventory-scanner {
+    align-items: flex-start;
+    flex-direction: column;
   }
+}
+@container labels (max-width: 720px) {
   .m4-barcode-header,
   .m4-barcode-toolbar,
   .m4-barcode-findbar,
-  .m4-barcode-rule,
-  .m4-inventory-scanner {
+  .m4-barcode-rule {
     align-items: flex-start;
     flex-direction: column;
   }
@@ -428,7 +430,7 @@
   white-space: normal;
 }
 
-.m4-barcode-overlay button.m4-action {
+.m4-barcode-panel button.m4-action {
   background: var(--trry-lime);
   border: 1px solid transparent;
   border-radius: 6px;
@@ -441,14 +443,14 @@
   text-transform: uppercase;
 }
 
-.m4-barcode-overlay button:is([data-m4-print-selected], [data-confirm]):enabled {
+.m4-barcode-panel button:is([data-m4-print-selected], [data-confirm]):enabled {
   font-weight: 700;
 }
-.m4-barcode-overlay button.m4-secondary {
+.m4-barcode-panel button.m4-secondary {
   background: white;
   border-color: var(--trry-border);
 }
-.m4-barcode-overlay button.compact-action {
+.m4-barcode-panel button.compact-action {
   max-width: 100%;
   min-height: 32px;
   height: auto;
@@ -618,7 +620,7 @@
   margin-top: 4px;
 }
 
-.m4-barcode-modal > :not(.m4-barcode-table-wrap) {
+.m4-barcode-panel > :not(.m4-barcode-table-wrap) {
   flex-shrink: 0;
 }
 
@@ -638,10 +640,7 @@
   display: none!important;
 }
 
-@media(max-width:1230px) {
-  .m4-barcode-modal {
-    inset: 12px;
-  }
+@container labels (max-width: 1200px) {
   .m4-barcode-table {
     --cell-pad: 6px;
     --name-gap: 12px;
@@ -662,12 +661,12 @@
     width: 130px;
   }
 }
-@media(max-width:1009px){
+@container labels (max-width: 920px){
   .m4-barcode-table :is(th,td):nth-child(3) {
     display: none;
   }
 }
-@media(max-width:820px){
+@container labels (max-width: 740px){
   .m4-barcode-table :is(th,td):nth-child(5) {
     display: none;
   }
@@ -675,18 +674,9 @@
     padding-inline: 8px;
   }
 }
-@media(max-width:760px), (max-height:530px){
-  .m4-barcode-modal {
-    display: block;
-    overflow: auto;
-  }
-  .m4-barcode-table-wrap {
-    overflow: visible;
-  }
-}
-@media(max-width:760px){
-  .m4-barcode-modal {
-    inset: 8px;
+@container labels (max-width: 720px) {
+  .m4-barcode-panel {
+    height: max(560px, calc(100dvh - 190px));
   }
   .m4-barcode-findbar,.m4-barcode-header,.m4-barcode-toolbar {
     padding: 10px;
@@ -696,8 +686,11 @@
     flex-direction: row;
     align-items: center;
   }
-  .m4-barcode-header p,.m4-barcode-visible-count,.m4-barcode-table :is(td,th):nth-child(7) {
+  .m4-barcode-visible-count {
     display: none;
+  }
+  .m4-barcode-table th:nth-child(7) {
+    width: 70px;
   }
   .m4-barcode-filter-button {
     padding: 0 5px;
@@ -722,7 +715,7 @@
     max-height: 180px;
   }
 }
-@media(max-width:599px){
+@container labels (max-width: 550px){
   .m4-barcode-table :is(td,th):nth-child(4) {
     display: none;
   }
@@ -750,6 +743,12 @@
     flex: 1 1 auto;
     padding: 0 5px;
   }
+}
+@container labels (max-width: 359px) {
+  .m4-barcode-table :is(td,th):nth-child(7) {
+    display: none;
+  }
+  .m4-barcode-filter-group { gap: 3px; }
 }
 .m4-barcode-filter-button, .m4-barcode-rule span, .m4-barcode-header p, .m4-selected-summary {
   font-size: var(--detail);
@@ -786,7 +785,7 @@
   letter-spacing: .06em;
 }
 
-@media(max-width:760px) {
+@container labels (max-width: 720px) {
   .m4-barcode-header h2 {
     font-size: var(--emphasis);
   }

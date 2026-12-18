@@ -5997,12 +5997,15 @@ function renderCatalogPage() {
     return renderCatalogCategoriesPage();
   }
   if (getRoutePath() === "/catalog/barcodes") {
-    return `<main class="orders-page catalog-page admin-saas-page" data-m4-barcode-page>
+    return `<main class="orders-page catalog-page admin-saas-page" data-m4-labels>
       <div class="page-heading catalog-heading"><div>
         <h1>Barcode &amp; Labels</h1>
-        <p class="subtitle" role="status">Loading product labels…</p>
-        <a href="/catalog/barcodes" hidden>Try again</a>
+        <p class="subtitle">XPrinter XP-236B · CODE128 · browser print through Windows driver</p>
       </div></div>
+      <div data-m4-barcode-page>
+        <p role="status">Loading product labels…</p>
+        <a href="/catalog/barcodes" hidden>Try again</a>
+      </div>
     </main>`;
   }
   if (getRoutePath() === "/catalog/suppliers") {
@@ -14295,9 +14298,7 @@ function getRoutePath() {
 
 function navigateTo(path) {
   const normalizedPath = normalizeRoutePath(path);
-  const openingLabels = normalizedPath === "/catalog/barcodes";
-  if (openingLabels && getRoutePath() === normalizedPath) return;
-  window.history.pushState(openingLabels ? { labelsFromAdmin: true } : {}, "", normalizedPath);
+  window.history.pushState({}, "", normalizedPath);
 }
 
 function normalizeRoutePath(path) {

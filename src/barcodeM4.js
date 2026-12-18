@@ -82,7 +82,7 @@ function scheduleEnhance(force = false) {
 async function enhanceM4(force = false) {
   const inventoryPage = document.querySelector(".inventory-page");
   if (!inventoryPage) return;
-  await ensureData(force && Boolean(document.querySelector(".m4-barcode-modal")));
+  await ensureData();
   if (inventoryPage.isConnected) patchInventory(inventoryPage);
 }
 
@@ -120,7 +120,7 @@ async function ensureData(force = false) {
 }
 
 // The shell only renders this page for users with Master Catalog access.
-// Keep one dialog across shell rerenders, including while its data loads.
+// Reattach the same table when the shell rerenders, preserving search and quantities.
 function syncBarcodeRoute() {
   const page = document.querySelector("[data-m4-barcode-page]");
   if (!page) {
@@ -132,8 +132,20 @@ function syncBarcodeRoute() {
     page.querySelector("a").hidden = false;
     return;
   }
-  if (state.route) return;
-  const route = { error: "" };
+  if (state.route) {
+    const panel = state.route.panel;
+    if (panel && !page.contains(panel)) {
+      page.replaceChildren(panel);
+      // A disconnected native dialog leaves the top layer on shell rerender.
+      const review = panel.querySelector("dialog[open]");
+      if (review && !review.matches(":modal")) {
+        review.removeAttribute("open");
+        review.showModal();
+      }
+    }
+    return;
+  }
+  const route = { error: "", panel: null };
   state.route = route;
   state.feedback = "";
   state.filter = "all";
@@ -143,14 +155,6 @@ function syncBarcodeRoute() {
     route.error = getBarcodeErrorMessage(error);
     syncBarcodeRoute();
   });
-}
-
-function exitBarcodeRoute() {
-  if (window.history.state?.labelsFromAdmin && window.history.length > 1) {
-    window.history.back();
-  } else {
-    window.location.replace("/catalog");
-  }
 }
 
 function patchInventory(page) {
@@ -179,9 +183,9 @@ async function openBarcodeManager(previous) {
   const route = state.route;
   await ensureData(true);
   if (previous && !previous.isConnected) return;
-  if (route !== state.route || !document.querySelector("[data-m4-barcode-page]")) return;
+  const page = document.querySelector("[data-m4-barcode-page]");
+  if (!route || route !== state.route || !page) return;
   if (!state.user) throw new Error("Sign in again to view barcodes.");
-  document.querySelector(".m4-barcode-overlay")?.remove();
   state.byId = new Map(state.rows.map(row => [row.variantId, row]));
   for (const id of state.quantities.keys()) {
     if (!isPrintable(state.byId.get(id))) state.quantities.delete(id);
@@ -190,19 +194,10 @@ async function openBarcodeManager(previous) {
   const canPrint = canPrintBarcodesForRole(state.user?.role);
   const missingCount = state.rows.filter((row) => String(row.status || "").toUpperCase() === "MISSING").length;
   const readyCount = state.rows.filter((row) => String(row.status || "").toUpperCase() === "READY").length;
-  const overlay = document.createElement("div");
-  overlay.className = "m4-barcode-overlay";
-  overlay.innerHTML = `
-    <div class="m4-barcode-backdrop" data-m4-close></div>
-    <section class="m4-barcode-modal" role="dialog" aria-modal="true" aria-label="Barcode and labels">
-      <header class="m4-barcode-header">
-        <div>
-          <span>MASTER CATALOG · BARCODE & LABELS</span>
-          <h2>Barcode & Labels</h2>
-          <p>XPrinter XP-236B · CODE128 · browser print through Windows driver</p>
-        </div>
-        <button class="m4-icon-button" data-m4-close type="button" aria-label="Close">X</button>
-      </header>
+  const panel = document.createElement("section");
+  panel.className = "m4-barcode-panel";
+  panel.setAttribute("aria-label", "Product labels");
+  panel.innerHTML = `
       <div data-m4-feedback role="status" ${state.feedback || state.error ? "" : "hidden"}>${escapeHtml(state.error || state.feedback)}</div>
       <div class="m4-barcode-findbar">
         <label class="m4-barcode-search">
@@ -230,12 +225,12 @@ async function openBarcodeManager(previous) {
         </table>
         <div class="m4-barcode-no-results" data-m4-no-results hidden>No matching product, SKU, or barcode.</div>
       </div>
-    </section>
   `;
-  document.body.appendChild(overlay);
-  bindBarcodeManager(overlay);
-  applyBarcodeFilters(overlay);
-  if (window.matchMedia("(pointer:fine)").matches) overlay.querySelector("[data-m4-search]").focus();
+  route.panel = panel;
+  page.replaceChildren(panel);
+  bindBarcodeManager(panel);
+  applyBarcodeFilters(panel);
+  if (window.matchMedia("(pointer:fine)").matches) panel.querySelector("[data-m4-search]").focus({ preventScroll: true });
 }
 
 function variantDetails(row) {
@@ -292,32 +287,29 @@ function setQuantity(tr, value) {
   tr.querySelector("[data-m4-select]").checked = qty > 0;
 }
 
-function bindBarcodeManager(overlay) {
-  const search = overlay.querySelector("[data-m4-search]");
-  overlay.querySelectorAll("[data-m4-close]").forEach(button => button.addEventListener("click", exitBarcodeRoute));
+function bindBarcodeManager(panel) {
+  const search = panel.querySelector("[data-m4-search]");
   search.addEventListener("input", () => {
     state.search = search.value;
-    applyBarcodeFilters(overlay);
+    applyBarcodeFilters(panel);
   });
-  overlay.addEventListener("keydown", event => {
-    if (event.key !== "Escape" || overlay.querySelector("dialog[open]")) return;
-    if (event.target === search && search.value) {
-      state.search = search.value = "";
-      applyBarcodeFilters(overlay);
-    } else exitBarcodeRoute();
+  search.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || !search.value) return;
+    search.value = state.search = "";
+    applyBarcodeFilters(panel);
     event.preventDefault();
   });
-  overlay.querySelectorAll("[data-m4-filter]").forEach(button => button.addEventListener("click", () => {
+  panel.querySelectorAll("[data-m4-filter]").forEach(button => button.addEventListener("click", () => {
     state.filter = button.dataset.m4Filter;
-    applyBarcodeFilters(overlay);
+    applyBarcodeFilters(panel);
   }));
-  const table = overlay.querySelector("tbody");
+  const table = panel.querySelector("tbody");
   table.addEventListener("input", event => {
     const input = event.target;
     if (!input.matches("[data-qty], [data-m4-select]")) return;
     const value = input.matches("[data-qty]") ? input.value : Number(input.checked);
     setQuantity(input.closest("tr"), value);
-    updateBarcodeSelectionSummary(overlay);
+    updateBarcodeSelectionSummary(panel);
   });
   table.addEventListener("focusout", event => {
     if (event.target.matches("[data-qty]") && !event.target.value) event.target.value = "0";
@@ -328,95 +320,95 @@ function bindBarcodeManager(overlay) {
     const tr = button.closest("tr");
     if (button.dataset.step) {
       setQuantity(tr, Number(tr.querySelector("[data-qty]").value) + Number(button.dataset.step));
-      updateBarcodeSelectionSummary(overlay);
+      updateBarcodeSelectionSummary(panel);
     } else if (button.dataset.m4Reprint) {
       printRows([button.dataset.m4Reprint]);
     } else if (button.dataset.m4Generate) {
-      generateMissingBarcodes(overlay, [button.dataset.m4Generate]);
+      generateMissingBarcodes(panel, [button.dataset.m4Generate]);
     }
   });
-  overlay.querySelector("[data-m4-clear]").onclick = () => {
+  panel.querySelector("[data-m4-clear]").onclick = () => {
     table.querySelectorAll("[data-m4-select]:checked").forEach(input => setQuantity(input.closest("tr"), 0));
-    updateBarcodeSelectionSummary(overlay);
+    updateBarcodeSelectionSummary(panel);
   };
-  overlay.querySelector("[data-m4-generate-missing]")?.addEventListener("click", () => {
-    const ids = visibleMissingIds(overlay);
+  panel.querySelector("[data-m4-generate-missing]")?.addEventListener("click", () => {
+    const ids = visibleMissingIds(panel);
     if (ids.length && window.confirm(`Generate barcodes for ${ids.length} matching variants? Inventory will stay unchanged.`)) {
-      generateMissingBarcodes(overlay, ids);
+      generateMissingBarcodes(panel, ids);
     }
   });
-  overlay.querySelector("[data-m4-print-selected]").onclick = () => printRows([...state.quantities.keys()]);
+  panel.querySelector("[data-m4-print-selected]").onclick = () => printRows([...state.quantities.keys()]);
 }
 
-function visibleMissingIds(overlay) {
-  return [...overlay.querySelectorAll("[data-m4-variant]:not([hidden]) [data-m4-generate]")]
+function visibleMissingIds(panel) {
+  return [...panel.querySelectorAll("[data-m4-variant]:not([hidden]) [data-m4-generate]")]
     .map(button => button.dataset.m4Generate);
 }
 
-function applyBarcodeFilters(overlay) {
+function applyBarcodeFilters(panel) {
   const query = state.search.trim().toLowerCase();
   let count = 0;
-  overlay.querySelectorAll("[data-m4-variant]").forEach(tr => {
+  panel.querySelectorAll("[data-m4-variant]").forEach(tr => {
     const row = state.byId.get(tr.dataset.m4Variant);
     tr.hidden = !matchesBarcodeRow(row, query, state.filter);
     if (!tr.hidden) count++;
   });
-  overlay.querySelectorAll("[data-m4-filter]").forEach(button => {
+  panel.querySelectorAll("[data-m4-filter]").forEach(button => {
     const active = button.dataset.m4Filter === state.filter;
     button.classList.toggle("active", active);
     button.setAttribute("aria-pressed", String(active));
   });
-  overlay.querySelector("[data-m4-visible-count]").textContent = count + " shown";
-  const empty = overlay.querySelector("[data-m4-no-results]");
+  panel.querySelector("[data-m4-visible-count]").textContent = count + " shown";
+  const empty = panel.querySelector("[data-m4-no-results]");
   empty.hidden = count > 0;
   empty.textContent = state.filter === "missing" ? "No missing barcodes for this search." : "No matching product, SKU, or barcode.";
-  const generate = overlay.querySelector("[data-m4-generate-missing]");
+  const generate = panel.querySelector("[data-m4-generate-missing]");
   if (generate) {
-    const n = visibleMissingIds(overlay).length;
+    const n = visibleMissingIds(panel).length;
     generate.hidden = !n;
     generate.textContent = `Generate Missing (${n})`;
   }
-  updateBarcodeSelectionSummary(overlay);
+  updateBarcodeSelectionSummary(panel);
 }
 
 function labelCount(n) {
   return n + (n === 1 ? " label" : " labels");
 }
 
-function updateBarcodeSelectionSummary(overlay) {
+function updateBarcodeSelectionSummary(panel) {
   const total = [...state.quantities.values()].reduce((sum, qty) => sum + qty, 0);
-  const hidden = overlay.querySelectorAll("tr[hidden] [data-m4-select]:checked").length;
-  const button = overlay.querySelector("[data-m4-print-selected]");
+  const hidden = panel.querySelectorAll("tr[hidden] [data-m4-select]:checked").length;
+  const button = panel.querySelector("[data-m4-print-selected]");
   button.disabled = !total;
   button.textContent = "Review " + labelCount(total);
-  overlay.querySelector("[data-m4-clear]").disabled = !total;
-  overlay.querySelector(".m4-selected-summary").textContent =
+  panel.querySelector("[data-m4-clear]").disabled = !total;
+  panel.querySelector(".m4-selected-summary").textContent =
     `${state.quantities.size} selected${hidden ? " (" + hidden + " hidden)" : ""} · ${labelCount(total)}`;
 }
 
-async function generateMissingBarcodes(overlay, ids) {
+async function generateMissingBarcodes(panel, ids) {
   if (state.saving || !canManageBarcodesForRole(state.user?.role)) return;
   state.saving = true;
-  const feedback = overlay.querySelector("[data-m4-feedback]");
+  const feedback = panel.querySelector("[data-m4-feedback]");
   feedback.hidden = false;
   feedback.textContent = "Generating barcodes…";
-  overlay.querySelectorAll("[data-m4-generate], [data-m4-generate-missing]").forEach(button => button.disabled = true);
+  panel.querySelectorAll("[data-m4-generate], [data-m4-generate-missing]").forEach(button => button.disabled = true);
   let saved = 0;
   try {
     for (const id of ids) {
-      if (!overlay.isConnected) break;
+      if (!panel.isConnected) break;
       if (state.byId.get(id)?.status !== "MISSING") continue;
       await generateVariantBarcode(id, state.session);
       saved++;
     }
-    if (ids.length === 1 && overlay.isConnected) state.quantities.set(ids[0], 1);
+    if (ids.length === 1 && panel.isConnected) state.quantities.set(ids[0], 1);
     state.feedback = `Saved ${saved}. Inventory unchanged.`;
   } catch (error) {
     state.feedback = `Saved ${saved} of ${ids.length}. ${getBarcodeErrorMessage(error)}`;
   } finally {
     state.saving = false;
-    if (overlay.isConnected) {
-      try { await openBarcodeManager(overlay); }
+    if (panel.isConnected) {
+      try { await openBarcodeManager(panel); }
       catch { feedback.textContent = state.feedback + " Reopen to refresh."; }
     }
   }
@@ -425,8 +417,8 @@ async function generateMissingBarcodes(overlay, ids) {
 // Both single reprints and mixed runs must be reviewed before opening the printer.
 function printRows(variantIds) {
   if (!canPrintBarcodesForRole(state.user?.role) || !variantIds.length) return;
-  const overlay = document.querySelector(".m4-barcode-overlay");
-  if (!overlay || overlay.querySelector("dialog")) return;
+  const panel = document.querySelector(".m4-barcode-panel");
+  if (!panel || panel.querySelector("dialog")) return;
   const batch = buildLabelBatch(variantIds, state.byId, state.quantities);
   const total = batch.reduce((sum, item) => sum + item.qty, 0);
   const review = document.createElement("dialog");
@@ -450,7 +442,7 @@ function printRows(variantIds) {
     <p data-print-error role="alert" hidden>Allow pop-ups to print labels, then try again.</p>
     <footer><button type="button" class="m4-action m4-secondary" data-back>Back to selection</button>
       <button type="button" class="m4-action" data-confirm>Print ${labelCount(total)}</button></footer>`;
-  overlay.appendChild(review);
+  panel.appendChild(review);
   review.addEventListener("close", () => review.remove(), {once:true});
   review.querySelectorAll("[data-back]").forEach(button => button.onclick = () => review.close());
   const buttons = review.querySelectorAll(".m4-list button");
@@ -540,7 +532,6 @@ function closeBarcodeManager() {
   state.route = null;
   state.quantities.clear();
   state.byId.clear();
-  document.querySelectorAll(".m4-barcode-overlay").forEach((node) => node.remove());
 }
 
 function getBarcodeErrorMessage(error) {
