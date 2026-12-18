@@ -149,7 +149,9 @@ assert.equal(barcodeUi.includes(">Assign<"), false, "Assign button copy must be 
 assert.ok(barcodeUi.includes("m4-barcode-code"), "barcode column should render read-only mono text");
 assert.ok(barcodeUi.includes("Not generated"), "missing barcode read-only state missing");
 assert.ok(barcodeUi.includes("Generate Barcode"), "Generate Barcode action missing for missing barcode rows");
-assert.ok(barcodeUi.includes("Reprint Label"), "Reprint Label action missing for assigned barcode rows");
+assert.ok(barcodeUi.includes('aria-label="Reprint Label for ${name}"'), "Reprint button must identify its variant");
+assert.ok(barcodeUi.includes('data-tooltip="Reprint Label"') && barcodeUi.includes('${PRINTER_ICON}</button>'), "Reprint needs an icon and a tooltip");
+assert.ok(barcodeCss.includes(".m4-reprint:enabled:is(:hover, :focus-visible)::after"), "Show the reprint hint for mouse and keyboard users");
 assert.ok(barcodeUi.includes("data-m4-reprint"), "Reprint Label hook missing");
 assert.ok(barcodeUi.includes("printRows([button.dataset.m4Reprint])"), "Reprint Label must print the existing row");
 assert.equal(barcodeUi.includes("Reprint ID"), false, "Reprint ID copy must be removed");

@@ -15,6 +15,12 @@ import { createBarcodeScanner } from "./shared/barcodeScanner.js";
 import { renderCode128Svg } from "./shared/code128.js";
 
 const LABEL_SIZE = { width: 30, height: 20 };
+const PRINTER_ICON = `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"
+  fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M6 8V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v5"/>
+  <path d="M6 18H4a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-2"/>
+  <path d="M18 12h.01"/><rect x="6" y="14" width="12" height="8" rx="1"/>
+</svg>`;
 
 const state = {
   session: null,
@@ -250,7 +256,9 @@ function renderBarcodeRow(row, canManage, canPrint) {
         <button type="button" data-step="1" aria-label="Increase ${name}">+</button>
       </div>` : "—"}</td>
       <td>${row.barcode
-        ? `<button class="m4-action compact-action" data-m4-reprint="${id}" type="button" ${enabled ? "" : "disabled"}>Reprint Label</button>`
+        ? `<button class="m4-reprint" data-m4-reprint="${id}" type="button"
+            aria-label="Reprint Label for ${name}" data-tooltip="Reprint Label"
+            ${enabled ? "" : "disabled"}>${PRINTER_ICON}</button>`
         : `<button class="m4-action compact-action m4-secondary" data-m4-generate="${id}" type="button" ${canManage ? "" : "disabled"}>Generate Barcode</button>`}
       </td>
     </tr>`;

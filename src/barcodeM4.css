@@ -132,7 +132,7 @@
 }
 
 .m4-barcode-search input:focus {
-  outline: 2px solid #ddff4f;
+  outline: 2px solid #73777d;
   outline-offset: 1px;
 }
 
@@ -159,8 +159,8 @@
 }
 
 .m4-barcode-filter-button.active {
-  background: #ddff4f;
-  border-color: transparent;
+  background: #e9ebed;
+  border-color: #bfc3c8;
 }
 
 .m4-barcode-visible-count {
@@ -253,8 +253,8 @@
 }
 
 .m4-status-ready {
-  background: #f1fcce;
-  color: #384817;
+  background: #edf5ee;
+  color: #305739;
 }
 
 .m4-status-missing,
@@ -373,7 +373,11 @@
 }
 
 .m4-barcode-table th:nth-child(7) {
-  width: 12%;
+  width: 96px;
+}
+
+.m4-barcode-table:has([data-m4-generate]) th:nth-child(7) {
+  width: 116px;
 }
 
 .m4-barcode-table :is(th,td):nth-child(n+5) {
@@ -459,6 +463,40 @@
   white-space: normal;
 }
 
+.m4-barcode-table .m4-reprint {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #50555c;
+}
+
+.m4-reprint:enabled:is(:hover, :focus-visible) {
+  background: #edeff1;
+  color: #25292e;
+}
+
+.m4-reprint:enabled:is(:hover, :focus-visible)::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  bottom: calc(100% + 4px);
+  right: 0;
+  z-index: 3;
+  pointer-events: none;
+  white-space: nowrap;
+  background: #30343a;
+  color: #fff;
+  font: 400 var(--caption) var(--trry-font-ui);
+  padding: 6px 9px;
+  border-radius: 5px;
+}
+
 .m4-qty {
   display: inline-flex;
   align-items: center;
@@ -489,7 +527,7 @@
   appearance: none;
 }
 .m4-qty button:hover {
-  background: #efffd0;
+  background: #edeff1;
 }
 
 .m4-barcode-toolbar {
@@ -547,7 +585,7 @@
 }
 
 .m4-list button.active {
-  background: #f1fcce;
+  background: #edeff1;
 }
 .m4-list b {
   font-size: var(--emphasis);
@@ -628,9 +666,6 @@
   }
   .m4-barcode-table th:nth-child(6) {
     width: 130px;
-  }
-  .m4-barcode-table th:nth-child(7) {
-    width: 136px;
   }
 }
 @media(max-width:1009px){
