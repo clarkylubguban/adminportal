@@ -309,7 +309,7 @@
 }
 
 .m4-barcode-table :is(th,td) {
-  padding: 8px 12px;
+  padding: 8px var(--cell-pad, 12px);
   text-align: left;
   vertical-align: middle;
   border-bottom: 1px solid #deded8;
@@ -335,6 +335,12 @@
   padding-inline: 6px;
 }
 
+/* Override the shared 126px second column so product names take the remaining space. */
+.m4-barcode-table :is(th,td):nth-child(2) {
+  width: auto;
+  padding-right: var(--name-gap, 20px);
+}
+
 .m4-barcode-table :is(th,td):nth-child(2),
 .m4-barcode-table :is(th,td):nth-child(3) {
   white-space: normal;
@@ -346,23 +352,24 @@
 }
 
 .m4-barcode-table th:nth-child(4) {
-  width: max(168px,17%);
+  width: 14%;
 }
 
 .m4-barcode-table th:nth-child(5) {
-  width: max(100px,9%);
+  width: 8%;
 }
 
 .m4-barcode-table th:nth-child(6) {
-  width: max(144px,13%);
+  width: 12%;
 }
 
 .m4-barcode-table th:nth-child(7) {
-  width: max(152px,13%);
+  width: 12%;
 }
 
 .m4-barcode-table :is(th,td):nth-child(n+5) {
   text-align: center;
+  padding-inline: var(--cell-pad, 8px);
 }
 
 .m4-barcode-table :is(.m4-qty,.m4-status-ready,.compact-action) {
@@ -596,14 +603,15 @@
   .m4-barcode-modal {
     inset: 12px;
   }
-  .m4-barcode-table :is(th,td) {
-    padding-inline: 6px;
+  .m4-barcode-table {
+    --cell-pad: 6px;
+    --name-gap: 12px;
   }
   .m4-barcode-table :is(th,td):first-child {
     width: 40px;
   }
   .m4-barcode-table th:nth-child(3) {
-    width: 210px;
+    width: 22%;
   }
   .m4-barcode-table th:nth-child(4) {
     width: 144px;
@@ -682,8 +690,11 @@
   .m4-barcode-table :is(td,th):nth-child(4) {
     display: none;
   }
+  .m4-barcode-table {
+    --cell-pad: 4px;
+    --name-gap: 4px;
+  }
   .m4-barcode-table :is(td,th) {
-    padding-inline: 4px;
     white-space: normal;
   }
   .m4-barcode-table :is(th,td):first-child {
