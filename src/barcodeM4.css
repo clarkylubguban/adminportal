@@ -5,7 +5,7 @@
   font-style: normal;
   font-display: swap;
 }
-.m4-barcode-panel {
+[data-m4-labels] {
   --caption: 12px;
   --detail: 13px;
   --body: 14px;
@@ -37,7 +37,7 @@
   min-width: 0;
 }
 .app-shell.admin-saas-shell [data-m4-labels].catalog-page .page-heading h1 {
-  font-size: 22px !important;
+  font-size: var(--title) !important;
 }
 [data-m4-barcode-page] {
   min-width: 0;
@@ -529,9 +529,10 @@
 .m4-barcode-toolbar {
   padding: 12px 16px;
 }
-.m4-barcode-header h2 {
+.m4-review .m4-barcode-header h2 {
   font-weight: 700;
   letter-spacing: -.035em;
+  text-transform: none;
 }
 .m4-review {
   color: #111;
