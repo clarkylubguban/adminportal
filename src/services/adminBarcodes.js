@@ -60,9 +60,14 @@ export async function getBarcodeManagerRows(authSession) {
     getVariantBarcodes(authSession),
   ]);
   const primaryByVariantId = new Map((barcodeResult.rows ?? []).filter((row) => row.active && row.isPrimary).map((row) => [row.variantId, row]));
+  const secondaryByVariant = new Map();
   const codeCounts = new Map();
   for (const row of barcodeResult.rows ?? []) {
     if (!row.active) continue;
+    if (!row.isPrimary) {
+      if (!secondaryByVariant.has(row.variantId)) secondaryByVariant.set(row.variantId, []);
+      secondaryByVariant.get(row.variantId).push(row);
+    }
     codeCounts.set(row.code, (codeCounts.get(row.code) ?? 0) + 1);
   }
   const rows = (catalogResult.products ?? []).flatMap((product) => (product.variants ?? [])
@@ -82,6 +87,7 @@ export async function getBarcodeManagerRows(authSession) {
       physical: true,
       hasSku: true,
       barcode,
+      secondaryBarcodes: secondaryByVariant.get(variant.id) ?? [],
       status: barcode && codeCounts.get(barcode.code) > 1 ? "DUPLICATE ERROR" : barcode ? "READY" : "MISSING",
     };
   }));
@@ -92,6 +98,30 @@ export async function getBarcodeManagerRows(authSession) {
     source: "supabase",
     error: barcodeResult.error ?? catalogResult.error ?? null,
   };
+}
+
+export function labelQuantity(value) {
+  return Math.max(0, Math.min(9999, Math.trunc(Number(value) || 0)));
+}
+
+export function matchesBarcodeRow(row, query, filter) {
+  if (filter !== "all" && row.status.toLowerCase() !== filter) return false;
+  if (!query) return true;
+  return [row.productName, row.variantLabel, row.sku, row.barcode?.code,
+    ...(row.secondaryBarcodes || []).map(item => item.code)]
+    .join(" ").toLowerCase().includes(query);
+}
+
+export function isPrintable(row) {
+  return row?.status === "READY" && Boolean(row.barcode?.code);
+}
+
+export function buildLabelBatch(ids, byId, quantities) {
+  return ids.map(id => {
+    const row = byId.get(id);
+    if (!isPrintable(row)) throw new Error("Barcode unavailable. Reopen Barcode & Labels.");
+    return { row, qty: quantities.get(id) ?? 1 };
+  });
 }
 
 export async function lookupVariantByBarcode(code, authSession) {

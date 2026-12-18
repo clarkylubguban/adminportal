@@ -3,6 +3,9 @@ import { readFile } from "node:fs/promises";
 import { calculateCode128Checksum, encodeCode128B, getCode128Pattern, renderCode128Svg } from "../src/shared/code128.js";
 import { createBarcodeScanner, normalizeBarcode } from "../src/shared/barcodeScanner.js";
 import {
+  buildLabelBatch,
+  labelQuantity,
+  matchesBarcodeRow,
   canManageBarcodesForRole,
   canPrintBarcodesForRole,
   isBarcodeEligibleProductVariant,
@@ -160,8 +163,28 @@ assert.ok(barcodeUi.includes("width: ${LABEL_SIZE.width}mm; height: ${LABEL_SIZE
 assert.ok(barcodeUi.includes("window.open") && barcodeUi.includes(".print()"), "browser print path missing");
 assert.ok(barcodeUi.includes("page-break-after: always"), "one print document must create physical labels");
 assert.ok(barcodeUi.includes("Generate, scan, print, and reprint never change inventory."), "stock boundary copy missing");
-assert.ok(barcodeUi.includes("[\"1\", \"2\", \"3\", \"6\", \"12\"]"), "copies selector must keep fixed copy options");
-assert.ok(barcodeUi.includes("Custom"), "custom copies option missing");
+assert.ok(barcodeUi.includes('data-qty inputmode="numeric"'), "quantities must be editable per variant");
+assert.ok(barcodeUi.includes("review.showModal()"), "print runs need a review dialog");
+assert.ok(barcodeUi.includes("visibleMissingIds(overlay)"), "generation must respect filters");
+assert.ok(!barcodeUi.includes('class="products-table catalog-table'), "the mobile catalog card layout must not affect label rows");
+assert.ok(barcodeCss.includes("table-layout: fixed") && barcodeCss.includes("fonts/inter.woff2"));
+assert.deepEqual(["", -2, 2.5, "50", 10000].map(labelQuantity), [0, 0, 2, 50, 9999]);
+const queueRows = new Map(["socks", "small", "medium"].map((id, i) => [id, {
+  productName: id, variantId: id, status: "READY", barcode: { code: String(20000000 + i) },
+  secondaryBarcodes: i === 0 ? [{ code: "22301727" }] : []
+}]));
+const quantities = new Map([["socks", 20], ["small", 5], ["medium", 10]]);
+const batch = buildLabelBatch([...quantities.keys()], queueRows, quantities);
+assert.deepEqual(batch.map(item => item.qty), [20, 5, 10]);
+assert.equal(batch.reduce((sum, item) => sum + item.qty, 0), 35);
+assert.ok(matchesBarcodeRow(queueRows.get("socks"), "22301727", "ready"));
+assert.equal(matchesBarcodeRow(queueRows.get("socks"), "22301727", "missing"), false);
+assert.equal(batch[0].row.barcode.code, "20000000", "supplier lookup must keep the primary print code");
+assert.equal(buildLabelBatch(["small"], queueRows, new Map())[0].qty, 1);
+assert.throws(() => buildLabelBatch(["unknown"], queueRows, quantities));
+for (const status of ["MISSING", "DUPLICATE ERROR"]) {
+  assert.throws(() => buildLabelBatch(["x"], new Map([["x", {status, barcode:{code:"123"}}]]), quantities));
+}
 assert.equal(/class="price"|m4-price-toggle|sellingPrice\)|formatMoney/i.test(barcodeUi), false, "price output/toggle should be removed from 30x20 label UI");
 assert.equal(/receiveAdminInventoryStock|receive_inventory|stock_movements|inventory_balances/i.test(barcodeUi), false, "label printing must not call inventory writes");
 assert.ok(barcodeCss.includes(".m4-inventory-highlight"), "inventory scan highlight CSS missing");

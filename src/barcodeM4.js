@@ -1,12 +1,15 @@
 import { getCurrentAdminAuthSession } from "./lib/supabaseClient.js";
 import { getApprovedAdminUser } from "./services/adminUsers.js";
 import {
+  buildLabelBatch,
+  isPrintable,
+  labelQuantity,
+  matchesBarcodeRow,
   canManageBarcodesForRole,
   canPrintBarcodesForRole,
   generateVariantBarcode,
   getBarcodeManagerRows,
   lookupVariantByBarcode,
-  normalizeBarcode,
 } from "./services/adminBarcodes.js";
 import { createBarcodeScanner } from "./shared/barcodeScanner.js";
 import { renderCode128Svg } from "./shared/code128.js";
@@ -19,10 +22,10 @@ const state = {
   rows: [],
   loadState: "idle",
   error: "",
-  selected: new Set(),
-  labelQty: "1",
+  quantities: new Map(),
+  byId: new Map(),
   feedback: "",
-  savingVariantId: "",
+  saving: false,
   inventoryFeedback: "",
   loading: null,
   enhancing: false,
@@ -37,7 +40,7 @@ if (root) {
   const observer = new MutationObserver(() => scheduleEnhance());
   observer.observe(root, { childList: true, subtree: false });
 }
-window.addEventListener("popstate", () => scheduleEnhance(true));
+window.addEventListener("popstate", () => { closeBarcodeManager(); scheduleEnhance(true); });
 window.addEventListener("focus", () => scheduleEnhance(true));
 scheduleEnhance(true);
 
@@ -73,7 +76,7 @@ async function enhanceM4(force = false) {
   const inventoryPage = document.querySelector(".inventory-page");
   if (!catalogPage && !inventoryPage) return;
 
-  await ensureData(force && Boolean(document.querySelector(".m4-barcode-modal")));
+  if (inventoryPage) await ensureData(force && Boolean(document.querySelector(".m4-barcode-modal")));
   if (catalogPage) patchCatalog(catalogPage);
   if (inventoryPage) patchInventory(inventoryPage);
 }
@@ -97,6 +100,7 @@ async function ensureData(force = false) {
       getApprovedAdminUser(session),
       getBarcodeManagerRows(session),
     ]);
+    if (state.user?.userId !== user?.userId) state.quantities.clear();
     state.user = user;
     state.rows = result.rows ?? [];
     state.loadState = result.status === "missing" ? "missing" : "success";
@@ -120,7 +124,20 @@ function patchCatalog(page) {
   button.type = "button";
   button.dataset.m4OpenBarcodes = "true";
   button.textContent = "Barcode & Labels";
-  button.addEventListener("click", openBarcodeManager);
+  button.addEventListener("click", async () => {
+    if (button.disabled) return;
+    button.disabled = true;
+    state.feedback = "";
+    state.filter = "all";
+    state.search = "";
+    try {
+      await openBarcodeManager();
+    } catch (error) {
+      window.alert(getBarcodeErrorMessage(error));
+    } finally {
+      button.disabled = false;
+    }
+  });
   actionHost.appendChild(button);
 }
 
@@ -146,10 +163,17 @@ function patchInventory(page) {
   if (stockCount && stockCount.title !== stockCountTitle) stockCount.title = stockCountTitle;
 }
 
-async function openBarcodeManager() {
+async function openBarcodeManager(previous) {
   await ensureData(true);
-  closeBarcodeManager();
-  const canManage = canManageBarcodesForRole(state.user?.role);
+  if (previous && !previous.isConnected) return;
+  if (!document.querySelector("[data-m4-open-barcodes]")) return;
+  if (!state.user) throw new Error("Sign in again to view barcodes.");
+  document.querySelector(".m4-barcode-overlay")?.remove();
+  state.byId = new Map(state.rows.map(row => [row.variantId, row]));
+  for (const id of state.quantities.keys()) {
+    if (!isPrintable(state.byId.get(id))) state.quantities.delete(id);
+  }
+  const canManage = state.loadState === "success" && !state.error && canManageBarcodesForRole(state.user?.role);
   const canPrint = canPrintBarcodesForRole(state.user?.role);
   const missingCount = state.rows.filter((row) => String(row.status || "").toUpperCase() === "MISSING").length;
   const readyCount = state.rows.filter((row) => String(row.status || "").toUpperCase() === "READY").length;
@@ -166,8 +190,7 @@ async function openBarcodeManager() {
         </div>
         <button class="m4-icon-button" data-m4-close type="button" aria-label="Close">X</button>
       </header>
-      ${state.feedback ? `<div class="catalog-notice ${state.feedback.includes("failed") || state.feedback.includes("BLOCK") ? "error" : "success"}">${escapeHtml(state.feedback)}</div>` : ""}
-      ${state.loadState === "missing" ? `<div class="catalog-notice error">Barcode schema is not applied yet. Remote migration applied: NO.</div>` : ""}
+      <div data-m4-feedback role="status" ${state.feedback || state.error ? "" : "hidden"}>${escapeHtml(state.error || state.feedback)}</div>
       <div class="m4-barcode-findbar">
         <label class="m4-barcode-search">
           <span>Find item</span>
@@ -181,16 +204,15 @@ async function openBarcodeManager() {
         <strong class="m4-barcode-visible-count" data-m4-visible-count>${state.rows.length} shown</strong>
       </div>
       <div class="m4-barcode-toolbar">
-        <label><span>Copies</span><select data-m4-label-qty>${["1", "2", "3", "6", "12"].map((qty) => `<option value="${qty}" ${state.labelQty === qty ? "selected" : ""}>${qty}</option>`).join("")}<option value="custom" ${!["1", "2", "3", "6", "12"].includes(state.labelQty) ? "selected" : ""}>Custom</option></select></label>
-        <input data-m4-custom-qty type="number" min="1" step="1" value="${escapeHtml(state.labelQty)}" ${["1", "2", "3", "6", "12"].includes(state.labelQty) ? "hidden" : ""}>
-        <button class="note-button" data-m4-generate-missing type="button" ${canManage ? "" : "disabled"}>Generate Missing</button>
-        <button class="primary-button" data-m4-print-selected type="button" ${canPrint ? "" : "disabled"}>Print Selected</button>
-        <span class="m4-selected-summary"><strong data-m4-selected-count>${state.selected.size}</strong> selected</span>
+        <button class="m4-action m4-secondary" data-m4-clear type="button">Clear selection</button>
+        ${canManage && missingCount ? '<button class="m4-action m4-secondary" data-m4-generate-missing type="button">Generate Missing</button>' : ""}
+        <button class="m4-action" data-m4-print-selected type="button" title="Print Selected after review" disabled>Review 0 labels</button>
+        <span class="m4-selected-summary" aria-live="polite"></span>
       </div>
       <div class="m4-barcode-rule"><strong>STOCK RULE</strong><span>Generate, scan, print, and reprint never change inventory.</span></div>
       <div class="m4-barcode-table-wrap">
-        <table class="products-table catalog-table m4-barcode-table">
-          <thead><tr><th></th><th>Product / Variant</th><th>SKU</th><th>Barcode</th><th>Status</th><th>Action</th></tr></thead>
+        <table class="m4-barcode-table" aria-label="Product labels">
+          <thead><tr><th></th><th>Product / Variant</th><th>SKU</th><th>Barcode</th><th>Status</th><th>Label qty</th><th>Action</th></tr></thead>
           <tbody>${state.rows.map((row) => renderBarcodeRow(row, canManage, canPrint)).join("")}</tbody>
         </table>
         <div class="m4-barcode-no-results" data-m4-no-results hidden>No matching product, SKU, or barcode.</div>
@@ -200,143 +222,237 @@ async function openBarcodeManager() {
   document.body.appendChild(overlay);
   bindBarcodeManager(overlay);
   applyBarcodeFilters(overlay);
-  updateBarcodeSelectionSummary(overlay);
+  if (window.matchMedia("(pointer:fine)").matches) overlay.querySelector("[data-m4-search]").focus();
+}
+
+function variantName(row) {
+  return [row.productName, row.variantLabel === "Default" ? "" : row.variantLabel].filter(Boolean).join(" · ");
 }
 
 function renderBarcodeRow(row, canManage, canPrint) {
-  const checked = state.selected.has(row.variantId) ? "checked" : "";
-  const disabled = state.savingVariantId === row.variantId;
+  const id = escapeHtml(row.variantId);
+  const name = escapeHtml(variantName(row));
+  const qty = state.quantities.get(row.variantId) || 0;
+  const enabled = canPrint && isPrintable(row);
+  const aliases = (row.secondaryBarcodes || []).map(alias =>
+    `<small class="m4-sub">${alias.source === "SUPPLIER" ? "Supplier" : "Alternate"} · ${escapeHtml(alias.code)}</small>`
+  ).join("");
   return `
-    <tr data-m4-variant="${escapeHtml(row.variantId)}">
-      <td><input data-m4-select="${escapeHtml(row.variantId)}" type="checkbox" ${checked} ${row.barcode ? "" : "disabled"}></td>
-      <td><div class="catalog-name-stack"><strong>${escapeHtml(row.productName)} · ${escapeHtml(row.variantLabel)}</strong><span>${escapeHtml(row.physical ? "Physical product" : "Not physical")}</span></div></td>
-      <td><span class="mono-value">${escapeHtml(row.sku || "-")}</span></td>
-      <td><span class="mono-value m4-barcode-code">${escapeHtml(row.barcode?.code || "Not generated")}</span></td>
-      <td><span class="status-pill m4-status-${statusClass(row.status)}">${escapeHtml(row.status)}</span></td>
-      <td><div class="m4-row-actions">
-        ${row.barcode
-          ? `<button class="primary-button compact-action" data-m4-reprint="${escapeHtml(row.variantId)}" type="button" ${canPrint ? "" : "disabled"}>Reprint Label</button>`
-          : `<button class="note-button compact-action" data-m4-generate="${escapeHtml(row.variantId)}" type="button" ${canManage && !disabled ? "" : "disabled"}>Generate Barcode</button>`}
-      </div></td>
-    </tr>
-  `;
+    <tr data-m4-variant="${id}">
+      <td><input aria-label="Select ${name}" data-m4-select type="checkbox" ${qty ? "checked" : ""} ${enabled ? "" : "disabled"}></td>
+      <td><div class="m4-name"><strong>${name}</strong><span>Physical product</span></div></td>
+      <td class="m4-sku">${escapeHtml(row.sku || "-")}</td>
+      <td class="m4-barcode-code">${escapeHtml(row.barcode?.code || "Not generated")}${aliases}</td>
+      <td><span class="m4-status m4-status-${statusClass(row.status)}">${escapeHtml(row.status)}</span></td>
+      <td>${enabled ? `<div class="m4-qty">
+        <button type="button" data-step="-1" aria-label="Decrease ${name}">−</button>
+        <input data-qty inputmode="numeric" type="number" min="0" max="9999" step="1" value="${qty}" aria-label="Labels for ${name}">
+        <button type="button" data-step="1" aria-label="Increase ${name}">+</button>
+      </div>` : "—"}</td>
+      <td>${row.barcode
+        ? `<button class="m4-action compact-action" data-m4-reprint="${id}" type="button" ${enabled ? "" : "disabled"}>Reprint Label</button>`
+        : `<button class="m4-action compact-action m4-secondary" data-m4-generate="${id}" type="button" ${canManage ? "" : "disabled"}>Generate Barcode</button>`}
+      </td>
+    </tr>`;
+}
+
+function setQuantity(tr, value) {
+  const id = tr.dataset.m4Variant;
+  const input = tr.querySelector("[data-qty]");
+  if (!input || !isPrintable(state.byId.get(id))) return;
+  const qty = labelQuantity(value);
+  if (qty) state.quantities.set(id, qty);
+  else state.quantities.delete(id);
+  if (String(qty) !== input.value && (value !== "" || document.activeElement !== input)) input.value = String(qty);
+  tr.querySelector("[data-m4-select]").checked = qty > 0;
 }
 
 function bindBarcodeManager(overlay) {
-  overlay.querySelectorAll("[data-m4-close]").forEach((button) => button.addEventListener("click", closeBarcodeManager));
-  overlay.querySelector("[data-m4-search]")?.addEventListener("input", (event) => {
-    state.search = event.target.value;
+  const search = overlay.querySelector("[data-m4-search]");
+  overlay.querySelectorAll("[data-m4-close]").forEach(button => button.addEventListener("click", closeBarcodeManager));
+  search.addEventListener("input", () => {
+    state.search = search.value;
     applyBarcodeFilters(overlay);
   });
-  overlay.querySelector("[data-m4-search]")?.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && state.search) {
-      state.search = "";
-      event.target.value = "";
+  overlay.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || overlay.querySelector("dialog[open]")) return;
+    if (event.target === search && search.value) {
+      state.search = search.value = "";
       applyBarcodeFilters(overlay);
-      event.stopPropagation();
+    } else closeBarcodeManager();
+    event.preventDefault();
+  });
+  overlay.querySelectorAll("[data-m4-filter]").forEach(button => button.addEventListener("click", () => {
+    state.filter = button.dataset.m4Filter;
+    applyBarcodeFilters(overlay);
+  }));
+  const table = overlay.querySelector("tbody");
+  table.addEventListener("input", event => {
+    const input = event.target;
+    if (!input.matches("[data-qty], [data-m4-select]")) return;
+    const value = input.matches("[data-qty]") ? input.value : Number(input.checked);
+    setQuantity(input.closest("tr"), value);
+    updateBarcodeSelectionSummary(overlay);
+  });
+  table.addEventListener("focusout", event => {
+    if (event.target.matches("[data-qty]") && !event.target.value) event.target.value = "0";
+  });
+  table.addEventListener("click", event => {
+    const button = event.target.closest("button");
+    if (!button) return;
+    const tr = button.closest("tr");
+    if (button.dataset.step) {
+      setQuantity(tr, Number(tr.querySelector("[data-qty]").value) + Number(button.dataset.step));
+      updateBarcodeSelectionSummary(overlay);
+    } else if (button.dataset.m4Reprint) {
+      printRows([button.dataset.m4Reprint]);
+    } else if (button.dataset.m4Generate) {
+      generateMissingBarcodes(overlay, [button.dataset.m4Generate]);
     }
   });
-  overlay.querySelectorAll("[data-m4-filter]").forEach((button) => button.addEventListener("click", () => {
-    state.filter = button.dataset.m4Filter || "all";
-    applyBarcodeFilters(overlay);
-  }));
-  overlay.querySelector("[data-m4-label-qty]")?.addEventListener("change", (event) => {
-    state.labelQty = event.target.value === "custom" ? "1" : event.target.value;
-    openBarcodeManager();
-  });
-  overlay.querySelector("[data-m4-custom-qty]")?.addEventListener("input", (event) => {
-    state.labelQty = String(Math.max(1, Number.parseInt(event.target.value || "1", 10) || 1));
-  });
-  overlay.querySelectorAll("[data-m4-select]").forEach((input) => input.addEventListener("change", () => {
-    if (input.checked) state.selected.add(input.dataset.m4Select);
-    else state.selected.delete(input.dataset.m4Select);
+  overlay.querySelector("[data-m4-clear]").onclick = () => {
+    table.querySelectorAll("[data-m4-select]:checked").forEach(input => setQuantity(input.closest("tr"), 0));
     updateBarcodeSelectionSummary(overlay);
-  }));
-  overlay.querySelectorAll("[data-m4-generate]").forEach((button) => button.addEventListener("click", () => withBarcodeSave(button.dataset.m4Generate, () => generateVariantBarcode(button.dataset.m4Generate, state.session))));
-  overlay.querySelector("[data-m4-generate-missing]")?.addEventListener("click", generateMissingBarcodes);
-  overlay.querySelectorAll("[data-m4-reprint]").forEach((button) => button.addEventListener("click", () => printRows([button.dataset.m4Reprint])));
-  overlay.querySelector("[data-m4-print-selected]")?.addEventListener("click", () => printRows([...state.selected]));
+  };
+  overlay.querySelector("[data-m4-generate-missing]")?.addEventListener("click", () => {
+    const ids = visibleMissingIds(overlay);
+    if (ids.length && window.confirm(`Generate barcodes for ${ids.length} matching variants? Inventory will stay unchanged.`)) {
+      generateMissingBarcodes(overlay, ids);
+    }
+  });
+  overlay.querySelector("[data-m4-print-selected]").onclick = () => printRows([...state.quantities.keys()]);
 }
 
-function barcodeSearchText(row) {
-  return [
-    row.productName,
-    row.variantLabel,
-    row.sku,
-    row.barcode?.code,
-    row.status,
-  ].map((value) => String(value || "").trim().toLowerCase()).join(" ");
+function visibleMissingIds(overlay) {
+  return [...overlay.querySelectorAll("[data-m4-variant]:not([hidden]) [data-m4-generate]")]
+    .map(button => button.dataset.m4Generate);
 }
 
 function applyBarcodeFilters(overlay) {
   const query = state.search.trim().toLowerCase();
-  let visibleCount = 0;
-  overlay.querySelectorAll("[data-m4-variant]").forEach((tableRow) => {
-    const row = state.rows.find((item) => item.variantId === tableRow.dataset.m4Variant);
-    const status = String(row?.status || "").trim().toUpperCase();
-    const matchesStatus = state.filter === "all"
-      || (state.filter === "missing" && status === "MISSING")
-      || (state.filter === "ready" && status === "READY");
-    const matchesSearch = !query || barcodeSearchText(row).includes(query);
-    const visible = Boolean(row && matchesStatus && matchesSearch);
-    tableRow.hidden = !visible;
-    if (visible) visibleCount += 1;
+  let count = 0;
+  overlay.querySelectorAll("[data-m4-variant]").forEach(tr => {
+    const row = state.byId.get(tr.dataset.m4Variant);
+    tr.hidden = !matchesBarcodeRow(row, query, state.filter);
+    if (!tr.hidden) count++;
   });
-  overlay.querySelectorAll("[data-m4-filter]").forEach((button) => {
+  overlay.querySelectorAll("[data-m4-filter]").forEach(button => {
     const active = button.dataset.m4Filter === state.filter;
     button.classList.toggle("active", active);
     button.setAttribute("aria-pressed", String(active));
   });
-  const count = overlay.querySelector("[data-m4-visible-count]");
-  if (count) count.textContent = `${visibleCount} shown`;
-  const noResults = overlay.querySelector("[data-m4-no-results]");
-  if (noResults) noResults.hidden = visibleCount !== 0;
+  overlay.querySelector("[data-m4-visible-count]").textContent = count + " shown";
+  const empty = overlay.querySelector("[data-m4-no-results]");
+  empty.hidden = count > 0;
+  empty.textContent = state.filter === "missing" ? "No missing barcodes for this search." : "No matching product, SKU, or barcode.";
+  const generate = overlay.querySelector("[data-m4-generate-missing]");
+  if (generate) {
+    const n = visibleMissingIds(overlay).length;
+    generate.hidden = !n;
+    generate.textContent = `Generate Missing (${n})`;
+  }
+  updateBarcodeSelectionSummary(overlay);
+}
+
+function labelCount(n) {
+  return n + (n === 1 ? " label" : " labels");
 }
 
 function updateBarcodeSelectionSummary(overlay) {
-  const validSelected = [...state.selected].filter((variantId) => state.rows.some((row) => row.variantId === variantId && row.barcode?.code));
-  const count = overlay.querySelector("[data-m4-selected-count]");
-  if (count) count.textContent = String(validSelected.length);
+  const total = [...state.quantities.values()].reduce((sum, qty) => sum + qty, 0);
+  const hidden = overlay.querySelectorAll("tr[hidden] [data-m4-select]:checked").length;
+  const button = overlay.querySelector("[data-m4-print-selected]");
+  button.disabled = !total;
+  button.textContent = "Review " + labelCount(total);
+  overlay.querySelector("[data-m4-clear]").disabled = !total;
+  overlay.querySelector(".m4-selected-summary").textContent =
+    `${state.quantities.size} selected${hidden ? " (" + hidden + " hidden)" : ""} · ${labelCount(total)}`;
 }
 
-async function withBarcodeSave(variantId, action) {
-  state.savingVariantId = variantId;
-  state.feedback = "";
-  openBarcodeManager();
+async function generateMissingBarcodes(overlay, ids) {
+  if (state.saving || !canManageBarcodesForRole(state.user?.role)) return;
+  state.saving = true;
+  const feedback = overlay.querySelector("[data-m4-feedback]");
+  feedback.hidden = false;
+  feedback.textContent = "Generating barcodes…";
+  overlay.querySelectorAll("[data-m4-generate], [data-m4-generate-missing]").forEach(button => button.disabled = true);
+  let saved = 0;
   try {
-    await action();
-    await ensureData(true);
-    state.selected.add(variantId);
-    state.feedback = "Barcode saved. Inventory unchanged.";
+    for (const id of ids) {
+      if (!overlay.isConnected) break;
+      if (state.byId.get(id)?.status !== "MISSING") continue;
+      await generateVariantBarcode(id, state.session);
+      saved++;
+    }
+    if (ids.length === 1 && overlay.isConnected) state.quantities.set(ids[0], 1);
+    state.feedback = `Saved ${saved}. Inventory unchanged.`;
   } catch (error) {
-    state.feedback = getBarcodeErrorMessage(error);
+    state.feedback = `Saved ${saved} of ${ids.length}. ${getBarcodeErrorMessage(error)}`;
   } finally {
-    state.savingVariantId = "";
-    openBarcodeManager();
+    state.saving = false;
+    if (overlay.isConnected) {
+      try { await openBarcodeManager(overlay); }
+      catch { feedback.textContent = state.feedback + " Reopen to refresh."; }
+    }
   }
 }
 
-async function generateMissingBarcodes() {
-  const missing = state.rows.filter((row) => row.status === "MISSING");
-  for (const row of missing) {
-    await generateVariantBarcode(row.variantId, state.session);
-  }
-  await ensureData(true);
-  state.feedback = `Generated ${missing.length} missing barcode${missing.length === 1 ? "" : "s"}. Inventory unchanged.`;
-  openBarcodeManager();
-}
-
+// Both single reprints and mixed runs must be reviewed before opening the printer.
 function printRows(variantIds) {
-  const qty = Math.max(1, Number.parseInt(state.labelQty || "1", 10) || 1);
-  const rows = variantIds.map((id) => state.rows.find((row) => row.variantId === id)).filter((row) => row?.barcode?.code);
-  if (!rows.length) {
-    state.feedback = "Select at least one assigned barcode to print.";
-    openBarcodeManager();
+  if (!canPrintBarcodesForRole(state.user?.role) || !variantIds.length) return;
+  const overlay = document.querySelector(".m4-barcode-overlay");
+  if (!overlay || overlay.querySelector("dialog")) return;
+  const batch = buildLabelBatch(variantIds, state.byId, state.quantities);
+  const total = batch.reduce((sum, item) => sum + item.qty, 0);
+  const review = document.createElement("dialog");
+  review.className = "m4-review";
+  review.setAttribute("aria-label", "Review labels");
+  review.innerHTML = `
+    <header class="m4-barcode-header">
+      <div><span>Barcode & Labels</span><h2>Review labels</h2>
+        <p>${batch.length} variant${batch.length > 1 ? "s" : ""} · ${labelCount(total)}</p></div>
+      <button type="button" class="m4-icon-button" data-back aria-label="Close review">×</button>
+    </header>
+    <main>
+      <div class="m4-list">${batch.map(({row,qty}) => `
+        <button type="button"><span><strong>${escapeHtml(variantName(row))}</strong>
+          <small class="m4-sub">${escapeHtml(row.barcode.code)}</small></span><b>× ${qty}</b></button>`).join("")}
+      </div>
+      <div class="m4-preview"><small>LABEL PREVIEW · 30 × 20 mm</small>
+        <div class="m4-sticker"></div><small data-hint></small>
+      </div>
+    </main>
+    <p data-print-error role="alert" hidden>Allow pop-ups to print labels, then try again.</p>
+    <footer><button type="button" class="m4-action m4-secondary" data-back>Back to selection</button>
+      <button type="button" class="m4-action" data-confirm>Print ${labelCount(total)}</button></footer>`;
+  overlay.appendChild(review);
+  review.addEventListener("close", () => review.remove(), {once:true});
+  review.querySelectorAll("[data-back]").forEach(button => button.onclick = () => review.close());
+  const buttons = review.querySelectorAll(".m4-list button");
+  buttons.forEach((button, i) => button.onclick = () => {
+    const { row, qty } = batch[i];
+    buttons.forEach(item => item.classList.toggle("active", item === button));
+    review.querySelector(".m4-sticker").innerHTML =
+      `<strong>${escapeHtml(row.productName)}</strong><span>${escapeHtml(row.variantLabel)}</span>
+      ${renderCode128Svg(row.barcode.code, {height:38,showText:false})}
+      <span class="code-digits">${escapeHtml(row.barcode.code)}</span>`;
+    review.querySelector("[data-hint]").textContent = "Primary barcode · " + labelCount(qty);
+  });
+  buttons[0].click();
+  review.querySelector("[data-confirm]").onclick = () => sendToPrinter(batch, review);
+  review.showModal();
+}
+
+function sendToPrinter(batch, review) {
+  if (!canPrintBarcodesForRole(state.user?.role)) return;
+  const total = batch.reduce((sum, item) => sum + item.qty, 0);
+  if (total > 500 && !window.confirm("Send " + labelCount(total) + " to the print dialog?")) return;
+  const printWindow = window.open("", "trry-m4-labels", "width=820,height=640");
+  if (!printWindow) {
+    review.querySelector("[data-print-error]").hidden = false;
     return;
   }
-  const labels = rows.flatMap((row) => Array.from({ length: qty }, () => row));
-  const printWindow = window.open("", "trry-m4-labels", "width=820,height=640");
-  if (!printWindow) return;
+  printWindow.document.open();
   printWindow.document.write(`
     <!doctype html><html><head><title>TRRY Barcode Labels</title>
     <style>
@@ -344,21 +460,23 @@ function printRows(variantIds) {
       * { box-sizing: border-box; }
       body { margin: 0; color: #111; font-family: Arial, sans-serif; }
       .label { width: ${LABEL_SIZE.width}mm; height: ${LABEL_SIZE.height}mm; page-break-after: always; padding: 1mm; display: flex; flex-direction: column; justify-content: center; overflow: hidden; }
+      .label:last-child { page-break-after: auto; }
       .label strong { font-size: 8px; line-height: 1; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .label span { font-size: 5px; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .label .barcode { margin: 0.7mm 0 0.3mm; width: 100%; }
       .label svg { width: 100%; height: 9mm; display: block; }
-    </style></head><body>${labels.map((row) => `
+    </style></head><body>${batch.map(({ row, qty }) => `
       <section class="label">
         <strong>${escapeHtml(row.productName)}</strong>
         <span>${escapeHtml(row.variantLabel)}</span>
         <div class="barcode">${renderCode128Svg(row.barcode.code, { width: 260, height: 54, showText: true })}</div>
       </section>
-    `).join("")}</body></html>
+    `.repeat(qty)).join("")}</body></html>
   `);
   printWindow.document.close();
   printWindow.focus();
   printWindow.print();
+  review.close();
 }
 
 async function handleInventoryScan(code) {
@@ -395,6 +513,8 @@ function highlightInventoryRow(found) {
 }
 
 function closeBarcodeManager() {
+  state.quantities.clear();
+  state.byId.clear();
   document.querySelectorAll(".m4-barcode-overlay").forEach((node) => node.remove());
 }
 

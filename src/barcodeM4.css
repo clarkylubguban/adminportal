@@ -1,3 +1,37 @@
+@font-face {
+  font-family: "Inter Labels";
+  src: url("./fonts/inter.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+.m4-barcode-overlay {
+  --caption: 12px;
+  --detail: 13px;
+  --body: 14px;
+  --emphasis: 16px;
+  --title: 22px;
+  --trry-font-ui: "Inter Labels", sans-serif;
+  --trry-font-mono: var(--trry-font-ui);
+  font: var(--body) var(--trry-font-ui);
+  color: #111;
+}
+.m4-barcode-overlay [hidden] { display:none!important }
+.m4-barcode-overlay :is(button, input, table, dialog, td, th) { font-family: var(--trry-font-ui) !important; }
+.m4-barcode-overlay :where(button, input, dialog) { font-size:var(--body); }
+.m4-barcode-overlay :is(strong,b) { font-weight:700 }
+.m4-barcode-overlay small { font-size:var(--caption) }
+.m4-barcode-overlay button:disabled { cursor:default; opacity:.5 }
+.m4-barcode-table td { border-top:0; font-size:var(--detail); }
+.m4-barcode-table tbody tr:hover td { background:#fbfaf7; }
+.m4-barcode-overlay [data-m4-feedback], .m4-review [data-print-error] { padding:8px 16px; margin:0; background:#f7f7f2; }
+.m4-review [data-print-error] {color:#b42318}
+.m4-review .m4-list b { white-space:nowrap; }
+.m4-review .m4-sticker { overflow:hidden; }
+.m4-review .m4-sticker > :is(strong,span) { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.m4-barcode-overlay .m4-barcode-filter-button { font-size:var(--detail); }
+.m4-barcode-overlay .m4-icon-button { font-size:var(--emphasis); }
+.m4-inventory-scanner strong { font-weight: 800; }
 .m4-barcode-open-button {
   margin-left: 8px;
 }
@@ -40,15 +74,15 @@
 .m4-barcode-findbar span,
 .m4-barcode-rule strong,
 .m4-inventory-scanner strong {
-  font-size: 11px;
-  font-weight: 800;
+  font-size: var(--caption, 11px);
+  font-weight: 700;
   letter-spacing: 0;
   text-transform: uppercase;
 }
 
 .m4-barcode-header h2 {
   margin: 2px 0;
-  font-size: 22px;
+  font-size: var(--title);
 }
 
 .m4-barcode-header p,
@@ -56,7 +90,7 @@
 .m4-inventory-scanner span {
   margin: 0;
   color: #555555;
-  font-size: 13px;
+  font-size: var(--detail, 13px);
 }
 
 .m4-icon-button {
@@ -65,7 +99,7 @@
   border: 1px solid #111111;
   border-radius: 6px;
   background: #ffffff;
-  font-weight: 800;
+  font-weight: 700;
 }
 
 .m4-barcode-findbar {
@@ -112,12 +146,12 @@
   padding: 0 12px;
   background: #ffffff;
   color: #111111;
-  font-weight: 800;
+  font-weight: 700;
 }
 
 .m4-barcode-filter-button small {
   margin-left: 4px;
-  font-size: 11px;
+  font-size: var(--caption);
   font-weight: 700;
 }
 
@@ -129,7 +163,7 @@
   min-width: 76px;
   padding-bottom: 10px;
   color: #555555;
-  font-size: 12px;
+  font-size: var(--caption);
   text-align: right;
   white-space: nowrap;
 }
@@ -164,10 +198,7 @@
   color: #111111;
 }
 
-.m4-barcode-code {
-  display: inline-block;
-  min-width: 132px;
-}
+.m4-barcode-table .m4-barcode-code { white-space: normal; overflow-wrap: anywhere; }
 
 .m4-barcode-rule,
 .m4-inventory-scanner {
@@ -202,7 +233,7 @@
 .m4-barcode-no-results {
   padding: 48px 16px;
   color: #555555;
-  font-size: 14px;
+  font-size: var(--body);
   text-align: center;
 }
 
@@ -240,7 +271,6 @@
   .m4-barcode-modal {
     inset: 8px;
   }
-
   .m4-barcode-header,
   .m4-barcode-toolbar,
   .m4-barcode-findbar,
@@ -249,25 +279,471 @@
     align-items: flex-start;
     flex-direction: column;
   }
-
   .m4-barcode-search {
     width: 100%;
     min-width: 0;
     flex-basis: auto;
   }
-
   .m4-barcode-filter-group {
     width: 100%;
   }
-
   .m4-barcode-filter-button {
     flex: 1 1 auto;
   }
-
   .m4-barcode-visible-count,
   .m4-selected-summary {
     margin-left: 0;
     padding-bottom: 0;
     text-align: left;
+  }
+}
+
+/* Native table rows keep the header and all seven cells on one grid. */
+.m4-barcode-table {
+  width: 100%;
+  table-layout: fixed;
+  border-spacing: 0;
+  border-collapse: separate;
+  font-size: var(--detail);
+  line-height: 1.35;
+}
+
+.m4-barcode-table :is(th,td) {
+  padding: 8px 12px;
+  text-align: left;
+  vertical-align: middle;
+  border-bottom: 1px solid #deded8;
+  height: 56px;
+}
+
+.m4-barcode-table th {
+  height: 38px;
+  background: #f7f7f2;
+  color: #54565a;
+  font: 700 var(--caption) var(--trry-font-ui);
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+
+.m4-barcode-table tbody tr:hover {
+  background: #fbfaf7;
+}
+
+.m4-barcode-table :is(th,td):first-child {
+  width: 44px;
+  text-align: center;
+  padding-inline: 6px;
+}
+
+.m4-barcode-table :is(th,td):nth-child(2),
+.m4-barcode-table :is(th,td):nth-child(3) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.m4-barcode-table th:nth-child(3) {
+  width: 24%;
+}
+
+.m4-barcode-table th:nth-child(4) {
+  width: max(168px,17%);
+}
+
+.m4-barcode-table th:nth-child(5) {
+  width: max(100px,9%);
+}
+
+.m4-barcode-table th:nth-child(6) {
+  width: max(144px,13%);
+}
+
+.m4-barcode-table th:nth-child(7) {
+  width: max(152px,13%);
+}
+
+.m4-barcode-table :is(th,td):nth-child(n+5) {
+  text-align: center;
+}
+
+.m4-barcode-table :is(.m4-qty,.m4-status-ready,.compact-action) {
+  vertical-align: middle;
+}
+
+.m4-barcode-table .m4-sub {
+  margin-top: 3px;
+  white-space: normal;
+  line-height: 1.35;
+}
+
+.m4-barcode-table .m4-name {
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.m4-barcode-table input[type=checkbox] {
+  width: 16px;
+  height: 16px;
+  accent-color: #121212;
+  cursor: pointer;
+  vertical-align: middle;
+  margin: 0;
+}
+
+.m4-barcode-table .m4-sku {
+  font: var(--caption) var(--trry-font-mono);
+}
+.m4-barcode-table td:nth-child(4) {
+  font: var(--detail) var(--trry-font-mono);
+}
+
+.m4-name {
+  display: grid;
+  gap: 3px;
+}
+.m4-name span,small.m4-sub {
+  display: block;
+  font: var(--caption) var(--trry-font-ui);
+  color: #666;
+}
+
+.m4-status {
+  font-size: var(--caption);
+  border: 1px solid #111;
+  border-radius: 5px;
+  letter-spacing: .03em;
+  white-space: normal;
+}
+
+.m4-barcode-overlay button.m4-action {
+  border: 1px solid #111;
+  border-radius: 6px;
+  font: 700 var(--caption) var(--trry-font-ui);
+  padding: 0 15px;
+  height: 38px;
+  min-height: 0;
+  color: #111;
+  box-shadow: none;
+  text-transform: uppercase;
+}
+
+.m4-barcode-overlay button.m4-action {
+  background: var(--trry-lime);
+}
+.m4-barcode-overlay button.m4-secondary {
+  background: white;
+}
+.m4-barcode-overlay button.compact-action {
+  max-width: 100%;
+  min-height: 32px;
+  height: auto;
+  font-size: var(--caption);
+  padding: 5px 8px;
+  white-space: normal;
+}
+
+.m4-qty {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid #babbba;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.m4-qty button,.m4-qty input {
+  width: 32px;
+  text-align: center;
+  height: 32px;
+  background: white;
+  border: 0;
+  font-size: var(--emphasis);
+  padding: 0;
+  color: #111;
+}
+
+.m4-qty input {
+  min-width: 0;
+  font: 700 var(--body) var(--trry-font-ui);
+  width: 50px;
+  border-inline: 1px solid #ddd;
+  appearance: textfield;
+}
+.m4-qty input::-webkit-outer-spin-button,.m4-qty input::-webkit-inner-spin-button {
+  appearance: none;
+}
+.m4-qty button:hover {
+  background: #efffd0;
+}
+
+.m4-barcode-toolbar {
+  padding: 12px 16px;
+}
+.m4-barcode-header h2 {
+  font-weight: 700;
+  letter-spacing: -.035em;
+}
+.m4-barcode-table th:nth-child(6) {
+  color: #111;
+}
+
+.m4-review {
+  color: #111;
+  border: 1px solid #111;
+  border-radius: 6px;
+  width: min(820px,95vw);
+  padding: 0;
+  max-height: 94dvh;
+}
+.m4-review::backdrop {
+  background: #1117;
+}
+
+.m4-review main {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  padding: 16px;
+}
+.m4-review footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 16px;
+  border-top: 1px solid #ddd;
+}
+
+.m4-list {
+  max-height: 320px;
+  overflow: auto;
+}
+.m4-list button {
+  overflow-wrap: anywhere;
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  text-align: left;
+  gap: 8px;
+  align-items: center;
+  background: white;
+  border: none;
+  border-bottom: 1px solid #ddd;
+  color: #111;
+  padding: 14px 10px;
+  font-size: var(--body);
+}
+
+.m4-list button.active {
+  background: #f1fcce;
+}
+.m4-list b {
+  font-size: var(--emphasis);
+}
+.m4-preview {
+  background: #f7f7f2;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 14px;
+  padding: 18px;
+  min-width: 0;
+}
+
+.m4-sticker {
+  grid-template-columns: minmax(0,1fr);
+  background: white;
+  border: 1px solid #ddd;
+  box-shadow: 0 3px 6px #1111;
+  aspect-ratio: 1.5;
+  width: 100%;
+  max-width: 285px;
+  display: grid;
+  align-content: center;
+  text-align: center;
+  gap: 4px;
+  font: var(--emphasis) var(--trry-font-ui);
+}
+.m4-sticker svg {
+  display: block;
+  width: 100%;
+  height: 68px;
+}
+
+.m4-review .m4-barcode-header p {
+  margin-top: 4px;
+}
+
+.m4-barcode-modal > :not(.m4-barcode-table-wrap) {
+  flex-shrink: 0;
+}
+
+.m4-barcode-rule strong {
+  white-space: nowrap;
+}
+
+.m4-icon-button {
+  flex: none;
+}
+
+.m4-barcode-table-wrap {
+  padding-bottom: 0;
+}
+
+.m4-barcode-table tr[hidden] {
+  display: none!important;
+}
+
+@media(max-width:1230px) {
+  .m4-barcode-modal {
+    inset: 12px;
+  }
+  .m4-barcode-table :is(th,td) {
+    padding-inline: 6px;
+  }
+  .m4-barcode-table :is(th,td):first-child {
+    width: 40px;
+  }
+  .m4-barcode-table th:nth-child(3) {
+    width: 210px;
+  }
+  .m4-barcode-table th:nth-child(4) {
+    width: 144px;
+  }
+  .m4-barcode-table th:nth-child(5) {
+    width: 80px;
+  }
+  .m4-barcode-table th:nth-child(6) {
+    width: 130px;
+  }
+  .m4-barcode-table th:nth-child(7) {
+    width: 136px;
+  }
+}
+@media(max-width:1009px){
+  .m4-barcode-table :is(th,td):nth-child(3) {
+    display: none;
+  }
+}
+@media(max-width:820px){
+  .m4-barcode-table :is(th,td):nth-child(5) {
+    display: none;
+  }
+  .m4-barcode-table-wrap {
+    padding-inline: 8px;
+  }
+}
+@media(max-width:760px), (max-height:530px){
+  .m4-barcode-modal {
+    display: block;
+    overflow: auto;
+  }
+  .m4-barcode-table-wrap {
+    overflow: visible;
+  }
+}
+@media(max-width:760px){
+  .m4-barcode-modal {
+    inset: 8px;
+  }
+  .m4-barcode-findbar,.m4-barcode-header,.m4-barcode-toolbar {
+    padding: 10px;
+    gap: 8px;
+  }
+  .m4-barcode-header,.m4-barcode-toolbar,.m4-barcode-rule {
+    flex-direction: row;
+    align-items: center;
+  }
+  .m4-barcode-header p,.m4-barcode-visible-count,.m4-barcode-table :is(td,th):nth-child(7) {
+    display: none;
+  }
+  .m4-barcode-filter-button {
+    padding: 0 5px;
+  }
+  .m4-barcode-rule {
+    margin: 8px;
+    padding: 8px;
+    line-height: 1.3;
+  }
+  .m4-selected-summary {
+    width: 100%;
+    white-space: normal;
+  }
+  .m4-review main {
+    grid-template-columns: 1fr;
+    padding: 12px;
+  }
+  .m4-review footer button.m4-action,.m4-barcode-toolbar button.m4-action {
+    padding: 0 8px;
+  }
+  .m4-list {
+    max-height: 180px;
+  }
+}
+@media(max-width:599px){
+  .m4-barcode-table :is(td,th):nth-child(4) {
+    display: none;
+  }
+  .m4-barcode-table :is(td,th) {
+    padding-inline: 4px;
+    white-space: normal;
+  }
+  .m4-barcode-table :is(th,td):first-child {
+    width: 30px;
+    padding: 0;
+  }
+  .m4-barcode-table th:nth-child(6) {
+    width: 126px;
+  }
+  .m4-barcode-table td {
+    font-size: var(--caption);
+  }
+  .m4-barcode-rule strong {
+    white-space: normal;
+  }
+  .m4-barcode-toolbar button.m4-action {
+    flex: 1 1 auto;
+    padding: 0 5px;
+  }
+}
+.m4-barcode-filter-button, .m4-barcode-rule span, .m4-barcode-header p, .m4-selected-summary {
+  font-size: var(--detail);
+}
+
+.m4-icon-button, .m4-sticker strong, .m4-list b {
+  font-size: var(--emphasis);
+}
+
+.m4-barcode-header h2 {
+  font-size: var(--title);
+}
+
+.m4-barcode-table, .m4-selected-summary, .m4-review {
+  font-variant-numeric: tabular-nums;
+}
+
+.m4-barcode-table td:nth-child(4), .m4-qty button, .m4-sticker span {
+  font-weight: 500;
+}
+
+.m4-status {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1.15;
+  min-height: 24px;
+  padding: 3px 7px;
+  text-transform: uppercase;
+  font-weight: 700;
+}
+
+.m4-sticker .code-digits {
+  font-size: var(--emphasis);
+  letter-spacing: .06em;
+}
+
+@media(max-width:760px) {
+  .m4-barcode-header h2 {
+    font-size: var(--emphasis);
+  }
+  .m4-barcode-search input {
+    font-size: var(--emphasis);
   }
 }
