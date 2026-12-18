@@ -136,7 +136,10 @@ assert.ok(barcodeUi.includes("requestAnimationFrame") && !barcodeUi.includes("qu
 assert.ok(barcodeUi.includes("if (state.loading) return state.loading"), "M4 duplicate data refreshes must share an in-flight load");
 assert.ok(barcodeUi.includes("feedback.textContent !== nextFeedback"), "M4 Inventory feedback must avoid identical text rewrites");
 
-assert.ok(barcodeUi.includes("Barcode & Labels"), "Master Catalog action missing");
+assert.ok(barcodeUi.includes("Barcode & Labels") && barcodeUi.includes("[data-m4-barcode-page]"), "Master Catalog label route missing");
+assert.ok(!barcodeUi.includes("m4-barcode-open-button"), "Label manager should not inject duplicate header buttons");
+assert.equal(barcodeUi.split('${renderLabelHeading(row)}').length - 1, 2, "Preview and printed labels must share their heading");
+assert.ok(!barcodeUi.includes('escapeHtml(row.variantLabel)'), "The raw placeholder must not be printed");
 assert.ok(barcodeUi.includes("<th>Product / Variant</th>"), "Barcode Manager must preserve the variant-list UI");
 assert.ok(barcodeUi.includes('.label strong { font-size: 8px;'), "30x20 print label product name must use the enlarged 8px size");
 assert.ok(barcodeUi.includes("Generate Missing"), "Generate Missing action missing");

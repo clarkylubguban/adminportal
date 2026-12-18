@@ -20,12 +20,13 @@ const activeChildEnd = styles.indexOf(".sidebar a.sidebar-group-child.active::be
 assert.ok(activeChildStart >= 0 && activeChildEnd > activeChildStart, "Active child styles must be discoverable");
 const activeChildStyles = styles.slice(activeChildStart, activeChildEnd);
 
-const masterOrder = ["Products", "Brands", "Categories"].map((label) => sidebar.indexOf(`{ label: "${label}"`));
+const masterOrder = ["Products", "Brands", "Categories", "Barcode & Labels"].map((label) => sidebar.indexOf(`{ label: "${label}"`));
 const supplyOrder = ["Suppliers", "Purchasing", "Inventory"].map((label) => sidebar.indexOf(`{ label: "${label}"`));
 
 const checks = [
   ["Settings route registered", main.includes('"/settings": "Settings"')],
-  ["Master Catalog route family declared", main.includes('const MASTER_CATALOG_PATHS = ["/catalog", "/catalog/brands", "/catalog/categories"]')],
+  ["Master Catalog route family declared", main.includes('const MASTER_CATALOG_PATHS = ["/catalog", "/catalog/brands", "/catalog/categories", "/catalog/barcodes"]')],
+  ["Labels have a guarded catalog route", main.includes('"/catalog/barcodes": "Catalog"') && main.includes('path === "/catalog/barcodes" && !canViewMasterCatalogRoute()') && main.includes('routePath === "/catalog/barcodes" && !canViewMasterCatalogRoute()')],
   ["Supply & Inventory route family declared", main.includes('const SUPPLY_INVENTORY_PATHS = ["/catalog/suppliers", "/catalog/purchasing", "/catalog/inventory"]')],
   ["Master Catalog parent exists", sidebar.includes('label: "Master Catalog"') && sidebar.includes('key: "master-catalog"')],
   ["Supply & Inventory parent exists", sidebar.includes('label: "Supply & Inventory"') && sidebar.includes('key: "supply-inventory"')],

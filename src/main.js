@@ -727,6 +727,7 @@ const routes = {
   "/catalog": "Catalog",
   "/catalog/brands": "Catalog",
   "/catalog/categories": "Catalog",
+  "/catalog/barcodes": "Catalog",
   "/catalog/inventory": "Catalog",
   "/catalog/purchasing": "Catalog",
   "/catalog/suppliers": "Catalog",
@@ -740,7 +741,7 @@ const activeOrdersPath = "/orders";
 const ADMIN_ACCESS_SESSION_KEY = "trry_admin_access_unlocked";
 const SIDEBAR_COLLAPSED_STORAGE_KEY = "trry_admin_sidebar_collapsed_v3";
 
-const MASTER_CATALOG_PATHS = ["/catalog", "/catalog/brands", "/catalog/categories"];
+const MASTER_CATALOG_PATHS = ["/catalog", "/catalog/brands", "/catalog/categories", "/catalog/barcodes"];
 const SUPPLY_INVENTORY_PATHS = ["/catalog/suppliers", "/catalog/purchasing", "/catalog/inventory"];
 
 let adminAccessCodeInput = "";
@@ -5995,6 +5996,15 @@ function renderCatalogPage() {
   if (getRoutePath() === "/catalog/categories") {
     return renderCatalogCategoriesPage();
   }
+  if (getRoutePath() === "/catalog/barcodes") {
+    return `<main class="orders-page catalog-page admin-saas-page" data-m4-barcode-page>
+      <div class="page-heading catalog-heading"><div>
+        <h1>Barcode &amp; Labels</h1>
+        <p class="subtitle" role="status">Loading product labels…</p>
+        <a href="/catalog/barcodes" hidden>Try again</a>
+      </div></div>
+    </main>`;
+  }
   if (getRoutePath() === "/catalog/suppliers") {
     return renderSuppliersPage();
   }
@@ -11195,6 +11205,7 @@ function renderSidebar(currentRoute) {
       { label: "Products", path: "/catalog", icon: "package", activePaths: ["/catalog"] },
       { label: "Brands", path: "/catalog/brands", icon: "tag", activePaths: ["/catalog/brands"] },
       { label: "Categories", path: "/catalog/categories", icon: "layers", activePaths: ["/catalog/categories"] },
+      { label: "Barcode & Labels", path: "/catalog/barcodes" },
     ] : []),
   ];
 
@@ -14273,6 +14284,7 @@ function getRoutePath() {
   if (path === "/production" && !canViewProductionRoute()) return defaultRoutePath;
   if (path === "/my-tasks" && !canViewMyTasksRoute()) return defaultRoutePath;
   if (path === "/catalog" && !canViewMasterCatalogRoute()) return defaultRoutePath;
+  if (path === "/catalog/barcodes" && !canViewMasterCatalogRoute()) return defaultRoutePath;
   if (path === "/catalog/inventory" && !canViewInventoryRoute()) return defaultRoutePath;
   if ((path === "/catalog/purchasing" || path === "/catalog/suppliers") && !canViewPurchasingSuppliersRoute()) return defaultRoutePath;
   if (path === "/workboard" && !canViewWorkboardRoute()) return defaultRoutePath;
@@ -14283,7 +14295,9 @@ function getRoutePath() {
 
 function navigateTo(path) {
   const normalizedPath = normalizeRoutePath(path);
-  window.history.pushState({}, "", normalizedPath);
+  const openingLabels = normalizedPath === "/catalog/barcodes";
+  if (openingLabels && getRoutePath() === normalizedPath) return;
+  window.history.pushState(openingLabels ? { labelsFromAdmin: true } : {}, "", normalizedPath);
 }
 
 function normalizeRoutePath(path) {
@@ -14298,6 +14312,7 @@ function normalizeRoutePath(path) {
   if (routePath === "/production" && !canViewProductionRoute()) return defaultRoutePath;
   if (routePath === "/my-tasks" && !canViewMyTasksRoute()) return defaultRoutePath;
   if (routePath === "/catalog" && !canViewMasterCatalogRoute()) return defaultRoutePath;
+  if (routePath === "/catalog/barcodes" && !canViewMasterCatalogRoute()) return defaultRoutePath;
   if (routePath === "/catalog/inventory" && !canViewInventoryRoute()) return defaultRoutePath;
   if ((routePath === "/catalog/purchasing" || routePath === "/catalog/suppliers") && !canViewPurchasingSuppliersRoute()) return defaultRoutePath;
   if (routePath === "/workboard" && !canViewWorkboardRoute()) return defaultRoutePath;

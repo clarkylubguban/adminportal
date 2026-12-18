@@ -31,12 +31,6 @@
 .m4-review .m4-sticker > :is(strong,span) { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
 .m4-barcode-overlay .m4-barcode-filter-button { font-size:var(--detail); }
 .m4-barcode-overlay .m4-icon-button { font-size:var(--emphasis); }
-.note-button.m4-barcode-open-button {
-  margin-left: 8px;
-  border-color: var(--trry-border);
-  font-weight: 500;
-}
-
 .m4-barcode-overlay,
 .m4-barcode-backdrop {
   position: fixed;

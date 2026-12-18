@@ -39,6 +39,7 @@ const state = {
   pendingForce: false,
   search: "",
   filter: "all",
+  route: null,
 };
 
 const root = document.querySelector("#root");
@@ -65,6 +66,7 @@ function scheduleEnhance(force = false) {
     const runForce = state.pendingForce;
     state.enhanceScheduled = false;
     state.pendingForce = false;
+    syncBarcodeRoute();
     if (state.enhancing) return;
     state.enhancing = true;
     try {
@@ -78,13 +80,10 @@ function scheduleEnhance(force = false) {
 }
 
 async function enhanceM4(force = false) {
-  const catalogPage = document.querySelector(".catalog-page:not(.inventory-page):not(.purchasing-page):not(.suppliers-page):not(.po-detail-page)");
   const inventoryPage = document.querySelector(".inventory-page");
-  if (!catalogPage && !inventoryPage) return;
-
-  if (inventoryPage) await ensureData(force && Boolean(document.querySelector(".m4-barcode-modal")));
-  if (catalogPage) patchCatalog(catalogPage);
-  if (inventoryPage) patchInventory(inventoryPage);
+  if (!inventoryPage) return;
+  await ensureData(force && Boolean(document.querySelector(".m4-barcode-modal")));
+  if (inventoryPage.isConnected) patchInventory(inventoryPage);
 }
 
 async function ensureData(force = false) {
@@ -120,31 +119,38 @@ async function ensureData(force = false) {
   }
 }
 
-function patchCatalog(page) {
-  if (page.querySelector("[data-m4-open-barcodes]")) return;
-  const heading = page.querySelector(".catalog-heading");
-  if (!heading) return;
-  const actionHost = heading.querySelector(".catalog-add-button")?.parentElement || heading;
-  const button = document.createElement("button");
-  button.className = "note-button m4-barcode-open-button";
-  button.type = "button";
-  button.dataset.m4OpenBarcodes = "true";
-  button.textContent = "Barcode & Labels";
-  button.addEventListener("click", async () => {
-    if (button.disabled) return;
-    button.disabled = true;
-    state.feedback = "";
-    state.filter = "all";
-    state.search = "";
-    try {
-      await openBarcodeManager();
-    } catch (error) {
-      window.alert(getBarcodeErrorMessage(error));
-    } finally {
-      button.disabled = false;
-    }
+// The shell only renders this page for users with Master Catalog access.
+// Keep one dialog across shell rerenders, including while its data loads.
+function syncBarcodeRoute() {
+  const page = document.querySelector("[data-m4-barcode-page]");
+  if (!page) {
+    if (state.route) closeBarcodeManager();
+    return;
+  }
+  if (state.route?.error) {
+    page.querySelector('[role="status"]').textContent = state.route.error;
+    page.querySelector("a").hidden = false;
+    return;
+  }
+  if (state.route) return;
+  const route = { error: "" };
+  state.route = route;
+  state.feedback = "";
+  state.filter = "all";
+  state.search = "";
+  openBarcodeManager().catch(error => {
+    if (state.route !== route) return;
+    route.error = getBarcodeErrorMessage(error);
+    syncBarcodeRoute();
   });
-  actionHost.appendChild(button);
+}
+
+function exitBarcodeRoute() {
+  if (window.history.state?.labelsFromAdmin && window.history.length > 1) {
+    window.history.back();
+  } else {
+    window.location.replace("/catalog");
+  }
 }
 
 function patchInventory(page) {
@@ -170,9 +176,10 @@ function patchInventory(page) {
 }
 
 async function openBarcodeManager(previous) {
+  const route = state.route;
   await ensureData(true);
   if (previous && !previous.isConnected) return;
-  if (!document.querySelector("[data-m4-open-barcodes]")) return;
+  if (route !== state.route || !document.querySelector("[data-m4-barcode-page]")) return;
   if (!state.user) throw new Error("Sign in again to view barcodes.");
   document.querySelector(".m4-barcode-overlay")?.remove();
   state.byId = new Map(state.rows.map(row => [row.variantId, row]));
@@ -231,8 +238,18 @@ async function openBarcodeManager(previous) {
   if (window.matchMedia("(pointer:fine)").matches) overlay.querySelector("[data-m4-search]").focus();
 }
 
+function variantDetails(row) {
+  const details = String(row.variantLabel ?? "").trim();
+  return /^default$/i.test(details) ? "" : details;
+}
+
 function variantName(row) {
-  return [row.productName, row.variantLabel === "Default" ? "" : row.variantLabel].filter(Boolean).join(" · ");
+  return [row.productName, variantDetails(row)].filter(Boolean).join(" · ");
+}
+
+function renderLabelHeading(row) {
+  const details = variantDetails(row);
+  return `<strong>${escapeHtml(row.productName)}</strong>${details ? `<span>${escapeHtml(details)}</span>` : ""}`;
 }
 
 function renderBarcodeRow(row, canManage, canPrint) {
@@ -277,7 +294,7 @@ function setQuantity(tr, value) {
 
 function bindBarcodeManager(overlay) {
   const search = overlay.querySelector("[data-m4-search]");
-  overlay.querySelectorAll("[data-m4-close]").forEach(button => button.addEventListener("click", closeBarcodeManager));
+  overlay.querySelectorAll("[data-m4-close]").forEach(button => button.addEventListener("click", exitBarcodeRoute));
   search.addEventListener("input", () => {
     state.search = search.value;
     applyBarcodeFilters(overlay);
@@ -287,7 +304,7 @@ function bindBarcodeManager(overlay) {
     if (event.target === search && search.value) {
       state.search = search.value = "";
       applyBarcodeFilters(overlay);
-    } else closeBarcodeManager();
+    } else exitBarcodeRoute();
     event.preventDefault();
   });
   overlay.querySelectorAll("[data-m4-filter]").forEach(button => button.addEventListener("click", () => {
@@ -441,7 +458,7 @@ function printRows(variantIds) {
     const { row, qty } = batch[i];
     buttons.forEach(item => item.classList.toggle("active", item === button));
     review.querySelector(".m4-sticker").innerHTML =
-      `<strong>${escapeHtml(row.productName)}</strong><span>${escapeHtml(row.variantLabel)}</span>
+      `${renderLabelHeading(row)}
       ${renderCode128Svg(row.barcode.code, {height:38,showText:false})}
       <span class="code-digits">${escapeHtml(row.barcode.code)}</span>`;
     review.querySelector("[data-hint]").textContent = "Primary barcode · " + labelCount(qty);
@@ -475,8 +492,7 @@ function sendToPrinter(batch, review) {
       .label svg { width: 100%; height: 9mm; display: block; }
     </style></head><body>${batch.map(({ row, qty }) => `
       <section class="label">
-        <strong>${escapeHtml(row.productName)}</strong>
-        <span>${escapeHtml(row.variantLabel)}</span>
+        ${renderLabelHeading(row)}
         <div class="barcode">${renderCode128Svg(row.barcode.code, { width: 260, height: 54, showText: true })}</div>
       </section>
     `.repeat(qty)).join("")}</body></html>
@@ -521,6 +537,7 @@ function highlightInventoryRow(found) {
 }
 
 function closeBarcodeManager() {
+  state.route = null;
   state.quantities.clear();
   state.byId.clear();
   document.querySelectorAll(".m4-barcode-overlay").forEach((node) => node.remove());
