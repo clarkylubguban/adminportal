@@ -19,7 +19,7 @@
 .m4-barcode-overlay [hidden] { display:none!important }
 .m4-barcode-overlay :is(button, input, table, dialog, td, th) { font-family: var(--trry-font-ui) !important; }
 .m4-barcode-overlay :where(button, input, dialog) { font-size:var(--body); }
-.m4-barcode-overlay :is(strong,b) { font-weight:700 }
+.m4-barcode-overlay :is(.m4-name, .m4-list, .m4-sticker) strong { font-weight: 700; }
 .m4-barcode-overlay small { font-size:var(--caption) }
 .m4-barcode-overlay button:disabled { cursor:default; opacity:.5 }
 .m4-barcode-table td { border-top:0; font-size:var(--detail); }
@@ -31,9 +31,10 @@
 .m4-review .m4-sticker > :is(strong,span) { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
 .m4-barcode-overlay .m4-barcode-filter-button { font-size:var(--detail); }
 .m4-barcode-overlay .m4-icon-button { font-size:var(--emphasis); }
-.m4-inventory-scanner strong { font-weight: 800; }
-.m4-barcode-open-button {
+.note-button.m4-barcode-open-button {
   margin-left: 8px;
+  border-color: var(--trry-border);
+  font-weight: 500;
 }
 
 .m4-barcode-overlay,
@@ -75,10 +76,12 @@
 .m4-barcode-rule strong,
 .m4-inventory-scanner strong {
   font-size: var(--caption, 11px);
-  font-weight: 700;
+  font-weight: 500;
   letter-spacing: 0;
   text-transform: uppercase;
 }
+
+.m4-inventory-scanner strong { font-weight: 700; }
 
 .m4-barcode-header h2 {
   margin: 2px 0;
@@ -96,10 +99,10 @@
 .m4-icon-button {
   width: 36px;
   height: 36px;
-  border: 1px solid #111111;
+  border: 1px solid var(--trry-border);
   border-radius: 6px;
   background: #ffffff;
-  font-weight: 700;
+  font-weight: 400;
 }
 
 .m4-barcode-findbar {
@@ -141,25 +144,27 @@
 
 .m4-barcode-filter-button {
   min-height: 40px;
-  border: 1px solid #111111;
+  border: 1px solid var(--trry-border);
   border-radius: 6px;
   padding: 0 12px;
   background: #ffffff;
   color: #111111;
-  font-weight: 700;
+  font-weight: 500;
 }
 
 .m4-barcode-filter-button small {
   margin-left: 4px;
   font-size: var(--caption);
-  font-weight: 700;
+  font-weight: 400;
 }
 
 .m4-barcode-filter-button.active {
   background: #ddff4f;
+  border-color: transparent;
 }
 
 .m4-barcode-visible-count {
+  font-weight: 400;
   min-width: 76px;
   padding-bottom: 10px;
   color: #555555;
@@ -212,6 +217,10 @@
   background: #f7f7f2;
 }
 
+.m4-barcode-rule {
+  border-color: var(--trry-border);
+}
+
 .m4-barcode-table-wrap {
   flex: 1 1 auto;
   min-height: 0;
@@ -244,8 +253,8 @@
 }
 
 .m4-status-ready {
-  background: #ddff4f;
-  color: #111111;
+  background: #f1fcce;
+  color: #384817;
 }
 
 .m4-status-missing,
@@ -320,7 +329,7 @@
   height: 38px;
   background: #f7f7f2;
   color: #54565a;
-  font: 700 var(--caption) var(--trry-font-ui);
+  font: 500 var(--caption) var(--trry-font-ui);
   text-transform: uppercase;
   letter-spacing: .04em;
 }
@@ -415,16 +424,17 @@
 
 .m4-status {
   font-size: var(--caption);
-  border: 1px solid #111;
+  border: 0;
   border-radius: 5px;
   letter-spacing: .03em;
   white-space: normal;
 }
 
 .m4-barcode-overlay button.m4-action {
-  border: 1px solid #111;
+  background: var(--trry-lime);
+  border: 1px solid transparent;
   border-radius: 6px;
-  font: 700 var(--caption) var(--trry-font-ui);
+  font: 500 var(--caption) var(--trry-font-ui);
   padding: 0 15px;
   height: 38px;
   min-height: 0;
@@ -433,11 +443,12 @@
   text-transform: uppercase;
 }
 
-.m4-barcode-overlay button.m4-action {
-  background: var(--trry-lime);
+.m4-barcode-overlay button:is([data-m4-print-selected], [data-confirm]):enabled {
+  font-weight: 700;
 }
 .m4-barcode-overlay button.m4-secondary {
   background: white;
+  border-color: var(--trry-border);
 }
 .m4-barcode-overlay button.compact-action {
   max-width: 100%;
@@ -469,7 +480,7 @@
 
 .m4-qty input {
   min-width: 0;
-  font: 700 var(--body) var(--trry-font-ui);
+  font: 500 var(--body) var(--trry-font-ui);
   width: 50px;
   border-inline: 1px solid #ddd;
   appearance: textfield;
@@ -488,10 +499,6 @@
   font-weight: 700;
   letter-spacing: -.035em;
 }
-.m4-barcode-table th:nth-child(6) {
-  color: #111;
-}
-
 .m4-review {
   color: #111;
   border: 1px solid #111;
@@ -742,7 +749,7 @@
   min-height: 24px;
   padding: 3px 7px;
   text-transform: uppercase;
-  font-weight: 700;
+  font-weight: 500;
 }
 
 .m4-sticker .code-digits {
