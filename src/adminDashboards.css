@@ -1,0 +1,525 @@
+/* Dashboard styling stays inside the six opt-in views. Inter is bundled in barcodeM4.css. */
+#root .app-shell:has(> .workspace > [data-dashboard]) {
+  --trry-font-ui: "Inter Labels", sans-serif;
+  --trry-font-mono: var(--trry-font-ui);
+  --trry-font-legacy: var(--trry-font-ui);
+  --dash-caption: 12px;
+  --dash-text: 13px;
+  --dash-body: 14px;
+  --dash-heading: 16px;
+  --dash-title: 22px;
+  --dash-line: #dfe2e5;
+  --dash-muted: #565f6b;
+  --dash-paper: #f7f7f4;
+  --dash-control: 38px;
+  --dash-radius: 6px;
+  --dash-panel: 1px solid var(--dash-line);
+  background: var(--dash-paper);
+  & > .workspace {background: var(--dash-paper); min-width: 0;}
+  @media (min-width: 769px) {
+    & > .sidebar:not(.is-collapsed) {
+      width: 224px;
+      flex: 0 0 224px;
+      max-width: 224px;
+      padding: 20px 12px 16px;
+      background: var(--trry-shell);
+    }
+    & > .sidebar:not(.is-collapsed) .brand-lockup strong {font-size: var(--dash-title); font-weight: 700;}
+    & > .sidebar:not(.is-collapsed) .nav-label {font-size: var(--dash-text); font-weight: 500;}
+    & > .sidebar:not(.is-collapsed) .active > .nav-label {font-weight: 700;}
+  }
+}
+
+/* Use the content width for responsive grids so the sidebar can expand independently. */
+#root [data-dashboard] {
+  --saas-font: var(--trry-font-ui);
+  --saas-mono: var(--trry-font-ui);
+  background: var(--dash-paper) !important;
+  color: var(--trry-text);
+  padding: 24px !important;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  max-width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  align-content: start;
+  gap: 16px;
+  font: 400 var(--dash-body)/1.4 var(--trry-font-ui);
+  font-variant-numeric: tabular-nums;
+  container: dashboard / inline-size;
+  & > :is(.mvp-orders-dashboard-header,.mvp-production-dashboard-header,.mvp-page-title,.catalog-heading) {
+    display: flex !important;
+    align-items: center !important;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 0;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none;
+    & > div:first-child {min-width: 0; display: grid; gap: 4px;}
+    & > div:first-child > span::before {content: none;}
+    & :is(nav, nav *, div:first-child > span, aside span, aside small), & > strong {
+      font-size: var(--dash-caption) !important;
+      font-weight: 500 !important;
+      color: var(--dash-muted);
+      letter-spacing: 0 !important;
+      text-transform: none;
+      line-height: 1.4;
+    }
+    & h1, & aside strong {
+      font-size: var(--dash-title) !important;
+      font-weight: 700 !important;
+      line-height: 1.25;
+      color: var(--trry-text);
+      letter-spacing: -.025em !important;
+      margin: 0;
+      text-transform: none !important;
+    }
+    & p {
+      font-size: var(--dash-text) !important;
+      font-weight: 400 !important;
+      color: var(--dash-muted) !important;
+      margin: 0;
+      line-height: 1.45;
+    }
+    & aside {display: grid; gap: 0; min-width: 0; justify-items: end;}
+  }
+  & > .mvp-rule {
+    width: fit-content;
+    font-size: var(--dash-caption);
+    font-weight: 500;
+    padding: 4px 8px;
+    margin: 0;
+    letter-spacing: 0;
+  }
+
+  /* Consistent summaries, including the seven stages on Workboard. */
+  & > :is(.mvp-orders-kpis,.mvp-production-kpis,.catalog-summary-grid,.my-tasks-snapshot,.workboard-summary) {
+    display: grid;
+    grid-template-columns: repeat(var(--metrics, 5), minmax(0,1fr));
+    gap: 12px;
+    min-height: 0;
+    margin: 0;
+    & > article {
+      background: white !important;
+      box-shadow: none !important;
+      border: var(--dash-panel) !important;
+      border-radius: var(--dash-radius);
+      padding: 12px 16px !important;
+      display: grid;
+      grid-template-columns: minmax(0,1fr);
+      grid-template-rows: auto auto auto;
+      gap: 4px;
+      align-content: start;
+      align-items: start;
+      min-height: 0 !important;
+      height: auto;
+      min-width: 0;
+      &::before, &::after {content: none;}
+      & > :is(span, small, strong) {
+        color: var(--dash-muted) !important;
+        font-size: var(--dash-caption) !important;
+        font-weight: 500 !important;
+        text-transform: none !important;
+        letter-spacing: 0 !important;
+        line-height: 1.35 !important;
+        white-space: normal;
+        margin: 0;
+        grid-column: 1;
+      }
+      & > strong {font-size: var(--dash-title) !important; color: var(--trry-text) !important; font-weight: 700 !important;}
+      & > small {font-weight: 400 !important;}
+    }
+  }
+  & .my-tasks-snapshot {--metrics: 4;}
+  & .workboard-summary {--metrics: 7; gap: 8px;}
+  & .workboard-summary > article {padding-inline: 12px !important;}
+  & .workboard-summary > article:nth-child(6) strong {color: #ae3029 !important;}
+
+  /* Selected views are distinct from actions that create or change records. */
+  & > :is(.mvp-orders-status-tabs,.mvp-production-status-tabs,.my-tasks-filters) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 0;
+    padding: 4px;
+    border: var(--dash-panel);
+    background: white;
+    box-shadow: none;
+    border-radius: 8px;
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+    & button {
+      display: inline-flex;
+      padding: 0 12px;
+      gap: 8px;
+      align-items: center;
+      height: var(--dash-control);
+      min-height: var(--dash-control);
+      color: #454e5a;
+      text-transform: none;
+      background: transparent;
+      border: 0;
+      font-size: var(--dash-text);
+      font-weight: 500;
+      border-radius: var(--dash-radius);
+      box-shadow: none;
+      white-space: nowrap;
+    }
+    & button:hover {background: #f0f2f3;}
+    & button.active {color: white; background: #191d23;}
+    & button span {font-size: var(--dash-caption); font-weight: 500; background: transparent; color: inherit; padding: 0; min-width: 0;}
+  }
+  & :is(.catalog-add-button,[data-workboard-create],.my-task-card-actions button.primary) {
+    background: var(--trry-lime) !important;
+    border: 0 !important;
+    color: var(--trry-text) !important;
+    padding: 0 16px !important;
+    height: var(--dash-control);
+    min-height: var(--dash-control) !important;
+    font-size: var(--dash-text) !important;
+    font-weight: 700 !important;
+    border-radius: var(--dash-radius);
+    text-transform: none;
+    box-shadow: none;
+  }
+  & :is(.catalog-add-button,[data-workboard-create],.my-task-card-actions button.primary):enabled:hover {background: #abec11 !important;}
+  & :is(.mvp-orders-filter-bar,.mvp-production-filter-bar,.catalog-filter-row,.workboard-filters,.calendar-toolbar) {
+    display: grid !important;
+    grid-template-columns: minmax(216px,1.7fr) minmax(158px,1fr) repeat(2,minmax(130px,1fr)) max-content;
+    align-items: center !important;
+    gap: 8px !important;
+    padding: 12px !important;
+    border-radius: 8px;
+    border: var(--dash-panel) !important;
+    background: white !important;
+    min-width: 0;
+    min-height: 0 !important;
+    box-shadow: none;
+    margin: 0 !important;
+    width: 100%;
+  }
+  & .catalog-controls {display: block !important; margin: 0 !important; padding: 0 !important; min-height: 0;}
+  & :is(.workboard-filters,.catalog-filter-row) {
+    grid-template-columns: minmax(175px,1.5fr) repeat(5,minmax(126px,1fr)) max-content !important;
+  }
+  & .workboard-search {order: -1;}
+  & :is(.mvp-orders-filter-bar,.mvp-production-filter-bar,.catalog-filter-row,.workboard-filters,.calendar-toolbar,.mvp-page-title) {
+    & :is(select, .catalog-search, .mvp-search, .my-tasks-search, .mvp-reset-filters, .catalog-reset-button, [data-workboard-clear], [data-calendar-clear], .calendar-today-button, .calendar-icon-button) {
+      height: var(--dash-control) !important;
+      min-height: var(--dash-control) !important;
+      width: 100% !important;
+      max-width: none !important;
+      min-width: 0 !important;
+      font: 500 var(--dash-text)/1.3 var(--trry-font-ui) !important;
+      background-color: #fff !important;
+      border: 1px solid #d4d9de !important;
+      border-radius: var(--dash-radius) !important;
+      box-shadow: none;
+      padding: 0 12px !important;
+      color: #29313b !important;
+      text-transform: none !important;
+      white-space: nowrap;
+      margin: 0;
+      letter-spacing: 0 !important;
+      grid-column: auto;
+    }
+    & :is(.mvp-search,.my-tasks-search,.catalog-search) {
+      display: flex; gap: 8px; align-items: center;
+      &:focus-within {outline: 2px solid #556070; outline-offset: 1px;}
+      & input {
+        flex: 1 1 auto;
+        min-width: 0 !important;
+        width: 0 !important;
+        height: 100% !important;
+        min-height: 0 !important;
+        background: transparent;
+        font: 400 var(--dash-text) var(--trry-font-ui) !important;
+        padding: 0 !important;
+        text-transform: none !important;
+        border: 0;
+        box-shadow: none;
+      }
+      & input::placeholder {text-transform: none !important; font-size: var(--dash-text); color: #68717c;}
+      & kbd {white-space: nowrap; font-size: var(--dash-caption); font-weight: 400; padding: 2px 4px;}
+    }
+    & .mvp-reset-filters {display: inline-flex; align-items: center; justify-content: center; gap: 4px;}
+    & select {appearance: auto; background-image: none !important; padding-right: 4px !important;}
+    & :is(select,button:not(.ops-gold-button)):enabled:hover {background-color: #f4f5f6 !important;}
+  }
+  & .mvp-page-title > .my-tasks-search {width: min(320px,100%) !important;}
+}
+
+/* Lists use the same tracks in the heading and body. Keep the existing mobile cards. */
+#root [data-dashboard] {
+  & :is(.mvp-orders-table-wrap,.mvp-production-table-wrap,.catalog-table-card) {
+    border: var(--dash-panel) !important;
+    border-radius: 8px;
+    background: white;
+    min-width: 0;
+    width: 100%;
+    margin: 0;
+    overflow-x: auto;
+    box-shadow: none;
+  }
+  & :is(.mvp-orders-table,.mvp-production-table) {
+    width: 100%;
+    min-width: 860px !important;
+    --tracks: 1.05fr 1.2fr 1.25fr .7fr 1.35fr .85fr 88px;
+  }
+  & .mvp-production-table {--tracks: 1.05fr 1.2fr 1.3fr .9fr .8fr 1fr 88px;}
+  & :is(.mvp-orders-table,.mvp-production-table) [role=row] {
+    grid-template-columns: var(--tracks) !important;
+    column-gap: 12px;
+    padding: 8px 16px;
+    align-items: center;
+    height: auto !important;
+    min-height: 64px;
+    & > * {min-width: 0;}
+    & :is(.mvp-copy, .summary, .customer, .method, .amount, .mvp-two-line strong, .mvp-copy span) {
+      font-size: var(--dash-text);
+      line-height: 1.4;
+      font-weight: 500;
+      overflow-wrap: anywhere;
+    }
+    & :is(.mvp-copy span,.mvp-two-line strong) {font-weight: 700;}
+    & :is(.mvp-two-line small, .mvp-order-progress small, .order-identity small,.job-identity small) {
+      line-height: 1.4;
+      font-size: var(--dash-caption);
+      font-weight: 400;
+      color: var(--dash-muted);
+    }
+    & :is(.mvp-order-progress, .mvp-two-line, .job-identity, .order-identity) {gap: 4px;}
+    & :is(.mvp-order-progress small,.mvp-copy span,.mvp-status) {
+      white-space: normal !important;
+      overflow-wrap: anywhere;
+      height: auto;
+      max-height: none;
+    }
+    & :is(.mvp-orders-row-action,.mvp-production-row-action) button {
+      display: inline-flex;
+      justify-content: center;
+      gap: 4px;
+      width: 100%;
+      min-width: 0;
+      padding: 0 8px;
+      background: #fff;
+      border: var(--dash-panel);
+      border-radius: var(--dash-radius);
+      font: 500 var(--dash-text) var(--trry-font-ui);
+      color: var(--trry-text);
+      height: var(--dash-control);
+      &:hover {background: #f4f5f6;}
+    }
+  }
+  & :is(.mvp-orders-table-head,.mvp-production-table-head)[role=row] {
+    min-height: 40px;
+    background: var(--dash-paper);
+    & span:last-child {text-align: center;}
+  }
+  & :is([role=columnheader], .catalog-products-table th, .catalog-count-label, .workboard-kanban-column > header span) {
+    font-size: var(--dash-caption) !important;
+    font-weight: 500 !important;
+    line-height: 1.35 !important;
+    letter-spacing: .02em !important;
+    color: var(--dash-muted) !important;
+  }
+  & :is(.mvp-orders-pagination,.mvp-production-pagination) {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 12px 16px;
+    & :is(button,span,small) {font: 500 var(--dash-caption) var(--trry-font-ui);}
+  }
+  & :is(.mvp-orders-table,.mvp-production-table,.catalog-products-table,.workboard-kanban,.my-tasks-groups) :is(.mvp-status,.status-pill,.my-task-priority,.my-task-status,.my-task-mode) {
+    font-size: var(--dash-caption) !important;
+    font-weight: 500 !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    min-height: 24px;
+    height: auto;
+    padding: 4px 8px !important;
+    line-height: 1.25 !important;
+    border: none !important;
+    border-radius: 5px;
+    letter-spacing: 0 !important;
+  }
+  & .catalog-count-label {padding: 12px 16px !important;}
+  & .catalog-products-table {
+    & .catalog-name-cell .client-cell > div {min-width: 0; max-width: 100%;}
+    & .catalog-name-cell .client-cell > div > :is(strong,span), & .catalog-category-cell, & .catalog-sku-cell span {
+      white-space: normal !important;
+      overflow-wrap: anywhere;
+      max-width: 100% !important;
+      line-height: 1.4;
+    }
+    & .catalog-name-cell strong {font-size: var(--dash-text) !important; font-weight: 700 !important;}
+    & :is(.catalog-name-cell .client-cell > div span,.catalog-sku-cell span,.catalog-copy-sku-button) {
+      font-size: var(--dash-caption) !important;
+      font-weight: 400 !important;
+    }
+    & .catalog-copy-sku-button {margin-left: 4px; padding: 4px 8px; height: auto; border: var(--dash-panel);}
+    & .catalog-expand-button {border: none; background: transparent;}
+  }
+  @media (min-width: 769px) {
+    & .catalog-products-table {
+      width: 100% !important;
+      min-width: 880px !important;
+      border-spacing: 0;
+      table-layout: fixed !important;
+      & :is(col, th, [data-catalog-toggle-product] > td) {
+        width: auto !important;
+        min-width: 0 !important;
+        max-width: none !important;
+      }
+      & col.catalog-brand-col {width: 12% !important;}
+      & col.catalog-category-col {width: 12% !important;}
+      & col.catalog-sku-col {width: 21% !important;}
+      & col.catalog-selling-price-col {width: 104px !important;}
+      & col.catalog-margin-col {width: 76px !important;}
+      & col.catalog-status-col {width: 116px !important;}
+      & col.catalog-expand-col {width: 40px !important;}
+      & :is(th,[data-catalog-toggle-product] > td) {
+        display: table-cell !important;
+        padding: 8px !important;
+        text-align: left !important;
+        height: 60px;
+        vertical-align: middle;
+      }
+      & th {height: 40px !important; background: var(--dash-paper); white-space: normal !important;}
+      & [data-catalog-toggle-product] > td {font-size: var(--dash-text); font-weight: 400;}
+      & .catalog-sku-cell {white-space: normal !important; overflow-wrap: anywhere;}
+      & .catalog-sku-cell span {display: inline !important;}
+      & :is(th,td):nth-child(5), & :is(th,td):nth-child(6) {text-align: right !important;}
+      & :is(th,td):nth-child(7) {text-align: center !important;}
+    }
+  }
+}
+
+/* Task workflows */
+#root [data-dashboard] {
+  & :is(.workboard-kanban,.my-tasks-groups,.my-task-list,.calendar-layout) {gap: 12px; min-width: 0;}
+  & .workboard-kanban-column {border: var(--dash-panel); border-radius: 8px; background: #f0f1ef;}
+  & .workboard-kanban-column > header {padding: 12px; background: #fff;}
+  & .workboard-kanban-column > header strong {font-size: var(--dash-heading); font-weight: 700;}
+  & .workboard-kanban-column > div {padding: 8px; gap: 8px;}
+  & :is(.workboard-kanban-card,.my-task-card,.workboard-kanban-empty,.my-tasks-empty) {
+    border: var(--dash-panel);
+    border-radius: var(--dash-radius);
+    background: #fff;
+    min-width: 0;
+    padding: 12px;
+    overflow-wrap: anywhere;
+    font-size: var(--dash-text);
+    &.overdue {border-left: 3px solid #c5463e;}
+    &.running {border-left: 3px solid #36805b;}
+  }
+  & :is(.workboard-kanban-card,.my-task-card) {
+    & button strong {font-size: var(--dash-body); font-weight: 700;}
+    & :is(small,span,footer) {font-size: var(--dash-caption) !important; font-weight: 400;}
+    & footer {flex-wrap: wrap; gap: 8px;}
+    & footer button, & .my-task-card-actions button:not(.primary) {
+      border: 1px solid #d4d9de;
+      font-weight: 500;
+      font-size: var(--dash-caption);
+      height: var(--dash-control);
+      border-radius: var(--dash-radius);
+      text-transform: none;
+      color: var(--trry-text);
+      background: white;
+    }
+  }
+  & :is(.my-task-group h2,.calendar-agenda h2,.calendar-month-nav strong) {
+    font-size: var(--dash-heading);
+    font-weight: 700;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  & .my-task-group h2 span {font-size: var(--dash-caption); font-weight: 500;}
+  & .my-tasks-empty {min-height: 0; gap: 4px;}
+  & .my-tasks-empty :is(strong,span) {font-size: var(--dash-text);}
+  & .my-tasks-empty.compact {
+    display: flex; align-items: center; flex-wrap: wrap;
+    min-height: 0; gap: 8px;
+    padding: 12px 16px;
+    justify-content: flex-start;
+  }
+  & .calendar-toolbar {grid-template-columns: auto 1fr;}
+  & .calendar-toolbar-main, & .calendar-month-nav {display: flex; align-items: center; gap: 8px; white-space: nowrap;}
+  & .calendar-toolbar .calendar-icon-button {width: var(--dash-control) !important; padding: 0 !important;}
+  & .calendar-toolbar .calendar-today-button {width: fit-content !important;}
+  & .calendar-filters {display: grid; grid-template-columns: repeat(3,minmax(0,1fr)) max-content; gap: 8px; width: min(100%,540px); justify-self: end;}
+  & .calendar-legend {
+    display: flex; flex-wrap: wrap; gap: 8px 16px;
+    & span {font-size: var(--dash-caption); font-weight: 500; text-transform: none; letter-spacing: 0;}
+  }
+  & :is(.calendar-agenda,.calendar-month-view) {border: var(--dash-panel); border-radius: 8px;}
+  & .calendar-weekdays span {font-size: var(--dash-caption); font-weight: 500;}
+  & .calendar-day {min-height: 88px; height: auto; font-size: var(--dash-text); gap: 4px;}
+  & .calendar-day :is(span,small,strong) {font-size: var(--dash-caption); font-weight: 500;}
+}
+
+@container dashboard (max-width: 1024px) {
+  #root [data-dashboard] :is(.workboard-filters,.catalog-filter-row) {
+    grid-template-columns: repeat(3,minmax(0,1fr)) !important;
+    & :is(.workboard-search,.catalog-search) {grid-column: 1 / -1 !important;}
+  }
+  #root [data-dashboard] .workboard-summary {--metrics: 4;}
+}
+
+@container dashboard (max-width: 880px) {
+  #root [data-dashboard] {
+    & :is(.mvp-orders-filter-bar,.mvp-production-filter-bar) {
+      grid-template-columns: repeat(4,minmax(0,1fr)) !important;
+      & .mvp-search {grid-column: 1 / -1 !important;}
+    }
+    & .calendar-toolbar {grid-template-columns: minmax(0,1fr);}
+    & .calendar-filters {width: 100%;}
+    & :is(.mvp-orders-kpis,.mvp-production-kpis,.catalog-summary-grid) {--metrics: 3;}
+  }
+}
+
+@container dashboard (max-width: 740px) {
+  #root [data-dashboard] {
+    & .workboard-kanban {grid-template-columns: minmax(0,1fr);}
+    & .workboard-kanban-column {min-height: 0;}
+    & :is(.mvp-orders-filter-bar,.mvp-production-filter-bar,.workboard-filters,.catalog-filter-row,.calendar-filters) {
+      grid-template-columns: repeat(2,minmax(0,1fr)) !important;
+    }
+    & .mvp-page-title > .my-tasks-search {width: 100% !important;}
+  }
+}
+
+@container dashboard (max-width: 600px) {
+  #root [data-dashboard] {
+    & > :is(.mvp-orders-kpis,.mvp-production-kpis,.catalog-summary-grid,.my-tasks-snapshot,.workboard-summary) {
+      --metrics: 2;
+      gap: 8px;
+      & > article {padding: 12px !important; overflow-wrap: anywhere;}
+      & > article:last-child:nth-child(odd) {grid-column: 1 / -1;}
+    }
+    & :is(.mvp-orders-filter-bar,.mvp-production-filter-bar,.workboard-filters,.catalog-filter-row,.calendar-toolbar) {
+      padding: 8px !important;
+    }
+    & .calendar-month-nav {justify-content: space-between; width: 100%;}
+    & .calendar-month-nav strong {min-width: 0;}
+    & .calendar-toolbar .calendar-today-button {width: 100% !important;}
+    & .calendar-day {min-height: 64px; padding: 4px;}
+    & .calendar-day .calendar-dot {font-size: 0;}
+    & .mvp-search kbd {display: none;}
+  }
+}
+
+@container dashboard (max-width: 340px) {
+  #root [data-dashboard] :is(.mvp-orders-filter-bar,.mvp-production-filter-bar,.workboard-filters,.catalog-filter-row,.calendar-filters) {
+    grid-template-columns: minmax(0,1fr) !important;
+  }
+}
+
+@media (max-width: 768px) {
+  #root [data-dashboard] {padding: 16px 12px calc(96px + env(safe-area-inset-bottom)) !important; gap: 12px;}
+}

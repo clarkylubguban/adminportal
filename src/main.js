@@ -2580,13 +2580,13 @@ function getVisibleWorkboardTasks() {
 
 function renderWorkboardPage() {
   if (!canViewWorkboardRoute()) {
-    return `<section class="mvp-page workboard-page"><div class="mvp-page-title"><div><span>HOME / WORKBOARD</span><h1>Workboard</h1><p>Task planning is not enabled for this account.</p></div></div></section>`;
+    return `<section class="mvp-page workboard-page" data-dashboard="workboard"><div class="mvp-page-title"><div><span>Home › Workboard</span><h1>Workboard</h1><p>Task planning is not enabled for this account.</p></div></div></section>`;
   }
   const visibleTasks = getVisibleWorkboardTasks();
-  return `<section class="mvp-page workboard-page">
+  return `<section class="mvp-page workboard-page" data-dashboard="workboard">
     <div class="mvp-page-title">
-      <div><span>HOME / WORKBOARD</span><h1>Workboard</h1><p>Plan, assign, review, and monitor canonical task records.</p></div>
-      ${canManageWorkboardTasks() ? `<button class="ops-gold-button" data-workboard-create type="button">CREATE TASK</button>` : ""}
+      <div><span>Home › Workboard</span><h1>Workboard</h1><p>Assign tasks, track progress, and review completed work.</p></div>
+      ${canManageWorkboardTasks() ? `<button class="ops-gold-button" data-workboard-create type="button">Create Task</button>` : ""}
     </div>
     ${renderWorkboardStateNotice()}
     ${renderAutoPlanTodayPanel()}
@@ -2634,8 +2634,8 @@ function renderWorkboardFilters() {
     ${renderWorkboardSelect("workboard-source-filter", workboardFilterSource, [["", "All sources"], ["MANUAL", "Manual"], ["PRODUCTION", "Production"], ["SHOP_TASK", "Shop task"], ["AI_MARKETING", "AI marketing"], ["DAILY_CONTENT", "Daily content"]])}
     ${renderWorkboardUserSelect("workboard-assignee-filter", workboardFilterAssignee, "All assignees")}
     ${renderWorkboardUserSelect("workboard-reviewer-filter", workboardFilterReviewer, "All reviewers")}
-    <label class="my-tasks-search workboard-search">${renderIcon("search", "search-icon")}<input id="workboard-search" value="${escapeHtml(workboardSearch)}" placeholder="Search task title or code..." type="search" /></label>
-    <button data-workboard-clear type="button">CLEAR</button>
+    <label class="my-tasks-search workboard-search">${renderIcon("search", "search-icon")}<input id="workboard-search" value="${escapeHtml(workboardSearch)}" placeholder="Search task or code" type="search" /></label>
+    <button data-workboard-clear type="button">Clear</button>
   </div>`;
 }
 
@@ -2649,7 +2649,7 @@ function renderWorkboardUserSelect(id, value, label) {
 }
 
 function renderWorkboardTaskList(tasks) {
-  if (!tasks.length) return `<div class="my-tasks-empty"><strong>${workboardTasks.length ? "No tasks match your filters" : "No task records yet"}</strong><span>${workboardTasks.length ? "Try another status or search term." : "Create a manual task draft when planning is ready."}</span>${workboardTasks.length ? `<button data-workboard-clear type="button">CLEAR FILTERS</button>` : ""}</div>`;
+  if (!tasks.length) return `<div class="my-tasks-empty"><strong>${workboardTasks.length ? "No tasks match your filters" : "No task records yet"}</strong><span>${workboardTasks.length ? "Try another status or search term." : "Create a manual task draft when planning is ready."}</span>${workboardTasks.length ? `<button data-workboard-clear type="button">Clear FILTERS</button>` : ""}</div>`;
   if (workboardFilterStatus === "active") return renderWorkboardKanban(tasks);
   return `<div class="workboard-table-wrap"><table class="workboard-table"><thead><tr><th>Task</th><th>Source</th><th>Priority</th><th>Status</th><th>Assigned</th><th>Reviewer</th><th>Deadline</th><th>Time</th><th>Action</th></tr></thead><tbody>${tasks.map(renderWorkboardRow).join("")}</tbody></table></div><div class="workboard-card-list">${tasks.map(renderWorkboardCard).join("")}</div>`;
 }
@@ -3204,17 +3204,17 @@ function formatTaskTimeMode(mode) {
 }
 function renderMyTasksPage() {
   if (!canViewMyTasksRoute()) {
-    return `<section class="mvp-page my-tasks-page"><div class="mvp-page-title"><div><span>HOME / MY TASKS</span><h1>My Tasks</h1><p>Task execution is not enabled in this environment.</p></div></div></section>`;
+    return `<section class="mvp-page my-tasks-page" data-dashboard="my-tasks"><div class="mvp-page-title"><div><span>Home › My Tasks</span><h1>My Tasks</h1><p>Task execution is not enabled in this environment.</p></div></div></section>`;
   }
 
   const runningTask = getRunningTask();
   const visibleTasks = getVisibleMyTasks();
   const groups = getMyTaskGroups(visibleTasks);
   return `
-    <section class="mvp-page my-tasks-page">
+    <section class="mvp-page my-tasks-page" data-dashboard="my-tasks">
       <div class="mvp-page-title">
-        <div><span>HOME / MY TASKS</span><h1>My Tasks</h1><p>Your assigned execution queue, review submissions, and task timing.</p></div>
-        <label class="my-tasks-search">${renderIcon("search", "search-icon")}<input id="my-tasks-search" value="${escapeHtml(myTasksSearch)}" placeholder="Search task title or code..." type="search" /></label>
+        <div><span>Home › My Tasks</span><h1>My Tasks</h1><p>Track your tasks, time, and submissions for review.</p></div>
+        <label class="my-tasks-search">${renderIcon("search", "search-icon")}<input id="my-tasks-search" value="${escapeHtml(myTasksSearch)}" placeholder="Search task or code" type="search" /></label>
       </div>
       ${renderMyTasksStateNotice()}
       ${runningTask ? renderRunningTaskPin(runningTask) : ""}
@@ -3603,14 +3603,14 @@ function validateTaskSubmit(action) {
 
 function renderCalendarPage() {
   if (!canViewCalendarRoute()) {
-    return `<section class="mvp-page calendar-page"><div class="mvp-page-title"><div><span>HOME / CALENDAR</span><h1>Calendar</h1><p>Task calendar is not enabled in this environment.</p></div></div></section>`;
+    return `<section class="mvp-page calendar-page" data-dashboard="calendar"><div class="mvp-page-title"><div><span>Home › Calendar</span><h1>Calendar</h1><p>Task calendar is not enabled in this environment.</p></div></div></section>`;
   }
   const monthLabel = formatCalendarMonth(calendarVisibleMonth);
   const selectedEvents = getCalendarEventsForDate(calendarSelectedDate);
   const blockedState = ["auth-required", "error", "forbidden", "feature-disabled"].includes(calendarLoadState);
-  return `<section class="mvp-page calendar-page">
+  return `<section class="mvp-page calendar-page" data-dashboard="calendar">
     <div class="mvp-page-title">
-      <div><span>HOME / CALENDAR</span><h1>Calendar</h1><p>Read-only task schedule projected from canonical task dates.</p></div>
+      <div><span>Home › Calendar</span><h1>Calendar</h1><p>View scheduled tasks and deadlines.</p></div>
       <strong>Asia/Manila</strong>
     </div>
     ${renderCalendarStateNotice()}
@@ -3621,7 +3621,7 @@ function renderCalendarPage() {
           <strong>${escapeHtml(monthLabel)}</strong>
           <button class="calendar-icon-button" data-calendar-next type="button" aria-label="Next month">${renderIcon("chevron-right", "calendar-next-icon")}</button>
         </div>
-        <button class="calendar-today-button" data-calendar-today type="button">TODAY</button>
+        <button class="calendar-today-button" data-calendar-today type="button">Today</button>
       </div>
       ${renderCalendarFilters()}
     </div>
@@ -3653,7 +3653,7 @@ function renderCalendarLegend() {
 
 function renderCalendarEmptyState() {
   const hasFilters = Boolean(calendarAssigneeFilter || calendarSourceFilter || calendarStatusFilter);
-  return `<div class="my-tasks-empty compact"><strong>${hasFilters ? "No matching dated tasks" : "No dated tasks this month"}</strong><span>${hasFilters ? "Clear filters to return to the full read-only task schedule." : "Tasks without canonical dates are intentionally not projected as Calendar events."}</span></div>`;
+  return `<div class="my-tasks-empty compact"><strong>${hasFilters ? "No matching dated tasks" : "No dated tasks this month"}</strong><span>${hasFilters ? "Clear filters to see all scheduled tasks." : "Only tasks with dates appear here."}</span></div>`;
 }
 
 function renderCalendarFilters() {
@@ -3664,7 +3664,7 @@ function renderCalendarFilters() {
     <select id="calendar-assignee-filter"><option value="">All assignees</option>${assignees.map((user) => `<option value="${escapeHtml(user.userId)}" ${calendarAssigneeFilter === user.userId ? "selected" : ""}>${escapeHtml(getUserLabel(user))}</option>`).join("")}</select>
     <select id="calendar-source-filter"><option value="">All sources</option>${sources.map((source) => `<option value="${escapeHtml(source)}" ${calendarSourceFilter === source ? "selected" : ""}>${escapeHtml(formatSourceType(source))}</option>`).join("")}</select>
     <select id="calendar-status-filter"><option value="">All statuses</option>${statuses.map((status) => `<option value="${escapeHtml(status)}" ${calendarStatusFilter === status ? "selected" : ""}>${escapeHtml(formatTaskStatus(status))}</option>`).join("")}</select>
-    <button data-calendar-clear type="button">CLEAR</button>
+    <button data-calendar-clear type="button">Clear</button>
   </div>`;
 }
 
@@ -6025,11 +6025,12 @@ function renderCatalogPage() {
   const summaryCards = getCatalogProductSummaryCards(visibleProducts);
 
   return `
-    <main class="orders-page catalog-page admin-saas-page">
+    <main class="orders-page catalog-page admin-saas-page" data-dashboard="products">
       <div class="page-heading catalog-heading">
         <div>
-          <h1>Master Catalog</h1>
-          <p class="subtitle">Manage products, variants, cost, and selling price from one source of truth.</p>
+          <span>Master Catalog › Products</span>
+          <h1>Products</h1>
+          <p class="subtitle">Manage products, variants, costs, and selling prices.</p>
         </div>
         <div class="catalog-heading-actions">
           ${canCreateCatalog ? `<button class="catalog-add-button" data-catalog-add-product type="button">+ New Product</button>` : ""}

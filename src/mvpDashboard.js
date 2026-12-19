@@ -936,7 +936,7 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
     const currentPage = Math.min(Math.max(1, Number(state.order.page) || 1), pageCount);
     if (state.order.page !== currentPage) state.order.page = currentPage;
     const visibleRows = rows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-    return `<main class="mvp-page ops-board-page mvp-orders-page mvp-orders-dashboard-page">
+    return `<main class="mvp-page ops-board-page mvp-orders-page mvp-orders-dashboard-page" data-dashboard="orders">
       ${ordersDashboardHeader(orders)}
       <p class="mvp-rule mvp-orders-safety-copy">NO CONFIRMED ORDER / DO NOT PRINT</p>
       ${notices}${schemaNotice}
@@ -1568,7 +1568,7 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
     const currentPage = Math.min(Math.max(1, Number(state.production.page) || 1), pageCount);
     if (state.production.page !== currentPage) state.production.page = currentPage;
     const visibleRows = rows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-    return `<main class="mvp-page ops-board-page mvp-production-page mvp-production-dashboard-page">
+    return `<main class="mvp-page ops-board-page mvp-production-page mvp-production-dashboard-page" data-dashboard="production">
       ${productionDashboardHeader(productionJobs)}
       <p class="mvp-rule">RELEASED ORDERS ONLY</p>${notices}${schemaNotice}
       ${productionDashboardMetrics(productionJobs)}
