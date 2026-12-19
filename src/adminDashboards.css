@@ -61,6 +61,7 @@
     background: transparent !important;
     box-shadow: none;
     & > div:first-child {min-width: 0; display: grid; gap: 4px;}
+    & > div:first-child > span {margin: 0;}
     & > div:first-child > span::before {content: none;}
     & :is(nav, nav *, div:first-child > span, aside span, aside small), & > strong {
       font-size: var(--dash-caption) !important;
@@ -91,7 +92,7 @@
   & > .mvp-rule {
     width: fit-content;
     font-size: var(--dash-caption);
-    font-weight: 500;
+    font-weight: 500 !important;
     padding: 4px 8px;
     margin: 0;
     letter-spacing: 0;
@@ -252,6 +253,8 @@
     & select {appearance: auto; background-image: none !important; padding-right: 4px !important;}
     & :is(select,button:not(.ops-gold-button)):enabled:hover {background-color: #f4f5f6 !important;}
   }
+  & .mvp-search > span {font-size: var(--dash-heading); font-weight: 500;}
+  & .mvp-empty {font-size: var(--dash-text); font-weight: 400;}
   & .mvp-page-title > .my-tasks-search {width: min(320px,100%) !important;}
 }
 
@@ -270,7 +273,7 @@
   & :is(.mvp-orders-table,.mvp-production-table) {
     width: 100%;
     min-width: 860px !important;
-    --tracks: 1.05fr 1.2fr 1.25fr .7fr 1.35fr .85fr 88px;
+    --tracks: 1.05fr 1.4fr 1.15fr .7fr 1.35fr .75fr 88px;
   }
   & .mvp-production-table {--tracks: 1.05fr 1.2fr 1.3fr .9fr .8fr 1fr 88px;}
   & :is(.mvp-orders-table,.mvp-production-table) [role=row] {
@@ -287,7 +290,7 @@
       font-weight: 500;
       overflow-wrap: anywhere;
     }
-    & :is(.mvp-copy span,.mvp-two-line strong) {font-weight: 700;}
+    & :is(.mvp-copy span,.mvp-two-line strong) {font-weight: 700 !important;}
     & :is(.mvp-two-line small, .mvp-order-progress small, .order-identity small,.job-identity small) {
       line-height: 1.4;
       font-size: var(--dash-caption);
@@ -295,7 +298,7 @@
       color: var(--dash-muted);
     }
     & :is(.mvp-order-progress, .mvp-two-line, .job-identity, .order-identity) {gap: 4px;}
-    & :is(.mvp-order-progress small,.mvp-copy span,.mvp-status) {
+    & :is(.mvp-order-progress small,.mvp-two-line small,.mvp-copy span,.mvp-status) {
       white-space: normal !important;
       overflow-wrap: anywhere;
       height: auto;
@@ -376,13 +379,13 @@
         min-width: 0 !important;
         max-width: none !important;
       }
-      & col.catalog-brand-col {width: 12% !important;}
+      & col.catalog-brand-col {width: 14% !important;}
       & col.catalog-category-col {width: 12% !important;}
       & col.catalog-sku-col {width: 21% !important;}
       & col.catalog-selling-price-col {width: 104px !important;}
       & col.catalog-margin-col {width: 76px !important;}
       & col.catalog-status-col {width: 116px !important;}
-      & col.catalog-expand-col {width: 40px !important;}
+      & col.catalog-expand-col {width: 56px !important;}
       & :is(th,[data-catalog-toggle-product] > td) {
         display: table-cell !important;
         padding: 8px !important;
@@ -398,6 +401,14 @@
       & :is(th,td):nth-child(7) {text-align: center !important;}
     }
   }
+}
+
+#root [data-dashboard] :is(.mvp-order-mobile-card,.mvp-production-mobile-card) {
+  border: var(--dash-panel);
+  padding: 12px;
+  & :is(span,button) {font-size: var(--dash-caption); font-weight: 500 !important;}
+  & strong {font-size: var(--dash-text); font-weight: 700; overflow-wrap: anywhere;}
+  & :is(.mvp-order-mobile-header,.mvp-production-mobile-header) {flex-wrap: wrap; gap: 8px;}
 }
 
 /* Task workflows */
@@ -439,6 +450,7 @@
     letter-spacing: 0;
     text-transform: none;
   }
+  & .my-task-code {font-weight: 500 !important;}
   & .my-task-group h2 span {font-size: var(--dash-caption); font-weight: 500;}
   & .my-tasks-empty {min-height: 0; gap: 4px;}
   & .my-tasks-empty :is(strong,span) {font-size: var(--dash-text);}
@@ -460,6 +472,11 @@
   & :is(.calendar-agenda,.calendar-month-view) {border: var(--dash-panel); border-radius: 8px;}
   & .calendar-weekdays span {font-size: var(--dash-caption); font-weight: 500;}
   & .calendar-day {min-height: 88px; height: auto; font-size: var(--dash-text); gap: 4px;}
+  & :is(.calendar-day-number em,.calendar-agenda > header > span,.calendar-agenda-type,.calendar-agenda-time) {
+    font-size: var(--dash-caption);
+    font-weight: 500;
+    text-transform: none;
+  }
   & .calendar-day :is(span,small,strong) {font-size: var(--dash-caption); font-weight: 500;}
 }
 
@@ -509,6 +526,8 @@
     & .calendar-month-nav strong {min-width: 0;}
     & .calendar-toolbar .calendar-today-button {width: 100% !important;}
     & .calendar-day {min-height: 64px; padding: 4px;}
+    & .calendar-day-number {flex-direction: column; gap: 0;}
+    & .calendar-day-number em {letter-spacing: -.04em;}
     & .calendar-day .calendar-dot {font-size: 0;}
     & .mvp-search kbd {display: none;}
   }
