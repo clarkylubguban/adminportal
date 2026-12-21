@@ -1,0 +1,30 @@
+#store-expenses {max-width:1300px;width:100%;min-width:0;margin:0 auto;padding:clamp(12px,2.5vw,32px);font:400 14px/1.5 Inter,var(--trry-font-ui);color:#101216;overflow-wrap:anywhere}
+#store-expenses :is(button,input,select,dialog){font:inherit;color:inherit;background:white;border:1px solid #deded8;border-radius:7px;padding:10px 12px;min-width:0}
+#store-expenses button {cursor:pointer;min-height:42px}
+#store-expenses :is(h1,h2,h3,p){margin:6px 0 12px;letter-spacing:normal}
+#store-expenses h1{font-size:24px} #store-expenses h2{font-size:18px} #store-expenses h3{font-size:14px;margin-top:18px}
+#store-expenses :is(h1,h2,h3,b,strong){font-weight:600}
+#store-expenses :is(.sx-top,.sx-tools,.sx-line){display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between}
+#store-expenses .sx-tools {justify-content:flex-start;margin:16px 0}
+#store-expenses .sx-tools>* {flex:1 1 auto;max-width:100%}
+#store-expenses .sx-tools input[type=search]{flex:3 1 260px}
+#store-expenses .sx-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0}
+#store-expenses .sx-cards>div{padding:14px;background:white;border:1px solid #deded8;border-radius:8px}
+#store-expenses strong{display:block;font-size:20px}
+#store-expenses [data-row]{display:grid;width:100%;grid-template-columns:2fr 1fr 1fr auto;gap:10px;align-items:center;text-align:left;margin-top:6px;padding:14px}
+#store-expenses [data-row]:hover {background:#f7f6f1}
+#store-expenses small{display:block;color:#606978;font-size:12px}
+#store-expenses dialog{width:min(94vw,560px);padding:20px;max-height:90dvh;overflow:auto;margin:auto}
+#store-expenses dialog::backdrop{background:#10121688}
+#store-expenses .sx-line{margin:6px 0}
+#store-expenses .sx-lime{background:#baff16}
+#store-expenses [role=alert]{color:#8d1e3c}
+#store-expenses form input{width:100%;margin-bottom:10px}
+#store-expenses [hidden]{display:none!important}
+@media(max-width:690px){
+ #store-expenses .sx-cards{grid-template-columns:1fr;gap:5px}
+ #store-expenses .sx-cards>div{display:flex;align-items:center;justify-content:space-between;padding:8px 12px}
+ #store-expenses [data-row]{grid-template-columns:1fr 1fr}
+ #store-expenses [data-row]>:nth-child(even){text-align:right}
+ #store-expenses dialog{padding:12px}
+}
