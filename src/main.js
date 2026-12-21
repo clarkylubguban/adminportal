@@ -4248,7 +4248,28 @@ function getOpsCustomerSubmittedNotes(item) {
   if (!extracted || extracted.toLowerCase() === "none") return "";
   return extracted;
 }
+document.addEventListener("click",async event=>{
+  const button=event.target.closest("[data-pos-design]");
+  if(!button||button.disabled)return;
+  button.disabled=true;
+  try{
+    const token=adminAuthSession?.access_token;
+    const {path}=await advanceRpc("pos_intake_v1",{op:"design",p:{ref:button.dataset.posDesign}},token);
+    if(!/^[a-f0-9-]{36}\/[a-f0-9-]{36}\.(png|jpe?g|pdf|svg|ai|psd|webp)$/.test(path))throw Error();
+    const {url,anonKey}=getSupabaseConfig();
+    const response=await fetch(url+"/storage/v1/object/authenticated/pos-designs/"+path,{headers:{Authorization:"Bearer "+token,apikey:anonKey}});
+    if(!response.ok)throw Error();
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(await response.blob());
+    a.download=button.dataset.posDesign+"."+path.split(".").pop();
+    a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+  }catch{button.textContent="Design unavailable · Retry"}
+  finally{button.disabled=false}
+});
 function renderOpsInquiryDetails(item) {
+  const pos=String(item.id).startsWith("TRY-POS-");
+  const design=pos && item.message?.split("\n")[0].endsWith(" · Private design")?
+    `<button type="button" class="ops-light-button" data-pos-design="${escapeHtml(item.id)}">Download design</button>`:"";
   const customerNotes = getOpsCustomerSubmittedNotes(item) || "No notes provided.";
   const notesAreLong = customerNotes.length > 140 || /\n/.test(customerNotes);
   const rows = [
@@ -4263,7 +4284,7 @@ function renderOpsInquiryDetails(item) {
 
   const summaryRows = rows.map(([label, value]) => `<div><span>${escapeHtml(label)}</span><strong>${label === "Estimated value" ? value : escapeHtml(value)}</strong></div>`).join("");
   const notesPair = `<div class="ops-summary-odoo-notes-row ${notesAreLong ? "wide" : ""}"><div><span>Odoo SO:</span><strong>${escapeHtml(item.odooSO || "Not created")}</strong></div><div class="ops-summary-customer-notes"><span>CUSTOMER NOTES</span><strong>${escapeHtml(customerNotes)}</strong></div></div>`;
-  return `<section class="ops-inquiry-summary"><div class="ops-summary-grid">${summaryRows}${notesPair}</div><details class="ops-submission-details"><summary>CUSTOMER SUBMISSION</summary><p>${escapeHtml(item.message || "No message saved.")}</p></details></section>`;
+  return `<section class="ops-inquiry-summary">${pos?`<p>${escapeHtml(item.message?.split("\n")[0]||"POS – Walk-in")}</p>${design}`:""}<div class="ops-summary-grid">${summaryRows}${notesPair}</div><details class="ops-submission-details"><summary>CUSTOMER SUBMISSION</summary><p>${escapeHtml(item.message || "No message saved.")}</p></details></section>`;
 }
 function renderOpsArtworkAction(item) {
   const request = opsArtworkRequests[item.id] ?? {};
