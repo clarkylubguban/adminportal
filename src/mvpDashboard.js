@@ -578,6 +578,11 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
     const quote = quotationSummary(item, stage);
     return `<div class="mvp-inquiry-core-content">
       <section class="mvp-inquiry-request-summary"><span>Request</span><strong>${html(item.customer || "Unnamed customer")}</strong><p>${html(serviceDisplay(item))}</p></section>
+      ${String(item.id).startsWith("TRY-POS-")?`<section class="mvp-inquiry-request-summary">
+        <p>${html(item.message?.split("\n")[0]||"POS – Walk-in")}</p>
+        ${item.message?.split("\n")[0].endsWith(" · Private design")?`<button type="button" class="ops-light-button" data-pos-design="${html(item.id)}">Download design</button>`:""}
+        <details><summary>Walk-in request</summary><p style="white-space:pre-wrap;overflow-wrap:anywhere">${html(item.message||"")}</p></details>
+      </section>`:""}
       ${customerIdentityCapture(item)}
       <section class="mvp-inquiry-figma-cards" aria-label="Inquiry summary cards">
         <article><span>Quantity</span><strong>${html(item.sizeBreakdown || item.qty || "Not set")}</strong><small>${html(fulfillment(item))}</small></article>
