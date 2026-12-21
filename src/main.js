@@ -1,3 +1,4 @@
+import {approvals} from "./approvals.js";
 import { mountCashAdvance } from "./cashAdvance.js";
 import { executeSupabaseRpcWithAuth as advanceRpc } from "./lib/supabaseClient.js";
 import { mountStoreExpenses } from "./storeExpenses.js";
@@ -720,6 +721,7 @@ const routes = {
   "/production": "Production",
   "/customers": "Customers",
   "/expenses": "Expenses",
+  "/approvals":"Approval Center",
   "/cash-advance": "Cash Advance",
   "/catalog": "Catalog",
   "/catalog/inventory": "Catalog",
@@ -860,6 +862,8 @@ function render() {
                 ? renderMvpInquiriesPage()
                 : currentRoute === "Production"
                   ? renderMvpProductionPage()
+                  : currentRoute==="Approval Center" && canViewExpenses()
+                    ? '<main id="cash-advance"></main>'
                   : currentRoute === "Cash Advance" && canViewExpenses()
                     ? '<main id="cash-advance"></main>'
                   : currentRoute === "Expenses" && canViewExpenses()
@@ -886,6 +890,11 @@ function render() {
 
   bindEvents();
   resetSettingsMobileNavPosition(currentRoute);
+  if(canViewExpenses()){
+    const queue=(op,p)=>advanceRpc("pos_approvals_v1",{op,p},adminAuthSession?.access_token);
+    if(currentRoute==="Approval Center")approvals(document.querySelector("#cash-advance"),queue);
+    else if(document.querySelector(".approval-count"))queue("count",{}).then(n=>document.querySelectorAll(".approval-count").forEach(el=>el.textContent=n||"")).catch(()=>{});
+  }
   if(currentRoute==="Cash Advance" && canViewExpenses()){
     mountCashAdvance(document.getElementById("cash-advance"),{admin:true,
       rpc:(op,payload)=>advanceRpc("pos_cash_advance_v1",{op,payload},adminAuthSession?.access_token)});
@@ -11219,7 +11228,7 @@ function renderSidebar(currentRoute) {
     ...(canViewInquiriesRoute() ? [{ label: "Inquiries", path: "/inquiries", icon: "clipboard-list" }] : []),
     ...(canViewOrdersRoute() ? [{ label: "Orders", path: "/orders", icon: "package" }] : []),
     { label: "Customers", path: "/customers", icon: "users" },
-    ...(canViewExpenses() ? [{label:"Expenses", path:"/expenses", icon:"wallet"},{label:"Cash Advance",path:"/cash-advance",icon:"banknote"}] : []),
+    ...(canViewExpenses() ? [{label:"Approval Center",path:"/approvals",icon:"clipboard-list"},{label:"Expenses", path:"/expenses", icon:"wallet"},{label:"Cash Advance",path:"/cash-advance",icon:"banknote"}] : []),
     ...(canViewProductionRoute() ? [{ label: "Production", path: "/production", icon: "factory" }] : []),
   ];
 
@@ -11256,7 +11265,7 @@ function renderSidebar(currentRoute) {
       </div>`;
     }
     return `<div class="sidebar-nav-group">
-      <a class="${isActive ? "active" : ""}" href="${item.path}" data-route-link title="${itemLabel}" aria-label="${itemLabel}">${renderIcon(item.icon || getNavIcon(item.label), "nav-icon")}<span class="nav-label">${itemLabel}</span></a>
+      <a class="${isActive ? "active" : ""}" href="${item.path}" data-route-link title="${itemLabel}" aria-label="${itemLabel}">${renderIcon(item.icon || getNavIcon(item.label), "nav-icon")}<span class="nav-label">${itemLabel}</span>${item.path==="/approvals"?'<b class="approval-count" style="background:#baff00;color:#111;border-radius:4px;margin-left:auto"></b>':""}</a>
     </div>`;
   };
 
@@ -14307,7 +14316,7 @@ function getCurrentRoute() {
 function getRoutePath() {
   const path = window.location.pathname.replace(/\/+$/, "") || "/";
   if (path === legacyOrderDashboardPath) return activeOrdersPath;
-  if (["/expenses","/cash-advance"].includes(path) && !canViewExpenses()) return defaultRoutePath;
+  if (["/expenses","/cash-advance","/approvals"].includes(path) && !canViewExpenses()) return defaultRoutePath;
   if (path === "/orders" && !canViewOrdersRoute()) return defaultRoutePath;
   if (path === "/inquiries" && !canViewInquiriesRoute()) return defaultRoutePath;
   if (path === "/production" && !canViewProductionRoute()) return defaultRoutePath;
@@ -14334,7 +14343,7 @@ function normalizeRoutePath(path) {
   if (["/forgot-password", "/reset-password", "/set-password", "/login"].includes(routePath)) {
     return `${routePath}${url.search}${url.hash}`;
   }
-  if (["/expenses","/cash-advance"].includes(routePath) && !canViewExpenses()) return defaultRoutePath;
+  if (["/expenses","/cash-advance","/approvals"].includes(routePath) && !canViewExpenses()) return defaultRoutePath;
   if (routePath === "/orders" && !canViewOrdersRoute()) return defaultRoutePath;
   if (routePath === "/inquiries" && !canViewInquiriesRoute()) return defaultRoutePath;
   if (routePath === "/production" && !canViewProductionRoute()) return defaultRoutePath;
