@@ -1,3 +1,5 @@
+import { mountCashAdvance } from "./cashAdvance.js";
+import { executeSupabaseRpcWithAuth as advanceRpc } from "./lib/supabaseClient.js";
 import { mountStoreExpenses } from "./storeExpenses.js";
 import { assignVariantBarcode, generateVariantBarcode, lookupVariantByBarcode, normalizeBarcode } from "./services/adminBarcodes.js";
 import { createMvpDashboard } from "./mvpDashboard.js";
@@ -177,6 +179,7 @@ const lucideIcons = {
   "user-plus": '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M19 8v6"></path><path d="M22 11h-6"></path>',
   "package-plus": '<path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"></path><path d="M12 22V12"></path><path d="m3.3 7 8.7 5 8.7-5"></path><path d="M12 8v8"></path><path d="M8 12h8"></path>',
   "alert-circle": '<circle cx="12" cy="12" r="10"></circle><line x1="12" x2="12" y1="8" y2="12"></line><line x1="12" x2="12.01" y1="16" y2="16"></line>',
+  banknote: '<rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 12h.01M18 12h.01"/>',
   wallet: '<path d="M3 7V5a2 2 0 0 1 2-2h14v4M3 7h17a1 1 0 0 1 1 1v12H5a2 2 0 0 1-2-2V7zm18 5h-5v4h5"></path>',
   sparkles: '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .962 0L14.064 8.5A2 2 0 0 0 15.5 9.937l6.135 1.582a.5.5 0 0 1 0 .962L15.5 14.064a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.962 0z"></path><path d="M20 3v4"></path><path d="M22 5h-4"></path><path d="M4 17v2"></path><path d="M5 18H3"></path>',
 };
@@ -717,6 +720,7 @@ const routes = {
   "/production": "Production",
   "/customers": "Customers",
   "/expenses": "Expenses",
+  "/cash-advance": "Cash Advance",
   "/catalog": "Catalog",
   "/catalog/inventory": "Catalog",
   "/catalog/purchasing": "Catalog",
@@ -856,6 +860,8 @@ function render() {
                 ? renderMvpInquiriesPage()
                 : currentRoute === "Production"
                   ? renderMvpProductionPage()
+                  : currentRoute === "Cash Advance" && canViewExpenses()
+                    ? '<main id="cash-advance"></main>'
                   : currentRoute === "Expenses" && canViewExpenses()
                     ? '<main id="store-expenses"></main>'
                   : currentRoute === "Customers"
@@ -880,6 +886,10 @@ function render() {
 
   bindEvents();
   resetSettingsMobileNavPosition(currentRoute);
+  if(currentRoute==="Cash Advance" && canViewExpenses()){
+    mountCashAdvance(document.getElementById("cash-advance"),{admin:true,
+      rpc:(op,payload)=>advanceRpc("pos_cash_advance_v1",{op,payload},adminAuthSession?.access_token)});
+  }
   if(currentRoute==="Expenses" && canViewExpenses()){
     mountStoreExpenses(document.getElementById("store-expenses"),()=>adminAuthSession?.access_token);
   }
@@ -11209,7 +11219,7 @@ function renderSidebar(currentRoute) {
     ...(canViewInquiriesRoute() ? [{ label: "Inquiries", path: "/inquiries", icon: "clipboard-list" }] : []),
     ...(canViewOrdersRoute() ? [{ label: "Orders", path: "/orders", icon: "package" }] : []),
     { label: "Customers", path: "/customers", icon: "users" },
-    ...(canViewExpenses() ? [{label:"Expenses", path:"/expenses", icon:"wallet"}] : []),
+    ...(canViewExpenses() ? [{label:"Expenses", path:"/expenses", icon:"wallet"},{label:"Cash Advance",path:"/cash-advance",icon:"banknote"}] : []),
     ...(canViewProductionRoute() ? [{ label: "Production", path: "/production", icon: "factory" }] : []),
   ];
 
@@ -11379,7 +11389,7 @@ function renderMobileBottomNav(currentRoute) {
     ...(canViewInquiriesRoute() ? [{ label: "Inquiries", path: "/inquiries", icon: "clipboard-list" }] : []),
     ...(canViewOrdersRoute() ? [{ label: "Orders", path: "/orders", icon: "package" }] : []),
     { label: "Customers", path: "/customers", icon: "users" },
-    ...(canViewExpenses() ? [{label:"Expenses", path:"/expenses", icon:"wallet"}] : []),
+    ...(canViewExpenses() ? [{label:"Expenses", path:"/expenses", icon:"wallet"},{label:"Cash Advance",path:"/cash-advance",icon:"banknote"}] : []),
     ...(canViewProductionRoute() ? [{ label: "Production", path: "/production", icon: "factory" }] : []),
     ...(canViewMasterCatalogRoute() ? [{ label: "Catalog", path: "/catalog", icon: "package" }] : []),
     ...(canViewWorkboardRoute() ? [{ label: "Workboard", path: "/workboard", icon: "clipboard-list" }] : []),
@@ -14297,7 +14307,7 @@ function getCurrentRoute() {
 function getRoutePath() {
   const path = window.location.pathname.replace(/\/+$/, "") || "/";
   if (path === legacyOrderDashboardPath) return activeOrdersPath;
-  if (path === "/expenses" && !canViewExpenses()) return defaultRoutePath;
+  if (["/expenses","/cash-advance"].includes(path) && !canViewExpenses()) return defaultRoutePath;
   if (path === "/orders" && !canViewOrdersRoute()) return defaultRoutePath;
   if (path === "/inquiries" && !canViewInquiriesRoute()) return defaultRoutePath;
   if (path === "/production" && !canViewProductionRoute()) return defaultRoutePath;
@@ -14324,7 +14334,7 @@ function normalizeRoutePath(path) {
   if (["/forgot-password", "/reset-password", "/set-password", "/login"].includes(routePath)) {
     return `${routePath}${url.search}${url.hash}`;
   }
-  if (routePath === "/expenses" && !canViewExpenses()) return defaultRoutePath;
+  if (["/expenses","/cash-advance"].includes(routePath) && !canViewExpenses()) return defaultRoutePath;
   if (routePath === "/orders" && !canViewOrdersRoute()) return defaultRoutePath;
   if (routePath === "/inquiries" && !canViewInquiriesRoute()) return defaultRoutePath;
   if (routePath === "/production" && !canViewProductionRoute()) return defaultRoutePath;
