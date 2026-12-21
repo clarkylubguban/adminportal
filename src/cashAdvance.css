@@ -1,0 +1,59 @@
+#cash-advance{margin:auto;width:100%;min-width:0;max-width:1200px;padding:clamp(12px,2.4vw,28px);font:400 14px/1.45 Inter,"Peso Sign","Segoe UI",sans-serif;color:#101216;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#cash-advance :is(input,button,select,dialog){min-width:0;min-height:44px;border-radius:7px;padding:10px 13px;border:1px solid #dededb;background:#fff;font:inherit;color:inherit;letter-spacing:normal;text-transform:none;box-shadow:none}
+#cash-advance button{cursor:pointer;white-space:normal}
+#cash-advance button:hover{border-color:#86898a}
+#cash-advance button:disabled{opacity:.55;cursor:default}
+#cash-advance :is(h1,h2,h3,strong,b){font-weight:600;letter-spacing:normal;line-height:1.35}
+#cash-advance :is(h1,h2){margin:0 auto 0 0;font-size:20px}
+#cash-advance h3{margin:16px 0 6px;font-size:14px}
+#cash-advance .ca-primary{background:#baff00;border-color:transparent;font-weight:600}
+#cash-advance :is(.ca-head,.ca-tools,.ca-buttons,.ca-line){display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#cash-advance .ca-head{margin-bottom:16px}
+#cash-advance .ca-head button[aria-label]{font-size:20px;line-height:1;width:44px}
+#cash-advance .ca-tools input{flex:1 1 180px}
+#cash-advance .ca-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:16px}
+#cash-advance .ca-stats div{background:white;padding:16px;color:#585e65;font-size:13px;border:1px solid #e1e2df;border-radius:8px;display:flex;flex-direction:column;justify-content:space-between}
+#cash-advance strong{display:block;font-size:20px;color:#101216;margin-top:6px}
+#cash-advance .ca-list{margin-top:12px;border-radius:8px;background:white;border:1px solid #e1e2df}
+#cash-advance .ca-list:empty{display:none}
+#cash-advance .ca-row{width:100%;display:grid;grid-template-columns:1fr 160px minmax(110px,auto) 12px;gap:10px;align-items:center;justify-items:start;text-align:left;padding:14px 16px;border:0;background:transparent}
+#cash-advance .ca-row+.ca-row{border-top:1px solid #e5e6e3;border-radius:0}
+#cash-advance .ca-row:hover{background:#f7f8f5}
+#cash-advance .ca-row span:nth-child(3){text-align:right;justify-self:end}
+#cash-advance .ca-row span:last-child{font-size:18px;color:#646970}
+#cash-advance .ca-tag{background:#eef0f1;border-radius:5px;font-size:12px;padding:4px 8px}
+#cash-advance .ca-Pending{background:#fff3d8;color:#784900}
+#cash-advance .ca-Approved{background:#eaffb8;color:#385609}
+#cash-advance .ca-Released{background:#eaf1ff;color:#285495}
+#cash-advance small{display:block;font-size:12px;color:#60666e;margin-top:3px}
+#cash-advance .ca-empty{text-align:center;padding:44px 10px}
+#cash-advance dialog{position:fixed;inset:0;margin:auto;width:min(500px,94vw);max-height:90dvh;overflow:auto;padding:20px;border:0;border-radius:12px}
+#cash-advance dialog::backdrop{background:#10121675}
+#cash-advance .ca-line{justify-content:space-between;border-bottom:1px solid #ecece8;padding:9px 0}
+#cash-advance .ca-buttons{justify-content:flex-end;margin-top:18px}
+#cash-advance label{display:grid;gap:5px;font-size:14px;margin:12px 0}
+#cash-advance label :is(select,input){width:100%}
+#cash-advance p{margin:12px 0;font-size:13px;color:#555e67}
+#cash-advance [role=alert]{color:#ac2640}
+#cash-advance p:empty{display:none}
+@media(max-width:650px){
+ #cash-advance .ca-head h1{flex-basis:100%;font-size:18px}
+ #cash-advance .ca-head .ca-primary{flex:1}
+ #cash-advance .ca-tools select{flex:1 1 125px}
+ #cash-advance .ca-row{grid-template-columns:1fr auto;gap:6px;padding:12px}
+ #cash-advance .ca-row span:nth-child(3){grid-area:1/2/3/3}
+ #cash-advance .ca-row span:last-child{display:none}
+ #cash-advance .ca-stats{gap:5px}
+ #cash-advance .ca-stats div{font-size:12px;padding:8px}
+ #cash-advance strong{font-size:14px}
+ #cash-advance dialog{padding:16px}
+ #cash-advance .ca-buttons button{flex:auto}
+}
+/* Keep the extra destination reachable on small screens without adding a second row. */
+@media(max-width:1100px){
+ .mobile-bottom-nav:has(a[href="/cash-advance"]){grid-auto-flow:column;grid-auto-columns:minmax(82px,1fr);grid-template-columns:none!important;grid-template-rows:1fr;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+ .mobile-bottom-nav a[href="/cash-advance"] small{white-space:nowrap}
+ #cash-advance{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
+}
+#cash-advance .ca-date{display:inline-block;margin-left:6px}
+@media(max-width:650px){#cash-advance .ca-date{display:block;margin:0}}
