@@ -32045,14 +32045,14 @@ pre,
 /* Shared Admin rail geometry, independent of the active workspace. */
 #root .app-shell > aside.sidebar {
   --trry-font-ui: "Inter Labels", Arial, sans-serif;
-  background: #11151b !important;
+  background: #0e1217 !important;
   border: 0 !important;
   box-shadow: none !important;
   box-sizing: border-box;
 }
 @media (min-width: 769px) {
   #root .app-shell > aside.sidebar:not(.is-collapsed) {
-    --rail-size: 150px;
+    --rail-size: 190px;
     flex: 0 0 var(--rail-size) !important;
     width: var(--rail-size) !important;
     min-width: var(--rail-size) !important;
@@ -32070,38 +32070,53 @@ pre,
   }
   #root .app-shell > aside.sidebar:not(.is-collapsed) > nav {
     margin: 0 !important;
-    padding: 8px 0 !important;
+    padding: 4px 10px 20px !important;
     flex: 1 1 auto;
     align-items: stretch;
     justify-content: flex-start;
   }
   #root .app-shell > aside.sidebar:not(.is-collapsed) nav :is(a,button) {
     box-sizing: border-box;
-    padding-inline: 14px 6px !important;
+    padding-inline: 12px !important;
   }
   #root .app-shell > aside.sidebar:not(.is-collapsed) nav a.sidebar-group-child {
     padding-left: 22px !important;
   }
-  #root .app-shell > aside.sidebar:not(.is-collapsed) > .system-card p {
-    font-size: 11px;
-    line-height: 16px;
-    white-space: normal;
-    flex-wrap: wrap;
-  }
-  #root .app-shell > aside.sidebar:not(.is-collapsed) > .system-card {
-    padding: 12px 6px 12px 14px !important;
-    display: flex;
-    flex: none;
-    margin: auto 0 0 !important;
-    justify-content: flex-start;
-    min-height: 0;
-    font: 500 12px/18px var(--trry-font-ui);
-  }
+}
+/* Cream navigation */
+#root .sidebar.is-collapsed :is(.rail-wordmark,.rail-heading) { display:none; }
+#root aside.sidebar nav { box-sizing:border-box; width:100%; }
+#root aside.sidebar nav .rail-wordmark {
+  flex:none; padding:0 12px 6px; color:#f7f8fa;
+  font:500 12px/18px "Inter Labels",Arial,sans-serif;
+}
+#root aside.sidebar .rail-wordmark strong {
+  display:block; font:900 26px/30px "Inter Labels",Arial,sans-serif;
+  letter-spacing:-1.2px; color:white;
+}
+#root aside.sidebar .rail-wordmark span { color:#baff00; }
+#root aside.sidebar nav .rail-heading {
+  flex:none; padding:20px 12px 6px; color:#afb3ba;
+  font:500 11px/15px ui-monospace,monospace;
+  letter-spacing:1.5px; text-transform:uppercase;
 }
 #root .app-shell > aside.sidebar nav :is(a,button) .nav-label {
-  font: 500 13px/20px "Inter Labels", Arial, sans-serif !important;
-  text-align: left;
+  font:500 13px/20px "Inter Labels",Arial,sans-serif !important;
+  text-align:left; color:inherit !important;
 }
-#root .app-shell > aside.sidebar nav :is(a,button).active .nav-label {
-  font-weight: 700 !important;
+#root .app-shell > aside.sidebar nav :is(a,button) {
+  color:#f4f5f7 !important; border-radius:4px !important;
+}
+#root .app-shell > aside.sidebar nav :is(a,button):hover {
+  background:#20252c !important;
+}
+#root .app-shell > aside.sidebar nav a.active,
+#root .app-shell > aside.sidebar.is-collapsed nav button.active,
+#root .app-shell > aside.sidebar nav .sidebar-group:not(:has(a.active)) button.active {
+  color:#101215 !important; background:#f5ebd8 !important;
+}
+#root .app-shell > aside.sidebar nav a.active .nav-label { font-weight:700 !important; }
+#root .app-shell > aside.sidebar nav .approval-count { color:inherit !important; }
+@media (min-width:769px) and (pointer:fine) {
+  #root .app-shell > aside.sidebar:not(.is-collapsed) nav :is(a,button) { min-height:32px !important; }
 }
