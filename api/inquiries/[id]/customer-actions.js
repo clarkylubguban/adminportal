@@ -175,9 +175,13 @@ export default async function handler(request, response) {
       .from("ops_inquiries")
       .update({ ...updates, updated_at: now })
       .eq("id", inquiryReference)
+      .eq("updated_at", inquiry.updated_at)
       .select(CUSTOMER_ACTION_SELECT)
       .single();
 
+    if (updateError?.code === "PGRST116" || updateError?.code === "P0001") {
+      return sendJson(response,409,{ok:false,error:"Quote changed or order already created. Refresh before editing."});
+    }
     if (updateError) throw updateError;
 
     sendJson(response, 200, {
