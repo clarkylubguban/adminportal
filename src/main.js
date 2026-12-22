@@ -147,6 +147,7 @@ const TASK_PRIORITY_LABELS = {
 };
 
 const lucideIcons = {
+  "analytics-bars": '<path d="M3 3v18h18M8 16v-5m5 5V5m5 11V8"/>',
   "layout-dashboard": '<rect width="7" height="9" x="3" y="3" rx="1"></rect><rect width="7" height="5" x="14" y="3" rx="1"></rect><rect width="7" height="9" x="14" y="12" rx="1"></rect><rect width="7" height="5" x="3" y="16" rx="1"></rect>',
   "clipboard-list": '<rect width="8" height="4" x="8" y="2" rx="1" ry="1"></rect><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><path d="M12 11h4"></path><path d="M12 16h4"></path><path d="M8 11h.01"></path><path d="M8 16h.01"></path>',
   users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><path d="M16 3.128a4 4 0 0 1 0 7.744"></path><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><circle cx="9" cy="7" r="4"></circle>',
@@ -11257,12 +11258,14 @@ function renderSidebar(currentRoute) {
   const masterCatalogExpanded = isMasterCatalogRoute || isMasterCatalogNavExpanded;
   const supplyInventoryExpanded = isSupplyInventoryRoute || isSupplyInventoryNavExpanded;
 
+  const analyticsView = routePath === "/overview" && new URLSearchParams(location.search).get("view") === "analytics";
   const topNavItems = [
     { label: "Overview", path: "/overview" },
     ...(canViewInquiriesRoute() ? [{ label: "Inquiries", path: "/inquiries", icon: "clipboard-list" }] : []),
     ...(canViewOrdersRoute() ? [{ label: "Orders", path: "/orders", icon: "package" }] : []),
     { label: "Customers", path: "/customers", icon: "users" },
   ];
+  topNavItems.push({label:"Analytics", path:"/overview?view=analytics", icon:"analytics-bars"});
   const financeItems = [
     ...(canViewExpenses() ? [{label:"Approval Center",path:"/approvals",icon:"clipboard-list"},{label:"Expenses", path:"/expenses", icon:"wallet"},{label:"Cash Advance",path:"/cash-advance",icon:"banknote"}] : []),
   ];
@@ -11295,7 +11298,8 @@ function renderSidebar(currentRoute) {
   ];
 
   const renderNavItem = (item) => {
-    const isActive = item.activePaths ? item.activePaths.includes(routePath) : item.label === currentRoute;
+    const isActive = analyticsView ? item.label === "Analytics" :
+      item.activePaths ? item.activePaths.includes(routePath) : item.label === currentRoute;
     const itemLabel = item.label === "Staff" ? "Staff Access" : item.label;
     if (item.disabled) {
       return `<div class="sidebar-nav-group">

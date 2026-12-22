@@ -100,7 +100,7 @@ function lineChart(rows, available) {
   const width = 760;
   const height = 150;
   const left = 36;
-  const right = 20;
+  const right = 34;
   const top = 20;
   const bottom = 34;
   const innerW = width - left - right;
@@ -117,13 +117,13 @@ function lineChart(rows, available) {
   });
   const path = points.map((point, index) => `${index ? "L" : "M"} ${point.x.toFixed(1)} ${point.y.toFixed(1)}`).join(" ");
   const grids = [28, 58, 88, 118].map((y) => `<line class="ov2-chart-grid" x1="${left}" y1="${y}" x2="${width-right}" y2="${y}" />`).join("");
-  const labels = points.map((point) => `
+  const labels = points.map((point,i) => points.length>10 && i%5 && i!==points.length-1 ? "" : `
     <g>
       <circle class="ov2-chart-point" cx="${point.x}" cy="${point.y}" r="4.5" />
       <text class="ov2-chart-value" x="${point.x}" y="${Math.max(12, point.y - 10)}" text-anchor="middle">${esc(formatCompactMoney(point.value))}</text>
       <text class="ov2-chart-day" x="${point.x}" y="143" text-anchor="middle">${esc(point.day)}</text>
     </g>`).join("");
-  return `<svg class="ov2-line-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Seven day sales trend">
+  return `<svg class="ov2-line-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="POS sales trend">
     ${grids}
     <path class="ov2-chart-line" d="${path}" />
     ${labels}
@@ -212,7 +212,33 @@ function sourceNote(data) {
   return `${systemLabel} · Unavailable: ${unavailable.join(", ")} · Website views/cart/checkout reporting is not connected yet.`;
 }
 
-function overviewMarkup(data) {
+function overviewMarkup(data, range="7D") {
+  if(new URLSearchParams(location.search).get("view")==="analytics") return analyticsMarkup(data);
+  const date = new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Manila",weekday:"long",month:"short",day:"numeric",year:"numeric"}).format(new Date());
+  const priorities = [
+    [0,"Quotes waiting over 24h","Review","/inquiries"],[3,"Low stock","Restock","/catalog/inventory"],
+    [1,"Blocked production","Review","/production"],[2,"Orders due today","View","/orders"]
+  ].map(([i,title,action,path])=>{
+    const item=data.attention[i], open=item.available && Number(item.value)>0;
+    return `<div class="owner-task ${open?"pending":""}"><span>${title}</span><strong>${item.available?esc(item.value):"—"}</strong>${open?`<a href="${path}">${action} →</a>`:"<span>—</span>"}</div>`;
+  }).join("");
+  const rows = range==="Today"?data.sales.hourly:range==="30D"?data.sales.monthly:data.sales.rows;
+  const activity=(data.activity||[]).map(e=>{
+    const t=new Date(e.at), same=t.toLocaleDateString("en-CA",{timeZone:"Asia/Manila"})===new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Manila"});
+    return `<div class="owner-event"><span>${esc(e.label)}</span><time>${esc(t.toLocaleString("en-US",{timeZone:"Asia/Manila",hour:"numeric",minute:"2-digit",...same?{}:{month:"short",day:"numeric"}}))}</time></div>`;
+  }).join("");
+  const canInquire=document.querySelector('.sidebar a[href="/inquiries"]');
+  return `<div class="ov2-shell owner-home">
+   <header><h1>Overview</h1><span>${date}</span><div><a class="ov2-open-pos" href="https://trry-pos.vercel.app" target="_blank" rel="noreferrer">Open POS ↗</a>${canInquire?quickLink("+ New inquiry","/inquiries",true):""}</div></header>
+   <section class="owner-stats">${[["Sales today",data.salesToday],["New inquiries",data.newInquiries],["Active orders",data.activeOrders],["Ready for release",data.readyToRelease]].map(([label,m],i)=>`<div><span>${label}</span><strong>${esc(m.value)}</strong>${!i||!m.available?`<small>${esc(m.note.split(" · ")[0])}</small>`:""}</div>`).join("")}</section>
+   <section class="owner-panel"><h2>Today’s priorities</h2>${priorities}</section>
+   <div class="owner-bottom"><section class="owner-panel"><header><h2>Sales performance</h2><div>${["Today","7D","30D"].map(key=>`<button type="button" data-sales-range="${key}" aria-pressed="${range===key}">${key}</button>`).join("")}</div></header>
+   ${lineChart(rows||[],Boolean(data.sales.available && rows?.length))}${range==="Today"?"<small>Four-hour intervals · Philippine time</small>":""}</section>
+   <section class="owner-panel"><h2>Recent activity</h2>${activity||`<p>${data.status==="loading"?"Loading…":!data.sales.available||!data.newInquiries.available?"Activity unavailable":"No recent activity"}</p>`}</section></div>
+  </div>`;
+}
+
+function analyticsMarkup(data) {
   const conversion = data.funnel?.conversion;
   const conversionLabel = Number.isFinite(conversion) ? `${conversion.toFixed(1)}%` : "—";
   const attentionLabel = `${Number(data.attentionOpen || 0)} OPEN`;
@@ -224,9 +250,9 @@ function overviewMarkup(data) {
     <div class="ov2-shell">
       <header class="ov2-header">
         <div>
-          <nav>Home <span>›</span> Overview</nav>
-          <h1>Overview</h1>
-          <p>Your command center — what needs attention today across sales, inquiries, production and stock.</p>
+          <nav>Home <span>›</span> Analytics</nav>
+          <h1>Analytics</h1>
+          <p>Sales, conversion, website and operations reports.</p>
         </div>
         <div class="ov2-header-actions">
           <span class="ov2-preview-pill">${esc(dataBadge(data))}</span>
@@ -264,7 +290,7 @@ function overviewMarkup(data) {
         <article class="ov2-card ov2-sales-card">
           <div class="ov2-section-head">
             <div><h2>Sales performance</h2><p>POS sales · last 7 days</p></div>
-            <div class="ov2-range"><button type="button" class="active">7 DAYS</button><button type="button" disabled title="30-day range is not wired yet">30 DAYS</button></div>
+            <a href="/overview">Back to Overview</a>
           </div>
           <div class="ov2-chart-summary">
             <span><i></i> DAILY SALES</span>
@@ -309,7 +335,7 @@ function overviewMarkup(data) {
 
 function getOverviewData() {
   if (!overviewDataPromise) {
-    overviewDataPromise = getAdminOverviewSnapshot().catch((error) => {
+    overviewDataPromise = getAdminOverviewSnapshot().finally(()=>{overviewDataPromise=null;}).catch((error) => {
       console.error("Unable to load Overview V2 data.", error);
       return {
         ...loadingOverview,
@@ -328,6 +354,12 @@ async function loadOverviewInto(page) {
   const data = await getOverviewData();
   if (!page.isConnected || page.dataset.overviewV2Mounted !== "true") return;
   page.innerHTML = overviewMarkup(data);
+  page.addEventListener("click", event=>{
+    const range=event.target.closest("[data-sales-range]")?.dataset.salesRange;
+    if (!range) return;
+    page.innerHTML=overviewMarkup(data,range);
+    page.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+  });
 }
 
 function mountOverviewV2() {
