@@ -5308,6 +5308,11 @@ async function requestOpsWorkflowAction(inquiryId, body) {
 function openApprovalDialog(id,button) {
   const item=opsInquiries.find(row=>row.id===id);
   if(!item || document.getElementById("manualConsent"))return;
+  const motion=!window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const pulse=target=>{
+    if(motion)target.animate?.([{transform:"scale(.96)",filter:"brightness(.76)"},{transform:"scale(1)",filter:"brightness(1)"}],{duration:230,easing:"ease-out"});
+  };
+  pulse(button);
   const editor=button.closest(".ops-quote-editor");
   if(editor && ["quotedAmount","quoteValidUntil","quoteBreakdown","quoteNotes"].some(k=>{
     const field=editor.querySelector(`[data-ops-customer-field="${k}"]`);
@@ -5342,14 +5347,37 @@ function openApprovalDialog(id,button) {
     form.querySelector(".mc-hint").textContent=ready?"Awaiting payment in POS. No cash will be recorded.":"Artwork approval is still needed before order creation.";
   };
   update();form.onchange=update;
+  form.noValidate=true;
+  form.oninput=e=>{
+    e.target.removeAttribute("aria-invalid");
+    msg.textContent="";
+  };
+  const prompts={channel:"Choose an approval channel.",evidence:"Choose a confirmation method.",due:"Enter the agreed due date.",note:"Add at least 3 characters about the confirmation.",consent:"Confirm that the customer agreed to the price, specifications and due date."};
+  const busy=saving=>{
+    for(const control of form.elements)control.disabled=saving;
+    submit.setAttribute("aria-busy",String(saving));
+    if(saving)submit.textContent="Saving approval…";
+    else update();
+  };
   dialog.onclose=()=>dialog.remove();
   cancel.onclick=()=>dialog.close();
   dialog.oncancel=e=>{if(submit.disabled)e.preventDefault()};
   form.onsubmit=async e=>{
     e.preventDefault();
     if(submit.disabled)return;
-    submit.disabled=cancel.disabled=true;
+    pulse(submit);
     const fields=new FormData(form);
+    for(const name of Object.keys(prompts)){
+      const field=form.elements.namedItem(name);
+      if(!field.validity.valid || (name==="note" && field.value.trim().length<3)){
+        msg.textContent=prompts[name];
+        field.setAttribute("aria-invalid","true");
+        field.focus();
+        return;
+      }
+    }
+    msg.textContent="";
+    busy(true);
     try {
       const response=await fetch(`/api/inquiries/${encodeURIComponent(id)}/orders`,{
         method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${adminAuthSession?.access_token}`},
@@ -5365,7 +5393,7 @@ function openApprovalDialog(id,button) {
       await loadOpsBoardInquiries().catch(()=>location.reload());
     }catch(err){
       msg.textContent=err.message||"Check the inquiry before retrying.";
-      submit.disabled=cancel.disabled=false;
+      busy(false);
     }
   };
   dialog.showModal();

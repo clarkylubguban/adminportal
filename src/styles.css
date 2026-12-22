@@ -32135,3 +32135,27 @@ pre,
 #manualConsent button[type=submit]{background:#baff00;font-weight:600}
 #manualConsent [role=alert]{color:#ac2424}
 #manualConsent [role=alert]:empty{display:none}
+
+/* Manual approval interactions */
+#root button[data-record-consent],#manualConsent button {
+  cursor:pointer;transition:filter .13s ease,transform .13s ease;
+}
+#root button[data-record-consent]:hover,#manualConsent button:enabled:hover {filter:brightness(.94)}
+#root button[data-record-consent]:active,#manualConsent button:enabled:active {
+  transform:scale(.97);filter:brightness(.8);
+}
+#manualConsent [aria-invalid=true]{outline:2px solid #bc3328;outline-offset:1px}
+#manualConsent button[aria-busy=true]{cursor:progress;color:#172310;background:#d3ff83}
+#manualConsent button[aria-busy=true]::before{
+  content:"";display:inline-block;width:11px;height:11px;border:2px solid currentColor;
+  border-right-color:transparent;border-radius:50%;margin-right:8px;vertical-align:-2px;
+  animation:consent-spin .7s linear infinite;
+}
+#manualConsent[open]{animation:consent-in .18s ease-out}
+@keyframes consent-spin{to{transform:rotate(360deg)}}
+@keyframes consent-in{from{opacity:0;transform:translateY(6px) scale(.98)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){
+  #manualConsent[open],#manualConsent button[aria-busy=true]::before{animation:none}
+  #root button[data-record-consent],#manualConsent button{transition:none}
+  #root button[data-record-consent]:active,#manualConsent button:enabled:active{transform:none}
+}
