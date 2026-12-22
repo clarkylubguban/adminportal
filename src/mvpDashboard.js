@@ -593,7 +593,13 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
     </div>`;
   }
 
+  function alternateChannel(item) {
+    if (item.customerId || !/^TRY-POS-/.test(item.id)) return "";
+    return String(item.message || "").match(/^(Messenger|Email|Facebook) — /m)?.[1] || "";
+  }
+
   function customerIdentityCapture(item) {
+    const channel = alternateChannel(item);
     const stateInfo = customerIdentityState(item);
     const request = item.customerIdentityRequest || {};
     const statusMessage = request.message || stateInfo.message;
@@ -602,7 +608,7 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
       : stateInfo.actionLabel;
     const disabled = request.status === "loading" || stateInfo.actionDisabled;
     const linked = Boolean(item.customerId);
-    const match = item.customerIdentityMatch;
+    const match = !channel && item.customerIdentityMatch;
     const matchCard = !linked && match
       ? `<article class="mvp-c2-match-card"><span>USE EXISTING IDENTITY</span><strong>${html(match.full_name || "Existing customer")}</strong><small>${html(match.customer_reference || match.id || "Customer record")} / ${html(match.mobile_normalized || match.mobile_raw || "")}</small><p>Exact normalized mobile match. Use Existing links this inquiry to the current customer record.</p></article>`
       : "";
@@ -614,7 +620,8 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
       <div class="mvp-c2-identity-heading"><span>CUSTOMER IDENTITY</span><strong>${html(stateInfo.title)}</strong></div>
       <div class="mvp-c2-identity-fields">
         <label><span>Customer Name</span><input data-c2-customer-name="${html(item.id)}" value="${html(item.customer || "")}" ${linked ? "disabled" : ""} /></label>
-        <label><span>PH Mobile</span><input data-c2-customer-mobile="${html(item.id)}" inputmode="tel" value="${html(item.contact || "")}" placeholder="09XX XXX XXXX" ${linked ? "disabled" : ""} /></label>
+         ${channel ? `<label><span>${html(channel)}</span><input data-c2-alternate="${html(item.id)}" type="${channel === "Email" ? "email" : "text"}" maxlength="120" value="${html(item.contact || "")}" required /></label>` : ""}
+        <label><span>PH Mobile${channel ? " (optional)" : ""}</span><input data-c2-customer-mobile="${html(item.id)}" inputmode="tel" value="${html(channel ? "" : item.contact || "")}" placeholder="09XX XXX XXXX" ${linked ? "disabled" : ""} /></label>
       </div>
       ${matchCard}${linkedCard}
       <p class="mvp-c2-identity-message">${html(statusMessage)}</p>
@@ -632,11 +639,13 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
 
   function customerIdentityState(item) {
     const linked = Boolean(item.customerId);
+    const channel = alternateChannel(item);
+    if (channel) return { tone: "anonymous", title: channel + " contact", message: "Save without a mobile, or enter a verified PH mobile to link a customer.", actionLabel: "Save Contact", actionDisabled: false };
     const mobile = String(item.contact || "").trim();
     const normalized = normalizePhilippineMobile(mobile);
     const requestStatus = item.customerIdentityRequest?.status || "";
     if (linked) return { tone: "linked", title: "Linked customer identity", message: "Customer identity is already linked.", actionLabel: "", actionDisabled: true };
-    if (requestStatus === "error") return { tone: "invalid", title: "Invalid PH mobile", message: item.customerIdentityRequest.message, actionLabel: "Resolve Identity", actionDisabled: false };
+    if (requestStatus === "error") return { tone: "invalid", title: "Unable to link", message: item.customerIdentityRequest.message, actionLabel: "Resolve Identity", actionDisabled: false };
     if (!mobile) return { tone: "anonymous", title: "Anonymous inquiry", message: "Missing mobile keeps this inquiry anonymous/unlinked. No customer record will be created.", actionLabel: "Keep Anonymous", actionDisabled: false };
     if (!normalized) return { tone: "invalid", title: "Invalid PH mobile", message: "Enter a valid Philippine mobile number before linking customer identity.", actionLabel: "Resolve Identity", actionDisabled: false };
     if (item.customerIdentityMatch) return { tone: "existing", title: "Existing customer match", message: "Exact normalized mobile match found.", actionLabel: "Use Existing", actionDisabled: false };

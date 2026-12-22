@@ -5187,7 +5187,9 @@ async function linkOpsInquiryCustomerIdentity(inquiryId) {
   const fullName = nameInput?.value?.trim() || item.customer || "";
   const mobile = mobileInput?.value?.trim() || "";
 
-  if (!mobile) {
+  const alternate = document.querySelector(`[data-c2-alternate="${CSS.escape(id)}"]`);
+  if (alternate && (!alternate.reportValidity() || !alternate.value.trim())) return;
+  if (!mobile && !alternate) {
     opsCustomerIdentityRequests = {
       ...opsCustomerIdentityRequests,
       [id]: { status: "anonymous", message: "Saved as anonymous/unlinked. No customer record created." },
@@ -5196,7 +5198,7 @@ async function linkOpsInquiryCustomerIdentity(inquiryId) {
     return;
   }
 
-  if (!normalizePhilippineMobile(mobile)) {
+  if (mobile && (!/^[+()\d\s-]+$/.test(mobile) || !normalizePhilippineMobile(mobile))) {
     opsCustomerIdentityRequests = {
       ...opsCustomerIdentityRequests,
       [id]: { status: "error", message: "Enter a valid Philippine mobile number." },
@@ -5212,12 +5214,23 @@ async function linkOpsInquiryCustomerIdentity(inquiryId) {
   render();
 
   try {
+    const contact = alternate?.value.trim();
+    const snapshot = alternate ? { message: item.message.replace(/^(Messenger|Email|Facebook) — .*$/m, (_, channel) => channel + " — " + contact) } : {};
+    if (alternate && !mobile) {
+      const saved = await updateOpsInquiryFields(id, {customer: fullName, contact, ...snapshot}, adminAuthSession);
+      if (!saved) throw new Error("Contact was not saved. Refresh and retry.");
+      opsInquiries = opsInquiries.map(row => row.id === id ? {...row, ...saved} : row);
+      opsCustomerIdentityRequests[id] = {status:"saved", message:"Contact saved without a mobile. Customer remains unlinked."};
+      render();
+      return;
+    }
     const result = await findOrCreateAdminCustomerIdentity({
       fullName,
       mobile,
       firstSource: mapOpsSourceToCustomerSource(item.source),
     }, adminAuthSession);
     const savedInquiry = await updateOpsInquiryFields(id, {
+      ...snapshot,
       customer: result.customer.full_name || fullName,
       contact: result.customer.mobile_normalized || mobile,
       customerId: result.customer.id,
