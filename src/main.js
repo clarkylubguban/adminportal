@@ -11262,7 +11262,11 @@ function renderSidebar(currentRoute) {
     ...(canViewInquiriesRoute() ? [{ label: "Inquiries", path: "/inquiries", icon: "clipboard-list" }] : []),
     ...(canViewOrdersRoute() ? [{ label: "Orders", path: "/orders", icon: "package" }] : []),
     { label: "Customers", path: "/customers", icon: "users" },
+  ];
+  const financeItems = [
     ...(canViewExpenses() ? [{label:"Approval Center",path:"/approvals",icon:"clipboard-list"},{label:"Expenses", path:"/expenses", icon:"wallet"},{label:"Cash Advance",path:"/cash-advance",icon:"banknote"}] : []),
+  ];
+  const productionItems = [
     ...(canViewProductionRoute() ? [{ label: "Production", path: "/production", icon: "factory" }] : []),
   ];
 
@@ -11299,7 +11303,7 @@ function renderSidebar(currentRoute) {
       </div>`;
     }
     return `<div class="sidebar-nav-group">
-      <a class="${isActive ? "active" : ""}" href="${item.path}" data-route-link title="${itemLabel}" aria-label="${itemLabel}">${renderIcon(item.icon || getNavIcon(item.label), "nav-icon")}<span class="nav-label">${itemLabel}</span>${item.path==="/approvals"?'<b class="approval-count" style="background:#baff00;color:#111;border-radius:4px;margin-left:auto"></b>':""}</a>
+      <a class="${isActive ? "active" : ""}" href="${item.path}" data-route-link aria-current="${isActive ? "page" : "false"}" title="${itemLabel}" aria-label="${itemLabel}">${renderIcon(item.icon || getNavIcon(item.label), "nav-icon")}<span class="nav-label">${itemLabel}</span>${item.path==="/approvals"?'<b class="approval-count" style="background:#baff00;color:#111;border-radius:4px;margin-left:auto"></b>':""}</a>
     </div>`;
   };
 
@@ -11308,7 +11312,7 @@ function renderSidebar(currentRoute) {
     return `<a class="sidebar-group-child ${isActive ? "active" : ""}" href="${item.path}" data-route-link title="${item.label}" aria-label="${item.label}" aria-current="${isActive ? "page" : "false"}"><span class="nav-label">${item.label}</span></a>`;
   };
 
-  const renderGroup = ({ key, label, icon, expanded, active, items }) => `
+  const renderGroup = ({ key, label, icon, expanded, active, items }) => !items.length ? "" : `
     <div class="sidebar-group ${expanded ? "expanded" : ""}" data-sidebar-group="${key}">
       <button class="sidebar-group-toggle ${expanded ? "expanded" : ""} ${active ? "active" : ""}" type="button"
         data-sidebar-group-toggle="${key}" aria-expanded="${expanded ? "true" : "false"}"
@@ -11323,9 +11327,12 @@ function renderSidebar(currentRoute) {
   return `
     <aside class="sidebar ${isSidebarCollapsed ? "is-collapsed" : ""}">
       <button class="sidebar-close-button" type="button" aria-label="Close navigation">X</button>
-      <div class="brand-lockup"><strong>TRRY</strong><span>ADMIN PORTAL</span></div>
-      <nav>
+      <nav aria-label="Admin">
+        <div class="rail-wordmark"><strong>TRRY<span>.</span></strong>Admin Portal</div>
+        <div class="rail-heading">Main</div>
         ${topNavItems.map(renderNavItem).join("")}
+        ${productionItems.length || masterCatalogItems.length || supplyInventoryItems.length ? '<div class="rail-heading">Operations</div>' : ""}
+        ${productionItems.map(renderNavItem).join("")}
         ${renderGroup({
           key: "master-catalog",
           label: "Master Catalog",
@@ -11342,9 +11349,11 @@ function renderSidebar(currentRoute) {
           active: isSupplyInventoryRoute,
           items: supplyInventoryItems,
         })}
+        ${financeItems.length ? '<div class="rail-heading">Finance</div>' : ""}
+        ${financeItems.map(renderNavItem).join("")}
+        ${workflowNavItems.length ? '<div class="rail-heading">Workspace</div>' : ""}
         ${workflowNavItems.map(renderNavItem).join("")}
       </nav>
-      <div class="system-card">${renderIcon("shield-check", "shield-icon")}<div><strong>System Status</strong><p><span></span> All systems operational</p></div></div>
     </aside>`;
 }
 
