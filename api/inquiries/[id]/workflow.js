@@ -42,6 +42,19 @@ export async function handleWorkflowRequest(request, response, dependencies = {}
 
     if (nativeOrderRequest) {
       if (!dependencies.adminUser) await requireEffectiveModuleAccess(supabase, adminUser, "inquiries");
+      const consent = await readJsonBody(request);
+      if (consent.action === "record_consent") {
+        if (!consent.revision || !Number.isFinite(consent.amount) || consent.amount<=0 || consent.consent!==true || !/^\d{4}-\d{2}-\d{2}$/.test(consent.due||""))
+          return sendJson(response,400,{ok:false,error:"Save the quote, check the date and confirm customer consent."});
+        const {data,error}=await supabase.rpc("record_manual_quote_v1",{
+          ref:inquiryReference,actor_id:adminUser.userId,payload:consent
+        });
+        if(error) {
+          const message=error.code==="P0001"?error.message:error.code==="42501"?"Owner or admin approval required.":"Check the saved quote and due date before retrying.";
+          return sendJson(response,error.code==="42501"?403:409,{ok:false,error:message});
+        }
+        return sendJson(response,200,{ok:true,...data});
+      }
       const result = await convertInquiryToNativeOrder(supabase, inquiryReference);
       return sendJson(response, result.created ? 201 : 200, { ok: true, created: result.created, order: result.order });
     }

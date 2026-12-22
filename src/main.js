@@ -5305,6 +5305,72 @@ async function requestOpsWorkflowAction(inquiryId, body) {
   return payload;
 }
 
+function openApprovalDialog(id,button) {
+  const item=opsInquiries.find(row=>row.id===id);
+  if(!item || document.getElementById("manualConsent"))return;
+  const editor=button.closest(".ops-quote-editor");
+  if(editor && ["quotedAmount","quoteValidUntil","quoteBreakdown","quoteNotes"].some(k=>{
+    const field=editor.querySelector(`[data-ops-customer-field="${k}"]`);
+    if(!field)return false;
+    return k==="quotedAmount"?parseOpsQuoteMoney(field.value)!==Number(item[k]):field.value.trim()!==String(item[k]??"").trim().replace(/\r\n/g,"\n");
+  }))return alert("Save Draft first so the customer approves the latest details.");
+  const dialog=document.createElement("dialog");
+  dialog.id="manualConsent";
+  const approved=item.artworkStatus==="approved";
+  const canArt=["owner","admin"].includes(adminUser?.role);
+  const safe=escapeHtml;
+  dialog.innerHTML=`<form>
+    <h2>Confirm customer approval</h2>
+    <div class="mc-summary"><strong>${safe(item.customer)} · ₱${Number(item.quotedAmount).toLocaleString("en-PH",{minimumFractionDigits:2})}</strong>
+    <div>${safe(item.productDesc||item.service)} · ${safe(item.qty)}</div>
+    <small>${safe(id)} · ${safe(item.quoteValidUntil?"Valid through "+item.quoteValidUntil:"No expiry")}</small>
+    <div>${safe(item.quoteBreakdown||"")}</div><div>${safe(item.quoteNotes||"")}</div></div>
+    <label>Approval channel<select name="channel" required><option value="">Choose channel</option><option>Walk-in</option><option>Messenger</option><option>Phone</option></select></label>
+    <label>Confirmation method<select name="evidence" required><option value="">Choose method</option><option>Verbal</option><option>Message</option><option>Signed</option></select></label>
+    <label>Agreed due date<input type="date" name="due" required value="${safe(item.dueDate||"")}"></label>
+    <label>Confirmation notes<textarea name="note" required minlength="3" maxlength="500" placeholder="Who confirmed, when, and what was agreed?"></textarea></label>
+    <label class="mc-check"><input type="checkbox" name="consent" required>Customer accepted this price, specifications and due date.</label>
+    ${!approved&&canArt?'<label class="mc-check"><input type="checkbox" name="artwork">I verified separate customer approval of the final artwork.</label>':""}
+    <small class="mc-hint"></small><div role="alert"></div>
+    <footer><button type="button">Cancel</button><button type="submit">Record approval</button></footer>
+  </form>`;
+  document.body.append(dialog);
+  const form=dialog.querySelector("form"), submit=form.querySelector('[type=submit]'), cancel=form.querySelector('[type=button]'), msg=form.querySelector('[role=alert]');
+  const update=()=>{
+    const ready=approved||form.elements.artwork?.checked;
+    submit.textContent=ready?"Confirm & create order":"Record quote approval";
+    form.querySelector(".mc-hint").textContent=ready?"Awaiting payment in POS. No cash will be recorded.":"Artwork approval is still needed before order creation.";
+  };
+  update();form.onchange=update;
+  dialog.onclose=()=>dialog.remove();
+  cancel.onclick=()=>dialog.close();
+  dialog.oncancel=e=>{if(submit.disabled)e.preventDefault()};
+  form.onsubmit=async e=>{
+    e.preventDefault();
+    if(submit.disabled)return;
+    submit.disabled=cancel.disabled=true;
+    const fields=new FormData(form);
+    try {
+      const response=await fetch(`/api/inquiries/${encodeURIComponent(id)}/orders`,{
+        method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${adminAuthSession?.access_token}`},
+        body:JSON.stringify({action:"record_consent",amount:Number(item.quotedAmount),revision:item.updatedAt,
+          channel:fields.get("channel"),evidence:fields.get("evidence"),note:fields.get("note"),due:fields.get("due"),
+          consent:fields.has("consent"),artwork:fields.has("artwork")})
+      });
+      const result=await response.json();
+      if(!response.ok||!result.approved)throw Error(result.error?.message||result.error||"Refresh the inquiry and check approval status.");
+      dialog.close();
+      hasLoadedOpsInquiries=false;
+      if(result.orderReference)navigateTo(`/orders?order=${encodeURIComponent(result.orderReference)}`);
+      await loadOpsBoardInquiries().catch(()=>location.reload());
+    }catch(err){
+      msg.textContent=err.message||"Check the inquiry before retrying.";
+      submit.disabled=cancel.disabled=false;
+    }
+  };
+  dialog.showModal();
+}
+
 async function requestNativeOrderConversion(inquiryId) {
   const response = await fetch(`/api/inquiries/${encodeURIComponent(inquiryId)}/orders`, {
     method: "POST",
@@ -14026,6 +14092,9 @@ function bindOpsBoardEvents() {
     field.addEventListener("input", updateOpsCustomerActionInlineValidation);
   });
 
+  document.querySelectorAll("[data-record-consent]").forEach(button=>{
+    button.onclick=()=>openApprovalDialog(button.dataset.recordConsent,button);
+  });
   document.querySelectorAll("[data-ops-customer-action]").forEach((button) => {
     button.addEventListener("click", async () => {
       await saveOpsCustomerAction(button.dataset.opsCustomerId, button.dataset.opsCustomerAction, button);
