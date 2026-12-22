@@ -32041,3 +32041,53 @@ pre,
 @media (pointer: coarse) {
   .app-shell .sidebar:not(.is-collapsed) nav :is(a,.sidebar-group-toggle) { min-height: 44px !important; }
 }
+
+/* Shared Admin rail geometry, independent of the active workspace. */
+#root .app-shell > aside.sidebar {
+  --trry-font-ui: "Inter Labels", Arial, sans-serif;
+  background: #11151b !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  box-sizing: border-box;
+}
+@media (min-width: 769px) {
+  #root .app-shell > aside.sidebar:not(.is-collapsed) {
+    --rail-size: 212px;
+    flex: 0 0 var(--rail-size) !important;
+    width: var(--rail-size) !important;
+    min-width: var(--rail-size) !important;
+    max-width: var(--rail-size) !important;
+    padding: 20px 12px 12px !important;
+    gap: 0 !important;
+    height: 100vh;
+    height: 100dvh;
+  }
+  #root .app-shell > aside.sidebar:not(.is-collapsed) ~ .workspace {
+    flex: 1 1 0% !important;
+    min-width: 0 !important;
+    width: auto !important;
+    max-width: none !important;
+  }
+  #root .app-shell > aside.sidebar:not(.is-collapsed) > nav {
+    margin: 0 !important;
+    padding: 8px 0 !important;
+    flex: 1 1 auto;
+    align-items: stretch;
+    justify-content: flex-start;
+  }
+  #root .app-shell > aside.sidebar:not(.is-collapsed) > .system-card {
+    display: flex;
+    flex: none;
+    margin: auto 0 0 !important;
+    justify-content: flex-start;
+    min-height: 0;
+    font: 500 12px/18px var(--trry-font-ui);
+  }
+}
+#root .app-shell > aside.sidebar nav :is(a,button) .nav-label {
+  font: 500 13px/20px "Inter Labels", Arial, sans-serif !important;
+  text-align: left;
+}
+#root .app-shell > aside.sidebar nav :is(a,button).active .nav-label {
+  font-weight: 700 !important;
+}
