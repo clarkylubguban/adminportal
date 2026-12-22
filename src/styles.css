@@ -32088,7 +32088,7 @@ pre,
 #root aside.sidebar nav { box-sizing:border-box; width:100%; }
 #root aside.sidebar nav .rail-wordmark {
   flex:none; padding:0 12px 6px; color:#f7f8fa;
-  font:500 12px/18px "Inter Labels",Arial,sans-serif;
+  font:400 12px/18px "Inter Labels",Arial,sans-serif;
 }
 #root aside.sidebar .rail-wordmark strong {
   display:block; font:900 26px/30px "Inter Labels",Arial,sans-serif;
@@ -32097,11 +32097,11 @@ pre,
 #root aside.sidebar .rail-wordmark span { color:#baff00; }
 #root aside.sidebar nav .rail-heading {
   flex:none; padding:20px 12px 6px; color:#afb3ba;
-  font:500 11px/15px ui-monospace,monospace;
+  font:400 11px/15px ui-monospace,monospace;
   letter-spacing:1.5px; text-transform:uppercase;
 }
 #root .app-shell > aside.sidebar nav :is(a,button) .nav-label {
-  font:500 13px/20px "Inter Labels",Arial,sans-serif !important;
+  font:400 13px/20px "Inter Labels",Arial,sans-serif !important;
   text-align:left; color:inherit !important;
 }
 #root .app-shell > aside.sidebar nav :is(a,button) {
@@ -32115,7 +32115,7 @@ pre,
 #root .app-shell > aside.sidebar nav .sidebar-group:not(:has(a.active)) button.active {
   color:#101215 !important; background:#f5ebd8 !important;
 }
-#root .app-shell > aside.sidebar nav a.active .nav-label { font-weight:700 !important; }
+#root .app-shell > aside.sidebar nav a.active .nav-label { font-weight:500 !important; }
 #root .app-shell > aside.sidebar nav .approval-count { color:inherit !important; }
 @media (min-width:769px) and (pointer:fine) {
   #root .app-shell > aside.sidebar:not(.is-collapsed) nav :is(a,button) { min-height:32px !important; }
