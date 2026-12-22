@@ -11,6 +11,21 @@ const ACTIVE_ORDER_BLOCKLIST = new Set(["completed", "cancelled", "canceled", "v
 const ACTIVE_PRODUCTION_STAGES = new Set(["printing", "embroidery", "screen_printing", "in_production", "qc", "qc_finishing"]);
 const READY_PRODUCTION_STAGES = new Set(["ready", "ready_for_fulfillment"]);
 
+async function recentSales(token) {
+  const start = dayKeys(30)[29] + "T00:00:00+08:00";
+  const rows = [];
+  for (;;) {
+    const batch = await readSupabaseTableWithAuth("sales", {
+      select: "id,total,status,created_at,completed_at",
+      or: "(completed_at.gte." + start + ",and(completed_at.is.null,created_at.gte." + start + "))",
+      order: "completed_at.desc.nullslast,id.desc",
+      limit:"500", offset:String(rows.length)
+    }, token);
+    rows.push(...batch);
+    if (batch.length < 500) return rows;
+  }
+}
+
 export async function getAdminOverviewSnapshot() {
   if (!isSupabaseReady()) {
     return unavailableSnapshot("Supabase data is unavailable.");
@@ -23,11 +38,7 @@ export async function getAdminOverviewSnapshot() {
   }
 
   const [salesResult, ordersResult, inquiriesResult, inventoryResult, purchasingResult] = await Promise.allSettled([
-    readSupabaseTableWithAuth("sales", {
-      select: "id,total,status,created_at,completed_at",
-      order: "completed_at.desc",
-      limit: "500",
-    }, accessToken),
+    recentSales(accessToken),
     readSupabaseTableWithAuth("orders", {
       select: "id,source_inquiry_id,status,due_date,fulfillment_method,created_at,updated_at",
       order: "created_at.desc",
@@ -65,6 +76,20 @@ export async function getAdminOverviewSnapshot() {
   const salesTodayAov = salesTodayCount ? salesTodayTotal / salesTodayCount : 0;
   const weekTotal = sumDayTotals(last7, salesByDate);
   const previousWeekTotal = sumDayTotals(previous7, salesByDate);
+  const activity = [
+    ...completedSales.map(s => ({ at:s.completed_at || s.created_at, label:"POS sale · " + formatMoney(s.total) })),
+    ...inquiries.map(i => ({ at:i.created_at, label:"New inquiry" })),
+    ...inquiries.map(i => ({ at:i.quote_sent_at, label:"Quote sent" }))
+  ].filter(e => e.at && Number.isFinite(Date.parse(e.at)))
+    .sort((a,b) => Date.parse(b.at)-Date.parse(a.at)).slice(0,4);
+  const hourly = Array.from({length:6},(_,i)=>({day:String(i*4).padStart(2,"0")+":00", value:0}));
+  for (const sale of completedSales) {
+    const stamp = sale.completed_at || sale.created_at;
+    if (manilaDateKey(stamp) === today) hourly[Math.floor(((new Date(stamp).getUTCHours()+8)%24)/4)].value += number(sale.total);
+  }
+  const monthly = dayKeys(30).reverse().map(dateKey=>({
+    day:dateKey.slice(5).replace("-","/"), value:salesByDate.get(dateKey)?.total ?? 0
+  }));
   const salesTrend = last7.slice().reverse().map((dateKey) => ({
     dateKey,
     day: weekdayForDateKey(dateKey),
@@ -152,7 +177,9 @@ export async function getAdminOverviewSnapshot() {
     } : unavailableMetric("teal"),
     attention,
     attentionOpen: attention.filter((item) => item.available && Number(item.value) > 0).reduce((sum, item) => sum + Number(item.value), 0),
+    activity,
     sales: {
+      hourly, monthly,
       available: salesAvailable,
       rows: salesTrend,
       weekTotal,
