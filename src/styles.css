@@ -32052,12 +32052,12 @@ pre,
 }
 @media (min-width: 769px) {
   #root .app-shell > aside.sidebar:not(.is-collapsed) {
-    --rail-size: 212px;
+    --rail-size: 150px;
     flex: 0 0 var(--rail-size) !important;
     width: var(--rail-size) !important;
     min-width: var(--rail-size) !important;
     max-width: var(--rail-size) !important;
-    padding: 20px 12px 12px !important;
+    padding: 20px 0 12px !important;
     gap: 0 !important;
     height: 100vh;
     height: 100dvh;
@@ -32075,7 +32075,21 @@ pre,
     align-items: stretch;
     justify-content: flex-start;
   }
+  #root .app-shell > aside.sidebar:not(.is-collapsed) nav :is(a,button) {
+    box-sizing: border-box;
+    padding-inline: 14px 6px !important;
+  }
+  #root .app-shell > aside.sidebar:not(.is-collapsed) nav a.sidebar-group-child {
+    padding-left: 22px !important;
+  }
+  #root .app-shell > aside.sidebar:not(.is-collapsed) > .system-card p {
+    font-size: 11px;
+    line-height: 16px;
+    white-space: normal;
+    flex-wrap: wrap;
+  }
   #root .app-shell > aside.sidebar:not(.is-collapsed) > .system-card {
+    padding: 12px 6px 12px 14px !important;
     display: flex;
     flex: none;
     margin: auto 0 0 !important;
