@@ -31996,3 +31996,48 @@ pre,
     grid-template-columns: minmax(100px, 1fr) minmax(140px, 2fr) minmax(80px, 1fr) 64px;
   }
 }
+
+/* Keep navigation consistent across route-specific dashboard themes. */
+.app-shell .sidebar .brand-lockup,
+.app-shell .sidebar .system-card .shield-icon { display: none !important; }
+.app-shell .sidebar .system-card {
+  background: transparent !important; border: 0 !important; box-shadow: none !important;
+  padding: 12px !important; color: #adb6c0 !important;
+}
+.app-shell .sidebar.is-collapsed .system-card { display: none !important; }
+.app-shell .sidebar nav {
+  display: flex !important; flex-direction: column; gap: 0 !important;
+  padding-block: 8px; overflow-y: auto; min-height: 0;
+}
+.app-shell .sidebar nav :is(.sidebar-nav-group,.sidebar-group,.sidebar-group-children) {
+  flex: none; margin: 0 !important; padding: 0 !important; gap: 0 !important;
+  background: transparent !important; border: 0 !important; box-shadow: none !important;
+}
+.app-shell .sidebar nav :is(a,.sidebar-group-toggle) {
+  display: flex !important; align-items: center; margin: 0 !important;
+  background: transparent !important; border: 0 !important; border-radius: 0 !important;
+  box-shadow: none !important; color: #c6ced8 !important; transform: none !important;
+}
+.app-shell .sidebar nav :is(a,.sidebar-group-toggle)::before,
+.app-shell .sidebar nav :is(a,.sidebar-group-toggle)::after,
+.app-shell .sidebar:not(.is-collapsed) nav .nav-icon { display: none !important; }
+.app-shell .sidebar:not(.is-collapsed) nav :is(a,.sidebar-group-toggle) {
+  width: 100%; padding: 0 12px !important; justify-content: flex-start !important;
+  min-height: 36px !important; height: auto !important; gap: 0 !important;
+}
+.app-shell .sidebar:not(.is-collapsed) nav a.sidebar-group-child {
+  padding-left: 26px !important; min-height: 32px !important;
+}
+.app-shell .sidebar nav :is(a,.sidebar-group-toggle) .nav-label {
+  font: 500 13px/20px var(--trry-font-ui, sans-serif) !important;
+  letter-spacing: 0 !important; color: inherit !important; text-transform: none !important;
+}
+.app-shell .sidebar nav :is(a,.sidebar-group-toggle):hover { color: white !important; }
+.app-shell .sidebar nav :is(a,.sidebar-group-toggle).active { color: #baff00 !important; }
+.app-shell .sidebar nav :is(a,.sidebar-group-toggle):focus-visible {
+  outline: 2px solid #baff00 !important; outline-offset: -2px;
+}
+.app-shell .sidebar nav .approval-count { background: transparent !important; color: #baff00 !important; }
+@media (pointer: coarse) {
+  .app-shell .sidebar:not(.is-collapsed) nav :is(a,.sidebar-group-toggle) { min-height: 44px !important; }
+}
