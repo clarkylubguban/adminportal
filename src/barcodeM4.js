@@ -244,7 +244,8 @@ function variantName(row) {
 
 function renderLabelHeading(row) {
   const details = variantDetails(row);
-  return `<strong>${escapeHtml(row.productName)}</strong>${details ? `<span>${escapeHtml(details)}</span>` : ""}`;
+  const heading = String(row.productName ?? "").trim().replace(/\s*-\s*(\d+(?:\.\d+)?)$/, " $1").replace(/(\d+(?:\.\d+)?)\s*$/, "$1 PHP");
+  return `<strong>${escapeHtml(heading)}</strong>${details ? `<span>${escapeHtml(details)}</span>` : ""}`;
 }
 
 function renderBarcodeRow(row, canManage, canPrint) {
