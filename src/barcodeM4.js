@@ -244,8 +244,9 @@ function variantName(row) {
 
 function renderLabelHeading(row) {
   const details = variantDetails(row);
-  const heading = String(row.productName ?? "").trim().replace(/\s*-\s*(\d+(?:\.\d+)?)$/, " $1").replace(/(\d+(?:\.\d+)?)\s*$/, "$1 PHP");
-  return `<strong>${escapeHtml(heading)}</strong>${details ? `<span>${escapeHtml(details)}</span>` : ""}`;
+  const heading = String(row.productName ?? "").trim().replace(/\s*-?\s+(\d+(?:\.\d+)?)(?:\s*PHP)?$/i, (_, price) => ` ${Number(price).toFixed(2)} PHP`);
+  const headingSize = Math.min(12, Math.max(7, 175 / Math.max(1, heading.length)));
+  return `<strong style="font-size:${headingSize}px;font-weight:700;text-align:center">${escapeHtml(heading)}</strong>${details ? `<span>${escapeHtml(details)}</span>` : ""}`;
 }
 
 function renderBarcodeRow(row, canManage, canPrint) {
@@ -481,8 +482,8 @@ function sendToPrinter(batch, review) {
       .label:last-child { page-break-after: auto; }
       .label strong { font-size: 8px; line-height: 1; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .label span { font-size: 5px; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .label .barcode { margin: 0.5mm 0 0.3mm; width: 100%; }
-      .label .code-digits { font-size: 9px; line-height: 1; text-align: center; letter-spacing: 0.3px; }
+      .label .barcode { margin: 0.25mm 0 0.15mm; width: 100%; }
+      .label .code-digits { font-size: 8px; line-height: 1; text-align: center; letter-spacing: 0.3px; }
     </style></head><body>${batch.map(({ row, qty }) => `
       <section class="label">
         ${renderLabelHeading(row)}
