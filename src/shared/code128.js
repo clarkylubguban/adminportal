@@ -67,3 +67,22 @@ function escapeSvg(value) {
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 }
+
+/** Print numeric labels at two 203-dpi dots per module, with 10-module quiet zones. */
+export function renderCompactLabelBarcode(value) {
+  const text = String(value ?? "");
+  const numeric = /^(?:[0-9]{2})+$/.test(text);
+  const codes = numeric ? [105, ...text.match(/../g).map(Number)] : encodeCode128B(text).slice(0, -2);
+  const checksum = codes.slice(1).reduce((sum, code, index) => sum + code * (index + 1), codes[0]) % 103;
+  const pattern = [...codes, checksum, STOP].map(code => CODE128_PATTERNS[code]).join("");
+  let x = 10;
+  let bars = "";
+  for (const [index, raw] of [...pattern].entries()) {
+    const w = Number(raw);
+    if (index % 2 === 0) bars += `<rect x="${x}" y="0" width="${w}" height="88"/>`;
+    x += w;
+  }
+  const modules = x + 10;
+  const width = Math.min(28, modules * 2 * 25.4 / 203);
+  return `<svg class="code128-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${modules} 88" preserveAspectRatio="none" style="width:${width}mm;height:11mm;max-width:100%;display:block;margin:0 auto" role="img" aria-label="CODE128 ${escapeSvg(text)}"><g fill="#000">${bars}</g></svg>`;
+}
