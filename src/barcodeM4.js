@@ -12,7 +12,7 @@ import {
   lookupVariantByBarcode,
 } from "./services/adminBarcodes.js";
 import { createBarcodeScanner } from "./shared/barcodeScanner.js";
-import { renderCode128Svg } from "./shared/code128.js";
+import { renderCompactLabelBarcode } from "./shared/code128.js";
 
 const LABEL_SIZE = { width: 30, height: 20 };
 const PRINTER_ICON = `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"
@@ -244,7 +244,8 @@ function variantName(row) {
 
 function renderLabelHeading(row) {
   const details = variantDetails(row);
-  return `<strong>${escapeHtml(row.productName)}</strong>${details ? `<span>${escapeHtml(details)}</span>` : ""}`;
+  const heading = String(row.productName ?? "").trim().replace(/\s*-\s*(\d+(?:\.\d+)?)$/, " $1").replace(/(\d+(?:\.\d+)?)\s*$/, "$1 PHP");
+  return `<strong>${escapeHtml(heading)}</strong>${details ? `<span>${escapeHtml(details)}</span>` : ""}`;
 }
 
 function renderBarcodeRow(row, canManage, canPrint) {
@@ -451,7 +452,7 @@ function printRows(variantIds) {
     buttons.forEach(item => item.classList.toggle("active", item === button));
     review.querySelector(".m4-sticker").innerHTML =
       `${renderLabelHeading(row)}
-      ${renderCode128Svg(row.barcode.code, {height:38,showText:false})}
+      ${renderCompactLabelBarcode(row.barcode.code)}
       <span class="code-digits">${escapeHtml(row.barcode.code)}</span>`;
     review.querySelector("[data-hint]").textContent = "Primary barcode · " + labelCount(qty);
   });
@@ -480,12 +481,13 @@ function sendToPrinter(batch, review) {
       .label:last-child { page-break-after: auto; }
       .label strong { font-size: 8px; line-height: 1; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .label span { font-size: 5px; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .label .barcode { margin: 0.7mm 0 0.3mm; width: 100%; }
-      .label svg { width: 100%; height: 9mm; display: block; }
+      .label .barcode { margin: 0.5mm 0 0.3mm; width: 100%; }
+      .label .code-digits { font-size: 9px; line-height: 1; text-align: center; letter-spacing: 0.3px; }
     </style></head><body>${batch.map(({ row, qty }) => `
       <section class="label">
         ${renderLabelHeading(row)}
-        <div class="barcode">${renderCode128Svg(row.barcode.code, { width: 260, height: 54, showText: true })}</div>
+        <div class="barcode">${renderCompactLabelBarcode(row.barcode.code)}</div>
+        <span class="code-digits">${escapeHtml(row.barcode.code)}</span>
       </section>
     `.repeat(qty)).join("")}</body></html>
   `);
