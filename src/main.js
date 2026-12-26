@@ -782,6 +782,44 @@ let isMobileSidebarOpen = false;
 let isMasterCatalogNavExpanded = false;
 let isSupplyInventoryNavExpanded = false;
 
+// Keep the connected expense form (including shadow inputs, focus and open
+// dialogs) when only the surrounding Admin shell is being redrawn.
+const expenseViewOwners = new WeakMap();
+function updateAdminShell(root, markup, ownerKey) {
+  const previous = ownerKey && root.querySelector("#store-expenses");
+  if (previous && expenseViewOwners.get(previous) === ownerKey) {
+    const template = document.createElement("template");
+    template.innerHTML = markup;
+    const next = template.content.querySelector("#store-expenses");
+    if (next && previous.parentElement.matches(".workspace") &&
+        next.parentElement.matches(".workspace") &&
+        previous.parentElement.parentElement.matches(".app-shell") &&
+        next.parentElement.parentElement.matches(".app-shell")) {
+      // Replace siblings only. Reattaching the form would break typing on mobile.
+      replaceShellSiblings(previous, next);
+      replaceShellSiblings(previous.parentElement, next.parentElement);
+      return true;
+    }
+  }
+  root.innerHTML = markup;
+  const mounted = ownerKey && root.querySelector("#store-expenses");
+  if (mounted) expenseViewOwners.set(mounted, ownerKey);
+  return false;
+}
+
+function replaceShellSiblings(kept, placeholder) {
+  const parent = kept.parentElement;
+  parent.className = placeholder.parentElement.className;
+  for (const node of [...parent.childNodes]) {
+    if (node !== kept) node.remove();
+  }
+  let before = kept;
+  for (const node of [...placeholder.parentElement.childNodes]) {
+    if (node === placeholder) before = null;
+    else parent.insertBefore(node, before);
+  }
+}
+
 function render() {
   if (normalizeLegacyOrderDashboardRoute()) {
     return;
@@ -849,7 +887,7 @@ function render() {
   if (getRoutePath() === "/catalog/purchasing" && purchasingLoadState === "idle") window.setTimeout(loadPurchaseOrders, 0);
   if (getRoutePath() === "/catalog/suppliers" && supplierLoadState === "idle") window.setTimeout(loadSuppliers, 0);
 
-  document.getElementById("root").innerHTML = `
+  const shellMarkup = `
     <div class="app-shell ${isSidebarCollapsed ? "sidebar-collapsed" : ""} ${isMobileSidebarOpen ? "mobile-sidebar-open" : ""} ${isAdminSaasRoute ? "admin-saas-shell" : ""}">
       ${renderMobileTopBar()}
       ${renderSidebar(currentRoute)}
@@ -889,6 +927,9 @@ function render() {
     </div>
   `;
 
+  const actorId = currentRoute === "Expenses" && canViewExpenses() && getAdminActorUserId();
+  const expenseOwner = actorId ? JSON.stringify([actorId, adminUser.role, location.search]) : null;
+  const keptExpenses = updateAdminShell(document.getElementById("root"), shellMarkup, expenseOwner);
   bindEvents();
   resetSettingsMobileNavPosition(currentRoute);
   if(canViewExpenses()){
@@ -900,7 +941,7 @@ function render() {
     mountCashAdvance(document.getElementById("cash-advance"),{admin:true,
       rpc:(op,payload)=>advanceRpc("pos_cash_advance_v1",{op,payload},adminAuthSession?.access_token)});
   }
-  if(currentRoute==="Expenses" && canViewExpenses()){
+  if(!keptExpenses && currentRoute==="Expenses" && canViewExpenses()){
     mountStoreExpenses(document.getElementById("store-expenses"),()=>adminAuthSession?.access_token);
   }
 }
