@@ -721,3 +721,19 @@
 .owner-home .owner-bottom section:first-child{overflow-x:auto}
 .owner-home .ov2-line-chart{min-width:540px}
 }
+
+/* Owner overview: urgent work and operating counts */
+#root .owner-home .owner-actions{display:flex;align-items:center;gap:8px 20px;flex-wrap:wrap;padding:12px 18px;font-size:13px}
+#root .owner-home .owner-actions h2{font-size:15px;letter-spacing:-.02em}
+.owner-actions a{display:inline-flex;align-items:center;gap:7px;padding:5px 0;text-decoration:none;color:inherit}
+.owner-actions a:hover{text-decoration:underline}
+.owner-actions a b{background:#fff0d4;color:#814300;min-width:24px;text-align:center;padding:3px 7px;border-radius:6px}
+.owner-ops .ops-count{display:flex;align-items:center;justify-content:space-between;padding:13px 0;border-bottom:1px solid #e8eaec}
+.owner-ops .ops-count strong{font-size:19px;font-variant-numeric:tabular-nums}
+.owner-ops summary{cursor:pointer;padding:14px 0 2px;font-size:13px}
+#root .owner-home button[data-sales-range][aria-pressed=true]{background:#16191e;color:white}
+@media(max-width:650px){
+ #root .owner-home .owner-actions{display:grid;gap:4px;padding:12px 16px}
+ #root .owner-home .owner-bottom{grid-template-columns:minmax(0,1fr)}
+ #root .owner-home .owner-ops{grid-row:1}
+}
