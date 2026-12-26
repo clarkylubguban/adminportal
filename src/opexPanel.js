@@ -64,17 +64,47 @@ a{color:#185d42}p{margin:8px 0 14px}fieldset{border:0;margin:0;padding:0;min-wid
 @media(max-width:620px){.row{grid-template-columns:1.4fr 1fr;border-bottom:1px solid #eee;padding-bottom:10px}}
 `;
 
+export async function mountSummary(host,month,api=request) {
+  const root=host.attachShadow({mode:"open"});
+  const date=new Date(month+"T00:00:00Z").toLocaleDateString("en-PH",{month:"short",year:"numeric",timeZone:"UTC"});
+  root.innerHTML=`<style>${styles}
+    section{display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:14px 18px}
+    section>div{flex:1 1 125px}strong{font-size:18px}a{font-weight:600;font-size:13px}
+    @media(max-width:560px){section>div{flex:1 1 100px}section{gap:10px}}
+  </style><section aria-label="Operating expenses">
+    <div><small>Planned OPEX · ${date}</small><strong>—</strong></div>
+    <div><small>Daily break-even</small><strong>—</strong></div>
+    <div><small>Daily incl. loan</small><strong>—</strong></div>
+    <a href="/expenses?budget=1">Manage budget →</a>
+    <small role="status" style="flex-basis:100%">Loading budget…</small>
+  </section>`;
+  const note=root.querySelector('[role="status"]');
+  try {
+    const {plan,stats}=await api(month);
+    if(!plan){note.textContent="No monthly budget saved yet.";return;}
+    if(!stats){note.textContent="POS expenses unavailable. Targets paused.";return;}
+    const result=estimate(plan,stats);
+    if(!result) throw Error("Invalid budget");
+    const amounts=[result.total,result.daily,result.cashDaily];
+    root.querySelectorAll("strong").forEach((node,i)=>node.textContent=money(amounts[i]));
+    note.hidden=true;
+  } catch {note.textContent="Budget unavailable. Check access or reload.";}
+}
+
 export function mountPlan(host,initialMonth,api=request,preview=false) {
   const root=host.attachShadow({mode:"open"});
   const next=new Date(initialMonth+"T00:00:00Z");
   next.setUTCMonth(next.getUTCMonth()+1);
   const months=[initialMonth,next.toISOString().slice(0,10)];
   const label=d=>new Date(d+"T00:00:00Z").toLocaleDateString("en-PH",{month:"long",year:"numeric",timeZone:"UTC"});
+  let seq=0;
   async function load(month,saved=null){
+    const id=++seq;
     let record;
     try {record=saved||await api(month);}
     catch {root.innerHTML="<small>Operating expenses unavailable. Check access or reload.</small>";return;}
-    const plan=normalize(record.plan), stats=record.stats;
+    const plan=normalize(record.plan);
+    let stats=record.stats;
     const inputs=[["loan","Monthly loan payment"],["days","Operating days"],["margin","Planning margin (%)"]];
     const options=Object.entries(links).map(([key,name])=>`<option value="${key}">${name}</option>`).join("");
     root.innerHTML=`<style>${styles}</style><section>
@@ -85,7 +115,7 @@ export function mountPlan(host,initialMonth,api=request,preview=false) {
     <details><summary>What would be left?</summary>
     <label>Expected monthly sales (optional)<input type="number" min="0" step="0.01" placeholder="Enter monthly sales" id="scenario"></label>
     <p id="remaining" aria-live="polite"></p></details>
-    <details ${preview||!record.plan?"open":""}><summary>Edit monthly budget</summary>
+    <details open><summary>Edit monthly budget</summary>
     <form><fieldset><div id="rows"></div>
     <footer><button type="button" id="add" class="light">+ Add category</button><button type="button" class="light" id="undo" hidden>Undo archive</button></footer>
     <p>Link a budget to a POS category once. Only approved spending above that budget adds to the plan. Unlinked approved transport, meals, cleaning, office and repairs are extras. Keep one-time purchases in POS.</p>
@@ -95,8 +125,11 @@ export function mountPlan(host,initialMonth,api=request,preview=false) {
     </fieldset></form></details></section>`;
     const el=q=>root.querySelector(q), form=el("form"),select=el("header select"),status=el('[role="status"]');
     const pos=el("#pos");
+    function updatePos(){
     pos.textContent=stats?`Approved eligible ${money(stats.approved)} · Pending review ${money(stats.pending)} · Excluded ${money(stats.excluded)}. Delivery, supplies, packaging, utilities and other ambiguous costs stay separate. `:"POS expenses unavailable. Combined targets paused.";
-    if(!preview) pos.insertAdjacentHTML("beforeend",' <a href="/expenses">Review expenses</a>');
+
+    }
+    updatePos();
     let dirty=false;
     const archived=[];
     for(const [key] of inputs) form.elements.namedItem(key).value=plan[key]??"";
@@ -158,6 +191,17 @@ export function mountPlan(host,initialMonth,api=request,preview=false) {
       el("fieldset").disabled=select.disabled=true;status.textContent="Saving…";
       try {await load(month,await api(month,values,record.revision));}
       catch {status.textContent="Save unconfirmed. Reload to check the latest budget.";el("fieldset").disabled=select.disabled=false;}
+    };
+    host.refreshExpenses=async ()=>{
+      const latest=await api(month);
+      if(id!==seq)return;
+      if(latest.revision!==record.revision){
+        if(!dirty) return load(month,latest);
+        status.textContent="Budget changed elsewhere. Reload before saving.";
+      }
+      stats=latest.stats;
+      updatePos();
+      render();
     };
     render();
     status.textContent=preview?"Preview only":saved?"Budget saved":record.plan?"":"No budget saved yet";
