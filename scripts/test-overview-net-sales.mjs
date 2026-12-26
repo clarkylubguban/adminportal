@@ -86,3 +86,18 @@ assert.equal(context.posProfit([receipt(1,50,30)],[]).gross,-10);
 assert.equal(context.posProfit([],[]).margin,null);
 assert.throws(()=>context.posProfit([],[{amount:2}]));
 console.log("POS cost coverage, refund allocation and losses passed");
+const variant=(name,cost)=>({products:{name},unit_cost:cost,product_id:name});
+const imported=(item,qty,total)=>({item,qty,total});
+const combinedRetail=context.retailProfit(profit,[
+  imported("BOXTEE 490",2,980),imported("TRRY 350",1,350),
+  imported("TRRY 438",1,438),imported("Unknown",1,10),imported("Ambiguous",1,20)
+],[variant("TRRY - 490",250),variant("TRRY - 350",175),variant("TRRY - 438",230),
+  variant("Ambiguous",5),variant("Ambiguous",8),variant("Ambiguous",8)]);
+assert.equal(combinedRetail.total,2388);
+assert.equal(combinedRetail.net,2168);
+assert.equal(combinedRetail.cost,1105);
+assert.equal(combinedRetail.gross,1063);
+assert.equal(combinedRetail.omitted,220);
+assert.equal(context.retailProfit(profit,null,[]).total,null);
+assert.equal(context.retailProfit(profit,[imported("A",1,30)],null).total,620);
+console.log("Historical retail coverage, ambiguity and fallback passed");
