@@ -162,7 +162,7 @@ begin
     );
   end if;
 
-  select * into v_product
+  select p.* into v_product
   from public.products p
   join public.product_variants pv on pv.product_id = p.id
   where pv.id = p_variant_id
