@@ -74,3 +74,15 @@ assert.equal(fallback.sales.periods["7D"].total, null);
 assert.equal(fallback.sales.periods["7D"].historyOK, false);
 assert.equal(fallback.sales.weekTotal, 18494);
 console.log("Grouped history, deposits and access fallback passed");
+const receipt=(id,total,cost)=>({id,total,status:"COMPLETED",sale_lines:[{quantity:2,product_variants:{unit_cost:cost}}]});
+const profit=context.posProfit([receipt(1,500,100),receipt(2,200,0),{status:"VOIDED",total:500}],
+  [{sale_id:1,amount:100},{sale_id:2,amount:10}]);
+assert.equal(profit.net,400);
+assert.equal(profit.cost,200);
+assert.equal(profit.margin,50);
+assert.equal(profit.omitted,190);
+assert.equal(profit.excluded,1);
+assert.equal(context.posProfit([receipt(1,50,30)],[]).gross,-10);
+assert.equal(context.posProfit([],[]).margin,null);
+assert.throws(()=>context.posProfit([],[{amount:2}]));
+console.log("POS cost coverage, refund allocation and losses passed");
