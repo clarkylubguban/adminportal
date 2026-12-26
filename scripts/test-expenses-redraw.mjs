@@ -1,0 +1,57 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import vm from "node:vm";
+
+const source=readFileSync(new URL("../src/main.js",import.meta.url),"utf8");
+const code=source.slice(source.indexOf("const expenseViewOwners"),source.indexOf("function render() {",source.indexOf("const expenseViewOwners")));
+class Element {
+  constructor(name,...children){
+    this.name=name;
+    this.childNodes=children;
+    children.forEach(c=>c.parentElement=this);
+  }
+  matches(selector){return selector===this.name;}
+  querySelector(selector){
+    if(this.matches(selector))return this;
+    for(const child of this.childNodes){
+      const result=child.querySelector(selector);
+      if(result)return result;
+    }
+  }
+  remove(){
+    const siblings=this.parentElement.childNodes;
+    siblings.splice(siblings.indexOf(this),1);
+    this.parentElement=null;
+  }
+  insertBefore(child,before){
+    child.remove();
+    this.childNodes.splice(before?this.childNodes.indexOf(before):this.childNodes.length,0,child);
+    child.parentElement=this;
+  }
+  set innerHTML(state){
+    const workspace=new Element(".workspace",new Element("header"),new Element("#store-expenses"),new Element("footer"));
+    const shell=new Element(".app-shell",new Element("nav"),workspace,new Element("mobile"));
+    shell.className=state;
+    this.childNodes=[shell];
+    this.content=this;
+  }
+}
+const root=new Element("root");
+const draw=vm.runInNewContext(code+"\nupdateAdminShell",{document:{createElement:()=>new Element("template")}});
+const form=()=>root.querySelector("#store-expenses");
+assert.equal(draw(root,"open","owner"),false);
+const original=form();
+original.margin="46.03";
+for(const state of ["collapsed","open","collapsed"]){
+  assert.equal(draw(root,state,"owner"),true);
+  assert.equal(form(),original);
+  assert.equal(form().margin,"46.03");
+  assert.equal(form().parentElement.parentElement.className,state);
+  assert.deepEqual(form().parentElement.childNodes.map(x=>x.name),["header","#store-expenses","footer"]);
+}
+assert.equal(draw(root,"open","second-owner"),false);
+assert.notEqual(form(),original);
+assert.equal(form().margin,undefined);
+assert.equal(draw(root,"open",null),false);
+assert.match(source,/if\(!keptExpenses && currentRoute==="Expenses"/);
+console.log("Expenses redraw and account isolation passed");
