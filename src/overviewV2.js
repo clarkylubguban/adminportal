@@ -245,6 +245,7 @@ function overviewMarkup(data, range="7D", selected=null) {
   return `<div class="ov2-shell owner-home">
    <header><h1>Overview</h1><span>${date}</span><div><a class="ov2-open-pos" href="https://trry-pos.vercel.app" target="_blank" rel="noreferrer">Open POS ↗</a>${canInquire?quickLink("+ New inquiry","/inquiries",true):""}</div></header>
    <section class="owner-stats">${[["Net retail today",data.salesToday],["New inquiries",data.newInquiries],["Active orders",data.activeOrders],["Ready for release",data.readyToRelease]].map(([label,m],i)=>`<div><span>${label}</span><strong>${esc(m.value)}</strong>${!i||!m.available?`<small>${esc(m.note.split(" · ")[0])}</small>`:""}</div>`).join("")}</section>
+   <div data-opex-slot hidden></div>
    <section class="owner-panel"><h2>Today’s priorities</h2>${priorities}</section>
    <div class="owner-bottom"><section class="owner-panel"><header><h2>Net retail sales</h2><div>${["Today","7D","30D"].map(key=>`<button type="button" data-sales-range="${key}" aria-pressed="${range===key}">${key}</button>`).join("")}</div></header>
    ${data.sales.currentMonth ? `<label style="display:inline-flex;align-items:center;gap:8px;font-size:12px;margin-top:8px">Month <input type="month" data-history-month min="2026-12" max="${esc(data.sales.currentMonth)}" value="${esc(selected?.month || "")}"></label>` : ""}
@@ -371,14 +372,25 @@ function getOverviewData() {
 async function loadOverviewInto(page) {
   const data = await getOverviewData();
   if (!page.isConnected || page.dataset.overviewV2Mounted !== "true") return;
-  page.innerHTML = overviewMarkup(data);
+  // Retain the budget editor and any unsaved inputs when switching sales ranges.
+  const editor = document.createElement("div");
+  function draw(range, selected) {
+    page.innerHTML = overviewMarkup(data, range, selected);
+    page.querySelector("[data-opex-slot]")?.replaceWith(editor);
+  }
+  draw();
+  if (editor.isConnected && data.sales?.currentMonth) {
+    import("./opexPanel.js").then(({mountPlan}) =>
+      mountPlan(editor, data.sales.currentMonth + "-01")
+    ).catch(() => {editor.textContent="Operating expenses unavailable.";});
+  }
   let revision = 0;
   page.addEventListener("change", async event => {
     if (!event.target.matches("[data-history-month]")) return;
     const month = event.target.value;
     const request = ++revision;
     if (!month) {
-      page.innerHTML = overviewMarkup(data);
+      draw();
       return;
     }
     const status = page.querySelector("[data-history-status]");
@@ -386,10 +398,10 @@ async function loadOverviewInto(page) {
     try {
       const selected = await getOverviewMonth(month);
       if (revision === request && page.isConnected)
-        page.innerHTML = overviewMarkup(data, "month", {...selected, month});
+        draw("month", {...selected, month});
     } catch {
       if (revision !== request) return;
-      page.innerHTML = overviewMarkup(data);
+      draw();
       page.querySelector("[data-history-status]").textContent = " Month unavailable. Showing last 7 days.";
     }
   });
@@ -397,7 +409,7 @@ async function loadOverviewInto(page) {
     const range=event.target.closest("[data-sales-range]")?.dataset.salesRange;
     if (!range) return;
     revision++;
-    page.innerHTML=overviewMarkup(data,range);
+    draw(range);
     page.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
   });
 }

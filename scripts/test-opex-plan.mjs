@@ -1,0 +1,27 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+const source = readFileSync(new URL("../src/opexPanel.js", import.meta.url),"utf8");
+const {estimate,normalize} = await import("data:text/javascript;base64,"+Buffer.from(source.replace(/^import .*;$/m,"")).toString("base64"));
+const plan={rent:500,payroll:1000,power:200,internet:100,software:100,utilities:100,days:20,margin:50};
+const stats={approved:100,excluded:100,pending:200};
+assert.deepEqual(estimate(plan,stats),{recurring:2000,extras:100,total:2100,monthly:4200,daily:210,cashDaily:210,cashMonthly:4200});
+assert.deepEqual(estimate(plan,null),{recurring:2000});
+assert.equal(estimate({...plan,days:30,margin:40},stats).daily,175);
+assert.equal(estimate({...plan,margin:33},stats).daily,319);
+for (const change of [{margin:0},{margin:101},{days:0},{days:2.2},{days:32},{rent:-1},{power:NaN}])
+  assert.equal(estimate({...plan,...change},stats),null);
+console.log("OPEX calculations and input validation passed");
+const draft=normalize(plan);
+draft.loan=500;
+const fuel=draft.categories.find(c=>c.name==="Fuel");
+fuel.amount=200;
+const transport=amount=>({approved:amount,byCategory:{"exp-cat-trans":amount},pending:55,excluded:500});
+assert.deepEqual(estimate(draft,transport(75)),{recurring:2200,extras:0,total:2200,monthly:4400,daily:220,cashMonthly:5400,cashDaily:270});
+assert.equal(estimate(draft,transport(300)).total,2300);
+const add=row=>({...draft,categories:[...draft.categories,row]});
+assert.equal(estimate(add({...fuel,name:"Gas"}),transport(60)),null);
+assert.equal(estimate(add({name:" rent ",amount:8,match:""}),stats),null);
+assert.equal(estimate(add({name:"Events",amount:80,match:""}),transport(20)).total,2280);
+assert.equal(estimate({...draft,loan:-1},stats),null);
+assert.equal(estimate({...draft,categories:[]},transport(75)).total,75);
+console.log("Loan separation, custom categories, archive and POS overlap passed");
