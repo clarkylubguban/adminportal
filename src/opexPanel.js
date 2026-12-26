@@ -64,13 +64,18 @@ a{color:#185d42}p{margin:8px 0 14px}fieldset{border:0;margin:0;padding:0;min-wid
 @media(max-width:620px){.row{grid-template-columns:1.4fr 1fr;border-bottom:1px solid #eee;padding-bottom:10px}}
 `;
 
-export async function mountSummary(host,month,api=request) {
+export async function mountSummary(host,month,api=request,loadProfit=null) {
   const root=host.attachShadow({mode:"open"});
   const date=new Date(month+"T00:00:00Z").toLocaleDateString("en-PH",{month:"short",year:"numeric",timeZone:"UTC"});
   root.innerHTML=`<style>${styles}
     section{display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:14px 18px}
     section>div{flex:1 1 125px}strong{font-size:18px}a{font-weight:600;font-size:13px}
     @media(max-width:560px){section>div{flex:1 1 100px}section{gap:10px}}
+    .profit{margin-bottom:10px;display:block}
+    .profit h2{font-size:16px;margin:0}
+    .profit .grid{margin:12px 0}
+    .profit .loss{background:#ffe5e5;color:#882828}
+    .profit small{display:block;line-height:1.55}
   </style><section aria-label="Operating expenses">
     <div><small>Planned OPEX · ${date}</small><strong>—</strong></div>
     <div><small>Daily break-even</small><strong>—</strong></div>
@@ -79,8 +84,38 @@ export async function mountSummary(host,month,api=request) {
     <small role="status" style="flex-basis:100%">Loading budget…</small>
   </section>`;
   const note=root.querySelector('[role="status"]');
+  const budget=api(month);
+  if(loadProfit) {
+    const panel=document.createElement("section");
+    panel.className="profit";
+    panel.innerHTML=`<header><h2>POS profitability</h2><small>${date} · Month to date</small></header>
+      <div class="grid">${["Net sales","Est. COGS","Gross margin","Est. gross profit"].map(label=>`<div><small>${label}</small><strong>—</strong></div>`).join("")}</div>
+      <small role="status">Checking receipt costs…</small>
+      <small data-coverage></small>
+      <small>Current catalog costs · Refunds deducted without stock recovery · Excludes imported sales and manufacturing.</small>`;
+    root.prepend(panel);
+    const status=panel.querySelector('[role="status"]');
+    budget.then(async b=>[await loadProfit(),b]).then(([p,b])=>{
+      if(!p.covered){
+        status.textContent=p.excluded ? "No fully costed receipts. Check catalog costs." : "No completed POS sales this month.";
+        return;
+      }
+      const values=[money(p.net),money(p.cost),p.margin==null?"—":p.margin.toFixed(1)+"%",money(p.gross)];
+      panel.querySelectorAll("strong").forEach((el,i)=>{
+        el.textContent=values[i];
+        if(i===3 && p.gross<0) el.parentElement.classList.add("loss");
+      });
+      status.textContent=`${p.covered} of ${p.covered+p.excluded} receipts included · Refunds ${money(p.returns)}`+
+        (p.excluded ? ` · Excluded ${money(p.omitted)} in incomplete receipts. Check ${p.missing.slice(0,3).join(", ")||"sale lines"}.` : "");
+      const total=b?.stats && estimate(b.plan,b.stats)?.total;
+      const gap=total==null ? null : Math.round((p.gross-total)*100)/100;
+      panel.querySelector("[data-coverage]").textContent=gap==null
+        ? "Monthly OPEX comparison pending."
+        : `POS gross profit is ${money(Math.abs(gap))} ${gap<0?"below":"above"} full-month planned OPEX.`;
+    }).catch(()=>{status.textContent="POS profitability unavailable. Check access or reload.";});
+  }
   try {
-    const {plan,stats}=await api(month);
+    const {plan,stats}=await budget;
     if(!plan){note.textContent="No monthly budget saved yet.";return;}
     if(!stats){note.textContent="POS expenses unavailable. Targets paused.";return;}
     const result=estimate(plan,stats);

@@ -1,4 +1,4 @@
-import { getAdminOverviewSnapshot, getOverviewMonth } from "./services/adminOverview.js";
+import { getAdminOverviewSnapshot, getOverviewMonth, getPosProfit } from "./services/adminOverview.js";
 
 const loadingOverview = {
   status: "loading",
@@ -380,7 +380,7 @@ async function loadOverviewInto(page) {
   draw();
   if (summary.isConnected && data.sales?.currentMonth) {
     import("./opexPanel.js").then(({mountSummary}) =>
-      mountSummary(summary, data.sales.currentMonth + "-01")
+      mountSummary(summary, data.sales.currentMonth + "-01", undefined, getPosProfit)
     ).catch(() => {summary.textContent="Operating expenses unavailable.";});
   }
   let revision = 0;
