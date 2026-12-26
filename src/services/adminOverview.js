@@ -1,4 +1,5 @@
 import {
+  executeSupabaseRpcWithAuth,
   getCurrentAdminAuthSession,
   isSupabaseReady,
   readSupabaseTableWithAuth,
@@ -22,15 +23,16 @@ async function readPages(table, params, token) {
   }
 }
 
-async function recentSales(token) {
-  const start = dayKeys(30)[29] + "T00:00:00+08:00";
+async function recentSales(token, first = dayKeys(30)[29], last = manilaDateKey(new Date())) {
+  const start = first + "T00:00:00+08:00";
+  const end = last + "T23:59:59.999999+08:00";
   // Include refunds processed in this window even when the sale predates it.
   // Fail both reads together so unavailable refunds cannot look like zero.
   return Promise.all([
     readPages("sales", {
       select: "id,total,status,created_at,completed_at",
       archived_at: "is.null",
-      or: "(completed_at.gte." + start + ",and(completed_at.is.null,created_at.gte." + start + "))",
+      or: `(and(completed_at.gte.${start},completed_at.lte.${end}),and(completed_at.is.null,created_at.gte.${start},created_at.lte.${end}))`,
       order: "completed_at.desc.nullslast,id.desc",
     }, token),
     readPages("payment_reversals", {
@@ -39,10 +41,69 @@ async function recentSales(token) {
       status: "eq.COMPLETED",
       "sales.status": "eq.COMPLETED",
       "sales.archived_at": "is.null",
-      created_at: "gte." + start,
+      and: `(created_at.gte.${start},created_at.lte.${end})`,
       order: "created_at.desc,id.desc",
     }, token),
   ]);
+}
+
+async function historyFor(token, first, last) {
+  const rows = await executeSupabaseRpcWithAuth("pos_retail_history_v1", {}, token);
+  if (!Array.isArray(rows)) throw Error("Invalid retail history");
+  // Each RPC row already contains the extended amount, including all units.
+  if (rows.some(r => !r.d || !Number.isFinite(Number(r.amount)))) throw Error("Invalid retail row");
+  return rows.filter(r => r.d >= first && r.d <= last).map(r => ({
+    dateKey: r.d, total: Number(r.amount), historical: true,
+  }));
+}
+
+async function collectionsFor(token, first, last) {
+  const rows = await executeSupabaseRpcWithAuth("admin_collections_v1", {
+    p_start: first, p_end: last,
+  }, token);
+  if (!Array.isArray(rows)) throw Error("Invalid collections");
+  return rows;
+}
+
+function periodSummary(keys, retail, historyOK, collections) {
+  const included = new Set(keys);
+  const payments = collections?.filter(r => included.has(r.d));
+  const manufacturing = payments?.reduce((sum,r) => sum + Number(r.amount), 0);
+  const net = sumDayTotals(keys, retail);
+  return {
+    net, historyOK, manufacturing,
+    total: historyOK && payments ? net + manufacturing : null,
+    deposits: payments?.reduce((sum,r) => sum + Number(r.deposits || 0), 0),
+  };
+}
+
+function salesEvents(completed, refunds) {
+  return completed.concat(refunds.map(refund => ({
+    created_at: refund.created_at, total: -number(refund.amount), isRefund: true,
+  })));
+}
+
+export async function getOverviewMonth(month) {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw Error("Invalid month");
+  const today = manilaDateKey(new Date());
+  const first = month + "-01";
+  if (first > today || month < "2026-12") throw Error("Outside recorded history");
+  const [year, n] = month.split("-").map(Number);
+  const days = month === today.slice(0,7) ? Number(today.slice(-2)) : new Date(Date.UTC(year,n,0)).getUTCDate();
+  const keys = Array.from({length:days}, (_,i) => month + "-" + String(i+1).padStart(2,"0"));
+  const last = keys.at(-1);
+  const token = (await getCurrentAdminAuthSession())?.access_token;
+  if (!token) throw Error("Missing session");
+  const [[sales, refunds], history, collections] = await Promise.all([
+    recentSales(token, first, last), historyFor(token, first, last),
+    collectionsFor(token, first, last).catch(() => null),
+  ]);
+  const completed = sales.filter(s => key(s.status) === "completed");
+  const retail = sumSalesByDate(salesEvents(completed, refunds).concat(history));
+  return {
+    rows: keys.map(d => ({day:d.slice(5).replace("-","/"), value:retail.get(d)?.total ?? 0})),
+    summary: periodSummary(keys, retail, true, collections),
+  };
 }
 
 export async function getAdminOverviewSnapshot() {
@@ -56,7 +117,8 @@ export async function getAdminOverviewSnapshot() {
     return unavailableSnapshot("Admin session is unavailable.");
   }
 
-  const [salesResult, ordersResult, inquiriesResult, inventoryResult, purchasingResult] = await Promise.allSettled([
+  const dates = dayKeys(30);
+  const [salesResult, ordersResult, inquiriesResult, inventoryResult, purchasingResult, historyResult, collectionsResult] = await Promise.allSettled([
     recentSales(accessToken),
     readSupabaseTableWithAuth("orders", {
       select: "id,source_inquiry_id,status,due_date,fulfillment_method,created_at,updated_at",
@@ -70,6 +132,8 @@ export async function getAdminOverviewSnapshot() {
     }, accessToken),
     getAdminInventory(authSession),
     getPurchaseOrders(authSession),
+    historyFor(accessToken, dates.at(-1), dates[0]),
+    collectionsFor(accessToken, dates.at(-1), dates[0]),
   ]);
 
   const salesAvailable = salesResult.status === "fulfilled";
@@ -89,10 +153,14 @@ export async function getAdminOverviewSnapshot() {
   const previous7 = dayKeys(14).slice(7);
   const last30 = new Set(dayKeys(30));
   const completedSales = sales.filter((sale) => key(sale.status) === "completed");
-  const netEvents = completedSales.concat(refunds.map(refund => ({
-    created_at: refund.created_at, total: -number(refund.amount), isRefund: true,
-  })));
-  const salesByDate = sumSalesByDate(netEvents);
+  const netEvents = salesEvents(completedSales, refunds);
+  const historyOK = historyResult.status === "fulfilled";
+  const salesByDate = sumSalesByDate(netEvents.concat(historyResult.value || []));
+  const periods = {
+    Today: periodSummary([today], salesByDate, historyOK, collectionsResult.value),
+    "7D": periodSummary(last7, salesByDate, historyOK, collectionsResult.value),
+    "30D": periodSummary(dates, salesByDate, historyOK, collectionsResult.value),
+  };
   const salesTodayTotal = salesByDate.get(today)?.total ?? 0;
   const salesTodayCount = salesByDate.get(today)?.count ?? 0;
   const salesTodayAov = salesTodayCount ? salesByDate.get(today).gross / salesTodayCount : 0;
@@ -202,11 +270,11 @@ export async function getAdminOverviewSnapshot() {
     attentionOpen: attention.filter((item) => item.available && Number(item.value) > 0).reduce((sum, item) => sum + Number(item.value), 0),
     activity,
     sales: {
-      hourly, monthly,
+      hourly, monthly, periods, currentMonth: today.slice(0,7),
       available: salesAvailable,
       rows: salesTrend,
       weekTotal,
-      change: salesAvailable ? percentChange(weekTotal, previousWeekTotal) : "—",
+      change: salesAvailable && historyOK ? percentChange(weekTotal, previousWeekTotal) : "—",
     },
     funnel: {
       available: inquiriesAvailable,
@@ -316,11 +384,11 @@ function unavailableMetric(tone) {
 function sumSalesByDate(rows) {
   const map = new Map();
   rows.forEach((sale) => {
-    const date = manilaDateKey(sale.completed_at || sale.created_at);
+    const date = sale.dateKey || manilaDateKey(sale.completed_at || sale.created_at);
     if (!date) return;
     const current = map.get(date) || { total: 0, gross: 0, count: 0 };
     current.total += number(sale.total);
-    if (!sale.isRefund) {
+    if (!sale.isRefund && !sale.historical) {
       current.gross += number(sale.total);
       current.count += 1;
     }
