@@ -29,7 +29,7 @@ console.log("Loan separation, custom categories, archive and POS overlap passed"
 const {mountSummary}=await import("data:text/javascript;base64,"+Buffer.from(source.replace(/^import .*;$/m,"")).toString("base64"));
 const checkSummary=async result=>{
   const note={},tiles=[{},{},{}];
-  const root={querySelector:()=>note,querySelectorAll:()=>tiles};
+  const root={querySelector:()=>note,querySelectorAll:selector=>{assert.equal(selector,'section[aria-label="Operating expenses"] strong');return tiles;}};
   await mountSummary({attachShadow:()=>root},"2027-01-01",async()=>result);
   assert.match(root.innerHTML,/href="\/opex"/);
   assert.doesNotMatch(root.innerHTML,/<(form|input|select|button)\b/);

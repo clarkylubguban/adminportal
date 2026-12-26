@@ -121,7 +121,7 @@ export async function mountSummary(host,month,api=request,loadProfit=null) {
     const result=estimate(plan,stats);
     if(!result) throw Error("Invalid budget");
     const amounts=[result.total,result.daily,result.cashDaily];
-    root.querySelectorAll("strong").forEach((node,i)=>node.textContent=money(amounts[i]));
+    root.querySelectorAll('section[aria-label="Operating expenses"] strong').forEach((node,i)=>node.textContent=money(amounts[i]));
     note.hidden=true;
   } catch {note.textContent="Budget unavailable. Check access or reload.";}
 }
