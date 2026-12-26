@@ -64,13 +64,28 @@ a{color:#185d42}p{margin:8px 0 14px}fieldset{border:0;margin:0;padding:0;min-wid
 @media(max-width:620px){.row{grid-template-columns:1.4fr 1fr;border-bottom:1px solid #eee;padding-bottom:10px}}
 `;
 
-export async function mountSummary(host,month,api=request,loadProfit=null) {
+export function dailyPerformance(sales,targets) {
+  if(!Number.isFinite(sales) || !Number.isFinite(targets?.cashDaily) || targets.cashDaily<=0) return null;
+  const net=cents(sales), goal=cents(targets.cashDaily), delta=net-goal;
+  const percent=net*100/goal;
+  return {
+    status:delta>=0 ? "Target reached" : net>=cents(targets.daily) ? "Break-even reached" : "Below break-even",
+    progress:Math.max(0,Math.min(100,percent)),
+    percent:delta<0 ? Math.min(99.9,Math.round(percent*10)/10) : Math.round(percent*10)/10,
+    gap:delta/100
+  };
+}
+
+export async function mountSummary(host,month,api=request,loadProfit=null,today=null) {
   const root=host.attachShadow({mode:"open"});
   const date=new Date(month+"T00:00:00Z").toLocaleDateString("en-PH",{month:"short",year:"numeric",timeZone:"UTC"});
   root.innerHTML=`<style>${styles}
     section{display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:14px 18px}
     section>div{flex:1 1 125px}strong{font-size:18px}a{font-weight:600;font-size:13px}
     @media(max-width:560px){section>div{flex:1 1 100px}section{gap:10px}}
+    .pace{flex:1 0 100%;min-width:0;border-top:1px solid #e1e9e3;padding-top:12px}
+    .pace progress{display:block;width:100%;height:10px;margin:8px 0;accent-color:#19704a}
+    .pace b{font-size:14px;overflow-wrap:anywhere}
     .profit{margin-bottom:10px;display:block}
     .profit h2{font-size:16px;margin:0}
     .profit .grid{margin:12px 0}
@@ -123,6 +138,21 @@ export async function mountSummary(host,month,api=request,loadProfit=null) {
     const amounts=[result.total,result.daily,result.cashDaily];
     root.querySelectorAll('section[aria-label="Operating expenses"] strong').forEach((node,i)=>node.textContent=money(amounts[i]));
     note.hidden=true;
+    const pace=root.querySelector('section[aria-label="Operating expenses"]');
+    if(today!==null || loadProfit){
+      const daily=dailyPerformance(today,result);
+      const row=document.createElement("div");
+      row.className="pace";
+      if(!daily) row.textContent=result.cashDaily>0 ? "Daily progress unavailable. Check retail sales." : "No daily sales target set.";
+      else {
+        const gap=daily.gap<0 ? money(-daily.gap)+" to go" : daily.gap>0 ? money(daily.gap)+" above target" : "Target reached";
+        row.innerHTML=`<header><b>Retail today · ${money(today)} of ${money(result.cashDaily)}</b><b>${gap}</b></header>
+          <progress max="100" value="${daily.progress}" aria-label="Daily retail sales target"></progress>
+          <footer><small>${daily.status} · ${daily.percent}%</small>
+          <small>${plan.loan>0?"Includes loan · ":""}${plan.margin}% planning margin · ${plan.days} selling days</small></footer>`;
+      }
+      pace.append(row);
+    }
   } catch {note.textContent="Budget unavailable. Check access or reload.";}
 }
 
@@ -243,3 +273,4 @@ export function mountPlan(host,initialMonth,api=request,preview=false) {
   }
   return load(initialMonth);
 }
+
