@@ -31,7 +31,7 @@ const checkSummary=async result=>{
   const note={},tiles=[{},{},{}];
   const root={querySelector:()=>note,querySelectorAll:()=>tiles};
   await mountSummary({attachShadow:()=>root},"2027-01-01",async()=>result);
-  assert.match(root.innerHTML,/href="\/expenses\?budget=1"/);
+  assert.match(root.innerHTML,/href="\/opex"/);
   assert.doesNotMatch(root.innerHTML,/<(form|input|select|button)\b/);
   return {note,tiles};
 };
