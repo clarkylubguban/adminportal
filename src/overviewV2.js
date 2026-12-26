@@ -380,7 +380,8 @@ async function loadOverviewInto(page) {
   draw();
   if (summary.isConnected && data.sales?.currentMonth) {
     import("./opexPanel.js").then(({mountSummary}) =>
-      mountSummary(summary, data.sales.currentMonth + "-01", undefined, getPosProfit)
+      mountSummary(summary, data.sales.currentMonth + "-01", undefined, getPosProfit,
+        data.sales.available && data.sales.periods?.Today?.historyOK ? data.sales.periods.Today.net : null)
     ).catch(() => {summary.textContent="Operating expenses unavailable.";});
   }
   let revision = 0;
