@@ -44,3 +44,33 @@ assert.equal((await context.getAdminOverviewSnapshot()).sales.weekTotal, 18008);
 failed = true;
 assert.equal((await context.getAdminOverviewSnapshot()).sales.available, false);
 console.log("Overview net sales checks passed");
+
+// Synthetic grouped imports and a correction on a live POS day.
+failed = false;
+refunds = [15];
+context.executeSupabaseRpcWithAuth = async (name, args, token) => {
+  assert.equal(token, "test");
+  if (name === "pos_retail_history_v1") return [
+    {d:yesterday, qty:3, amount:75}, {d:today, qty:1, amount:12},
+    {d:"2001-01-01", amount:1000},
+  ];
+  assert.equal(name,"admin_collections_v1");
+  assert.equal(args.p_end,today);
+  return [{d:today,amount:45,deposits:10}];
+};
+const combined = await context.getAdminOverviewSnapshot();
+const weekly = combined.sales.periods["7D"];
+assert.equal(weekly.net, 18409 + 100 - 15 + 75 + 12);
+assert.equal(weekly.total, weekly.net + 45);
+assert.equal(weekly.deposits, 10);
+assert.equal(combined.sales.hourly[0].value, 85);
+assert.match(combined.salesToday.note, /1 transaction/);
+assert.equal(combined.sales.monthly.at(-1).value, 97);
+assert.equal(combined.sales.rows.at(-2).value, 18484);
+await assert.rejects(context.getOverviewMonth("2026-13"));
+context.executeSupabaseRpcWithAuth = async () => { throw Error("Access denied"); };
+const fallback = await context.getAdminOverviewSnapshot();
+assert.equal(fallback.sales.periods["7D"].total, null);
+assert.equal(fallback.sales.periods["7D"].historyOK, false);
+assert.equal(fallback.sales.weekTotal, 18494);
+console.log("Grouped history, deposits and access fallback passed");
