@@ -1,4 +1,4 @@
-import { getAdminOverviewSnapshot } from "./services/adminOverview.js";
+import { getAdminOverviewSnapshot, getOverviewMonth } from "./services/adminOverview.js";
 
 const loadingOverview = {
   status: "loading",
@@ -123,7 +123,7 @@ function lineChart(rows, available) {
       <text class="ov2-chart-value" x="${point.x}" y="${Math.max(12, point.y - 10)}" text-anchor="middle">${esc(formatCompactMoney(point.value))}</text>
       <text class="ov2-chart-day" x="${point.x}" y="143" text-anchor="middle">${esc(point.day)}</text>
     </g>`).join("");
-  return `<svg class="ov2-line-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="POS net sales trend">
+  return `<svg class="ov2-line-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Net retail sales trend">
     ${grids}
     <path class="ov2-chart-line" d="${path}" />
     ${labels}
@@ -212,7 +212,21 @@ function sourceNote(data) {
   return `${systemLabel} · Unavailable: ${unavailable.join(", ")} · Website views/cart/checkout reporting is not connected yet.`;
 }
 
-function overviewMarkup(data, range="7D") {
+function receiptSummary(summary, available) {
+  if (!available || !summary) return "";
+  const {net, historyOK, manufacturing, total, deposits} = summary;
+  const parts = [`${historyOK ? "Net retail" : "POS only"} ${formatMoney(net)}`];
+  if (manufacturing != null) parts.push("Manufacturing " + formatMoney(manufacturing));
+  if (total != null) parts.push("Receipts " + formatMoney(total));
+  const notes = [];
+  if (!historyOK) notes.push("Retail history unavailable");
+  if (manufacturing == null) notes.push("Manufacturing collections unavailable");
+  if (deposits) notes.push("Includes " + formatMoney(deposits) + " in historical deposits");
+  return `<p style="font-size:13px;line-height:1.6;margin:10px 0 0">${esc(parts.join(" · "))}</p>
+    ${notes.length ? `<small>${esc(notes.join(" · "))}</small>` : ""}`;
+}
+
+function overviewMarkup(data, range="7D", selected=null) {
   if(new URLSearchParams(location.search).get("view")==="analytics") return analyticsMarkup(data);
   const date = new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Manila",weekday:"long",month:"short",day:"numeric",year:"numeric"}).format(new Date());
   const priorities = [
@@ -222,7 +236,7 @@ function overviewMarkup(data, range="7D") {
     const item=data.attention[i], open=item.available && Number(item.value)>0;
     return `<div class="owner-task ${open?"pending":""}"><span>${title}</span><strong>${item.available?esc(item.value):"—"}</strong>${open?`<a href="${path}">${action} →</a>`:"<span>—</span>"}</div>`;
   }).join("");
-  const rows = range==="Today"?data.sales.hourly:range==="30D"?data.sales.monthly:data.sales.rows;
+  const rows = selected ? selected.rows : range==="Today"?data.sales.hourly:range==="30D"?data.sales.monthly:data.sales.rows;
   const activity=(data.activity||[]).map(e=>{
     const t=new Date(e.at), same=t.toLocaleDateString("en-CA",{timeZone:"Asia/Manila"})===new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Manila"});
     return `<div class="owner-event"><span>${esc(e.label)}</span><time>${esc(t.toLocaleString("en-US",{timeZone:"Asia/Manila",hour:"numeric",minute:"2-digit",...same?{}:{month:"short",day:"numeric"}}))}</time></div>`;
@@ -230,10 +244,13 @@ function overviewMarkup(data, range="7D") {
   const canInquire=document.querySelector('.sidebar a[href="/inquiries"]');
   return `<div class="ov2-shell owner-home">
    <header><h1>Overview</h1><span>${date}</span><div><a class="ov2-open-pos" href="https://trry-pos.vercel.app" target="_blank" rel="noreferrer">Open POS ↗</a>${canInquire?quickLink("+ New inquiry","/inquiries",true):""}</div></header>
-   <section class="owner-stats">${[["Net sales today",data.salesToday],["New inquiries",data.newInquiries],["Active orders",data.activeOrders],["Ready for release",data.readyToRelease]].map(([label,m],i)=>`<div><span>${label}</span><strong>${esc(m.value)}</strong>${!i||!m.available?`<small>${esc(m.note.split(" · ")[0])}</small>`:""}</div>`).join("")}</section>
+   <section class="owner-stats">${[["Net retail today",data.salesToday],["New inquiries",data.newInquiries],["Active orders",data.activeOrders],["Ready for release",data.readyToRelease]].map(([label,m],i)=>`<div><span>${label}</span><strong>${esc(m.value)}</strong>${!i||!m.available?`<small>${esc(m.note.split(" · ")[0])}</small>`:""}</div>`).join("")}</section>
    <section class="owner-panel"><h2>Today’s priorities</h2>${priorities}</section>
-   <div class="owner-bottom"><section class="owner-panel"><header><h2>Net sales performance</h2><div>${["Today","7D","30D"].map(key=>`<button type="button" data-sales-range="${key}" aria-pressed="${range===key}">${key}</button>`).join("")}</div></header>
-   ${lineChart(rows||[],Boolean(data.sales.available && rows?.length))}${range==="Today"?"<small>Four-hour intervals · Philippine time</small>":""}</section>
+   <div class="owner-bottom"><section class="owner-panel"><header><h2>Net retail sales</h2><div>${["Today","7D","30D"].map(key=>`<button type="button" data-sales-range="${key}" aria-pressed="${range===key}">${key}</button>`).join("")}</div></header>
+   ${data.sales.currentMonth ? `<label style="display:inline-flex;align-items:center;gap:8px;font-size:12px;margin-top:8px">Month <input type="month" data-history-month min="2026-12" max="${esc(data.sales.currentMonth)}" value="${esc(selected?.month || "")}"></label>` : ""}
+   <span data-history-status role="status"></span>
+   ${receiptSummary(selected?.summary || data.sales.periods?.[range], selected || data.sales.available)}
+   ${lineChart(rows||[],Boolean((selected || data.sales.available) && rows?.length))}${range==="Today"?"<small>Four-hour intervals · Philippine time</small>":""}</section>
    <section class="owner-panel"><h2>Recent activity</h2>${activity||`<p>${data.status==="loading"?"Loading…":!data.sales.available||!data.newInquiries.available?"Activity unavailable":"No recent activity"}</p>`}</section></div>
   </div>`;
 }
@@ -243,7 +260,7 @@ function analyticsMarkup(data) {
   const conversionLabel = Number.isFinite(conversion) ? `${conversion.toFixed(1)}%` : "—";
   const attentionLabel = `${Number(data.attentionOpen || 0)} OPEN`;
   const salesSummary = data.sales?.available
-    ? `${formatMoney(data.sales.weekTotal)} this week · ${data.sales.change}`
+    ? `${formatMoney(data.sales.weekTotal)} last 7 days · ${data.sales.change}`
     : "SALES SOURCE UNAVAILABLE";
   const website = data.website || loadingOverview.website;
   return `
@@ -289,13 +306,14 @@ function analyticsMarkup(data) {
       <section class="ov2-two-col ov2-performance-row">
         <article class="ov2-card ov2-sales-card">
           <div class="ov2-section-head">
-            <div><h2>Net sales performance</h2><p>POS net sales · last 7 days</p></div>
+            <div><h2>Net retail sales</h2><p>Last 7 days</p></div>
             <a href="/overview">Back to Overview</a>
           </div>
           <div class="ov2-chart-summary">
             <span><i></i> DAILY SALES</span>
             <strong>${esc(salesSummary)}</strong>
           </div>
+          ${receiptSummary(data.sales.periods?.["7D"], data.sales.available)}
           ${lineChart(data.sales?.rows || [], Boolean(data.sales?.available))}
         </article>
 
@@ -354,9 +372,31 @@ async function loadOverviewInto(page) {
   const data = await getOverviewData();
   if (!page.isConnected || page.dataset.overviewV2Mounted !== "true") return;
   page.innerHTML = overviewMarkup(data);
+  let revision = 0;
+  page.addEventListener("change", async event => {
+    if (!event.target.matches("[data-history-month]")) return;
+    const month = event.target.value;
+    const request = ++revision;
+    if (!month) {
+      page.innerHTML = overviewMarkup(data);
+      return;
+    }
+    const status = page.querySelector("[data-history-status]");
+    status.textContent = " Loading month…";
+    try {
+      const selected = await getOverviewMonth(month);
+      if (revision === request && page.isConnected)
+        page.innerHTML = overviewMarkup(data, "month", {...selected, month});
+    } catch {
+      if (revision !== request) return;
+      page.innerHTML = overviewMarkup(data);
+      page.querySelector("[data-history-status]").textContent = " Month unavailable. Showing last 7 days.";
+    }
+  });
   page.addEventListener("click", event=>{
     const range=event.target.closest("[data-sales-range]")?.dataset.salesRange;
     if (!range) return;
+    revision++;
     page.innerHTML=overviewMarkup(data,range);
     page.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
   });
