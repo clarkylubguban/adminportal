@@ -76,84 +76,108 @@ export function dailyPerformance(sales,targets) {
   };
 }
 
-export async function mountSummary(host,month,api=request,loadProfit=null,today=null) {
+export async function mountSummary(host,month,api=request,loadProfit=null,today=null,metric={}) {
   const root=host.attachShadow({mode:"open"});
   const date=new Date(month+"T00:00:00Z").toLocaleDateString("en-PH",{month:"short",year:"numeric",timeZone:"UTC"});
-  root.innerHTML=`<style>${styles}
-    section{display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:14px 18px}
-    section>div{flex:1 1 125px}strong{font-size:18px}a{font-weight:600;font-size:13px}
-    @media(max-width:560px){section>div{flex:1 1 100px}section{gap:10px}}
-    .pace{flex:1 0 100%;min-width:0;border-top:1px solid #e1e9e3;padding-top:12px}
-    .pace progress{display:block;width:100%;height:10px;margin:8px 0;accent-color:#19704a}
-    .pace b{font-size:14px;overflow-wrap:anywhere}
-    .profit{margin-bottom:10px;display:block}
-    .profit h2{font-size:16px;margin:0}
-    .profit .grid{margin:12px 0}
-    .profit .loss{background:#ffe5e5;color:#882828}
-    .profit small{display:block;line-height:1.55}
-  </style><section aria-label="Operating expenses">
-    <div><small>Planned OPEX · ${date}</small><strong>—</strong></div>
-    <div><small>Daily break-even</small><strong>—</strong></div>
-    <div><small>Daily incl. loan</small><strong>—</strong></div>
-    <a href="/opex">Manage budget →</a>
-    <small role="status" style="flex-basis:100%">Loading budget…</small>
-  </section>`;
+  root.innerHTML=`<style>
+    :host{display:block;min-width:0;container-type:inline-size;font:400 13px/1.45 "Inter Labels",Arial,sans-serif;color:#15181c;font-variant-numeric:tabular-nums}
+    *{box-sizing:border-box}
+    .pair{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+    section{border:1px solid #dedfe0;border-radius:13px;padding:20px 22px;min-width:0;overflow-wrap:anywhere}
+    .today{background:#14171b;color:white;border-color:#14171b}
+    header,.line,.amount{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:5px 12px}
+    h2{font-size:14px;letter-spacing:-.02em;margin:0}
+    small,summary{font-size:12px;color:#5b6169}
+    .today small,.today summary{color:#c5ccd1}
+    .amount{margin:8px 0 12px;align-items:baseline}
+    strong{font-size:clamp(29px,4cqw,42px);line-height:1.15;letter-spacing:-.05em}
+    b{font-weight:600}
+    .today b{color:#ccfa65}
+    .amount b{font-size:14px}
+    progress{width:100%;height:6px;display:block;margin:10px 0;border:none;appearance:none;background:#43484e;border-radius:6px;overflow:hidden}
+    progress::-webkit-progress-bar{background:#43484e}progress::-webkit-progress-value{background:#c0f842}progress::-moz-progress-bar{background:#c0f842}
+    details{margin-top:10px;border-top:1px solid #81889040;padding-top:9px}
+    summary{cursor:pointer;width:fit-content}summary:hover{text-decoration:underline}
+    details div{margin-top:7px}a{color:inherit}p{margin:5px 0}
+    .warn{color:#945000}.loss{color:#ad3232}
+    [hidden]{display:none}
+    @container(max-width:720px){.pair{grid-template-columns:1fr;gap:10px}section{padding:16px}.amount{margin:6px 0 10px}}
+  </style>
+  <div class="pair">
+    <section class="today" aria-label="Operating expenses">
+      <header><h2>Net retail today</h2><small data-count></small></header>
+      <div class="amount"><strong data-sales>—</strong><b data-status></b></div>
+      <div data-pace hidden>
+        <div class="line"><span data-target></span><span data-percent></span></div>
+        <progress max="100" value="0" aria-label="Daily retail sales target"></progress>
+        <div class="line"><b data-gap></b><small data-break></small></div>
+      </div>
+      <p role="status">Loading budget…</p>
+      <details><summary>Target details</summary><div data-plan></div><div><a href="/opex">Manage budget →</a></div></details>
+    </section>
+    <section aria-label="POS profitability">
+      <header><h2>Est. POS gross profit</h2><small>${date} · Month to date</small></header>
+      <div class="amount"><strong data-gross>—</strong><b data-margin></b></div>
+      <div class="line"><span data-net></span><span data-cost></span></div>
+      <p data-coverage></p>
+      <small data-warning role="status">Checking receipt costs…</small>
+      <details><summary>Profit details</summary>
+        <div data-receipts></div><div data-excluded></div>
+        <div>Current catalog costs. Refunds deducted without stock recovery. Excludes imported sales and manufacturing. The comparison uses full-month planned OPEX.</div>
+      </details>
+    </section>
+  </div>`;
+  const el=key=>root.querySelector('[data-'+key+']');
+  const put=(key,value)=>{el(key).textContent=value;};
+  put("sales",Number.isFinite(today)?money(today):metric.value||"—");
+  put("count",metric.note?.split(" · ")[0]||"");
   const note=root.querySelector('[role="status"]');
-  const budget=api(month);
-  if(loadProfit) {
-    const panel=document.createElement("section");
-    panel.className="profit";
-    panel.innerHTML=`<header><h2>POS profitability</h2><small>${date} · Month to date</small></header>
-      <div class="grid">${["Net sales","Est. COGS","Gross margin","Est. gross profit"].map(label=>`<div><small>${label}</small><strong>—</strong></div>`).join("")}</div>
-      <small role="status">Checking receipt costs…</small>
-      <small data-coverage></small>
-      <small>Current catalog costs · Refunds deducted without stock recovery · Excludes imported sales and manufacturing.</small>`;
-    root.prepend(panel);
-    const status=panel.querySelector('[role="status"]');
-    budget.then(async b=>[await loadProfit(),b]).then(([p,b])=>{
-      if(!p.covered){
-        status.textContent=p.excluded ? "No fully costed receipts. Check catalog costs." : "No completed POS sales this month.";
-        return;
-      }
-      const values=[money(p.net),money(p.cost),p.margin==null?"—":p.margin.toFixed(1)+"%",money(p.gross)];
-      panel.querySelectorAll("strong").forEach((el,i)=>{
-        el.textContent=values[i];
-        if(i===3 && p.gross<0) el.parentElement.classList.add("loss");
-      });
-      status.textContent=`${p.covered} of ${p.covered+p.excluded} receipts included · Refunds ${money(p.returns)}`+
-        (p.excluded ? ` · Excluded ${money(p.omitted)} in incomplete receipts. Check ${p.missing.slice(0,3).join(", ")||"sale lines"}.` : "");
-      const total=b?.stats && estimate(b.plan,b.stats)?.total;
-      const gap=total==null ? null : Math.round((p.gross-total)*100)/100;
-      panel.querySelector("[data-coverage]").textContent=gap==null
-        ? "Monthly OPEX comparison pending."
-        : `POS gross profit is ${money(Math.abs(gap))} ${gap<0?"below":"above"} full-month planned OPEX.`;
-    }).catch(()=>{status.textContent="POS profitability unavailable. Check access or reload.";});
-  }
+  let result;
   try {
-    const {plan,stats}=await budget;
-    if(!plan){note.textContent="No monthly budget saved yet.";return;}
-    if(!stats){note.textContent="POS expenses unavailable. Targets paused.";return;}
-    const result=estimate(plan,stats);
-    if(!result) throw Error("Invalid budget");
-    const amounts=[result.total,result.daily,result.cashDaily];
-    root.querySelectorAll('section[aria-label="Operating expenses"] strong').forEach((node,i)=>node.textContent=money(amounts[i]));
-    note.hidden=true;
-    const pace=root.querySelector('section[aria-label="Operating expenses"]');
-    if(today!==null || loadProfit){
+    const {plan,stats}=await api(month);
+    if(!plan) note.textContent="No monthly budget saved yet.";
+    else if(!stats) note.textContent="POS expenses unavailable. Targets paused.";
+    else {
+      result=estimate(plan,stats);
+      if(!result) throw Error("Invalid budget");
       const daily=dailyPerformance(today,result);
-      const row=document.createElement("div");
-      row.className="pace";
-      if(!daily) row.textContent=result.cashDaily>0 ? "Daily progress unavailable. Check retail sales." : "No daily sales target set.";
+      put("plan",`Planned OPEX ${money(result.total)} · Break-even ${money(result.daily)}/day · Loan ${money(normalize(plan).loan)}/month · ${plan.margin}% planning margin · ${plan.days} selling days`);
+      if(!daily) note.textContent=result.cashDaily>0?"Daily progress unavailable. Check retail sales.":"No daily sales target set.";
       else {
-        const gap=daily.gap<0 ? money(-daily.gap)+" to go" : daily.gap>0 ? money(daily.gap)+" above target" : "Target reached";
-        row.innerHTML=`<header><b>Retail today · ${money(today)} of ${money(result.cashDaily)}</b><b>${gap}</b></header>
-          <progress max="100" value="${daily.progress}" aria-label="Daily retail sales target"></progress>
-          <footer><small>${daily.status} · ${daily.percent}%</small>
-          <small>${plan.loan>0?"Includes loan · ":""}${plan.margin}% planning margin · ${plan.days} selling days</small></footer>`;
+        note.hidden=true;
+        el("pace").hidden=false;
+        put("status",daily.status);
+        put("target",`Target ${money(result.cashDaily)}${plan.loan>0?" incl. loan":""}`);
+        put("percent",daily.percent+"%");
+        root.querySelector("progress").value=daily.progress;
+        put("gap",daily.gap<0?money(-daily.gap)+" to go":daily.gap>0?money(daily.gap)+" above target":"On target");
+        put("break","Break-even "+money(result.daily));
       }
-      pace.append(row);
     }
-  } catch {note.textContent="Budget unavailable. Check access or reload.";}
+  } catch {
+    note.textContent="Budget unavailable. Check access or reload.";
+    put("warning","POS profitability unavailable.");
+    return;
+  }
+  if(!loadProfit){put("warning","POS profitability unavailable.");return;}
+  try {
+    const p=await loadProfit();
+    if(!p.covered){
+      put("warning",p.excluded?"No fully costed receipts. Check catalog costs.":"No completed POS sales this month.");
+      return;
+    }
+    put("gross",money(p.gross));
+    if(p.gross<0)el("gross").classList.add("loss");
+    put("margin",p.margin==null?"":p.margin.toFixed(1)+"% margin");
+    put("net","Net sales "+money(p.net));
+    put("cost","Est. COGS "+money(p.cost));
+    const gap=result?Math.round((p.gross-result.total)*100)/100:null;
+    put("coverage",gap==null?"OPEX comparison pending.":`${money(Math.abs(gap))} ${gap<0?"below":"above"} planned OPEX of ${money(result.total)}`);
+    put("receipts",`${p.covered} of ${p.covered+p.excluded} receipts included · Refunds ${money(p.returns)}`);
+    put("warning",p.excluded?`${p.excluded} ${p.excluded===1?"receipt":"receipts"} excluded · ${money(p.omitted)} · Check ${p.missing.slice(0,2).join(", ")||"sale lines"}`:"All receipts costed");
+    if(p.excluded)el("warning").classList.add("warn");
+    put("excluded",p.missing.length?"Missing costs or quantities: "+p.missing.join(", "):"");
+  } catch {put("warning","POS profitability unavailable. Check access or reload.");}
 }
 
 export function mountPlan(host,initialMonth,api=request,preview=false) {

@@ -234,7 +234,9 @@ function overviewMarkup(data, range="7D", selected=null) {
     [1,"Blocked production","Review","/production"],[2,"Orders due today","View","/orders"]
   ].map(([i,title,action,path])=>{
     const item=data.attention[i], open=item.available && Number(item.value)>0;
-    return `<div class="owner-task ${open?"pending":""}"><span>${title}</span><strong>${item.available?esc(item.value):"—"}</strong>${open?`<a href="${path}">${action} →</a>`:"<span>—</span>"}</div>`;
+    if(!item.available) return `<span>${title} unavailable</span>`;
+    if(!open) return "";
+    return `<a href="${path}" title="${action}"><b>${esc(item.value)}</b> ${title} →</a>`;
   }).join("");
   const rows = selected ? selected.rows : range==="Today"?data.sales.hourly:range==="30D"?data.sales.monthly:data.sales.rows;
   const activity=(data.activity||[]).map(e=>{
@@ -244,15 +246,16 @@ function overviewMarkup(data, range="7D", selected=null) {
   const canInquire=document.querySelector('.sidebar a[href="/inquiries"]');
   return `<div class="ov2-shell owner-home">
    <header><h1>Overview</h1><span>${date}</span><div><a class="ov2-open-pos" href="https://trry-pos.vercel.app" target="_blank" rel="noreferrer">Open POS ↗</a>${canInquire?quickLink("+ New inquiry","/inquiries",true):""}</div></header>
-   <section class="owner-stats">${[["Net retail today",data.salesToday],["New inquiries",data.newInquiries],["Active orders",data.activeOrders],["Ready for release",data.readyToRelease]].map(([label,m],i)=>`<div><span>${label}</span><strong>${esc(m.value)}</strong>${!i||!m.available?`<small>${esc(m.note.split(" · ")[0])}</small>`:""}</div>`).join("")}</section>
-   <div data-opex-slot hidden></div>
-   <section class="owner-panel"><h2>Today’s priorities</h2>${priorities}</section>
+   <div data-opex-slot><strong>Net retail today · ${esc(data.salesToday.value)}</strong></div>
+   <section class="owner-actions"><h2>Needs attention</h2>${data.status==="loading"?"Loading…":priorities||"All clear"}</section>
    <div class="owner-bottom"><section class="owner-panel"><header><h2>Net retail sales</h2><div>${["Today","7D","30D"].map(key=>`<button type="button" data-sales-range="${key}" aria-pressed="${range===key}">${key}</button>`).join("")}</div></header>
    ${data.sales.currentMonth ? `<label style="display:inline-flex;align-items:center;gap:8px;font-size:12px;margin-top:8px">Month <input type="month" data-history-month min="2026-12" max="${esc(data.sales.currentMonth)}" value="${esc(selected?.month || "")}"></label>` : ""}
    <span data-history-status role="status"></span>
    ${receiptSummary(selected?.summary || data.sales.periods?.[range], selected || data.sales.available)}
    ${lineChart(rows||[],Boolean((selected || data.sales.available) && rows?.length))}${range==="Today"?"<small>Four-hour intervals · Philippine time</small>":""}</section>
-   <section class="owner-panel"><h2>Recent activity</h2>${activity||`<p>${data.status==="loading"?"Loading…":!data.sales.available||!data.newInquiries.available?"Activity unavailable":"No recent activity"}</p>`}</section></div>
+   <section class="owner-panel owner-ops"><h2>Operations</h2>
+   ${[["Active orders",data.activeOrders],["Ready for release",data.readyToRelease],["New inquiries",data.newInquiries]].map(([label,m])=>`<div class="ops-count"><span>${label}</span><strong>${esc(m.value)}</strong></div>`).join("")}
+   <details><summary>Recent activity</summary>${activity||`<p>${data.status==="loading"?"Loading…":!data.sales.available||!data.newInquiries.available?"Activity unavailable":"No recent activity"}</p>`}</details></section></div>
   </div>`;
 }
 
@@ -373,6 +376,7 @@ async function loadOverviewInto(page) {
   const data = await getOverviewData();
   if (!page.isConnected || page.dataset.overviewV2Mounted !== "true") return;
   const summary = document.createElement("div");
+  summary.textContent="Net retail today · "+data.salesToday.value;
   function draw(range, selected) {
     page.innerHTML = overviewMarkup(data, range, selected);
     page.querySelector("[data-opex-slot]")?.replaceWith(summary);
@@ -381,8 +385,8 @@ async function loadOverviewInto(page) {
   if (summary.isConnected && data.sales?.currentMonth) {
     import("./opexPanel.js").then(({mountSummary}) =>
       mountSummary(summary, data.sales.currentMonth + "-01", undefined, getPosProfit,
-        data.sales.available && data.sales.periods?.Today?.historyOK ? data.sales.periods.Today.net : null)
-    ).catch(() => {summary.textContent="Operating expenses unavailable.";});
+        data.sales.available && data.sales.periods?.Today?.historyOK ? data.sales.periods.Today.net : null, data.salesToday)
+    ).catch(() => {summary.textContent+=" · Operating expenses unavailable.";});
   }
   let revision = 0;
   page.addEventListener("change", async event => {

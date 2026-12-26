@@ -27,16 +27,29 @@ assert.equal(estimate({...draft,categories:[]},transport(75)).total,75);
 console.log("Loan separation, custom categories, archive and POS overlap passed");
 
 const {mountSummary}=await import("data:text/javascript;base64,"+Buffer.from(source.replace(/^import .*;$/m,"")).toString("base64"));
-const checkSummary=async result=>{
-  const note={},tiles=[{},{},{}];
-  const root={querySelector:()=>note,querySelectorAll:selector=>{assert.equal(selector,'section[aria-label="Operating expenses"] strong');return tiles;}};
-  await mountSummary({attachShadow:()=>root},"2027-01-01",async()=>result);
+const checkSummary=async (result,today=null,profit=null)=>{
+  const nodes=new Map();
+  const root={querySelector(selector){
+    assert.ok(this.innerHTML.includes(selector.replace(/^\[|\]$/g,"")),selector);
+    if(!nodes.has(selector)) nodes.set(selector,{classList:{add(){}}});
+    return nodes.get(selector);
+  }};
+  await mountSummary({attachShadow:()=>root},"2027-01-01",async()=>result,profit,today);
   assert.match(root.innerHTML,/href="\/opex"/);
   assert.doesNotMatch(root.innerHTML,/<(form|input|select|button)\b/);
-  return {note,tiles};
+  return {note:root.querySelector('[role="status"]'),read:key=>root.querySelector('[data-'+key+']').textContent};
 };
-const view=await checkSummary({plan:draft,stats:transport(75)});
-assert.deepEqual(view.tiles.map(t=>t.textContent),["₱2,200","₱220","₱270"]);
+const view=await checkSummary({plan:draft,stats:transport(75)},240,async()=>({
+  covered:2,excluded:1,missing:["ACC"],net:5000,cost:2500,gross:2500,margin:50,returns:0,omitted:100
+}));
+assert.match(view.read("plan"),/₱2,200/);
+assert.match(view.read("break"),/₱220/);
+assert.match(view.read("target"),/₱270/);
+assert.equal(view.read("gap"),"₱30 to go");
+assert.equal(view.read("sales"),"₱240");
+assert.equal(view.read("gross"),"₱2,500");
+assert.match(view.read("warning"),/ACC/);
+assert.match(view.read("coverage"),/₱300 above/);
 assert.match((await checkSummary({plan:null,stats})).note.textContent,/No monthly budget/);
 assert.match((await checkSummary({plan,stats:null})).note.textContent,/paused/);
 console.log("Read-only summary, link and missing data states passed");
