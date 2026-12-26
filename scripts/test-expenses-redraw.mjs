@@ -53,5 +53,18 @@ assert.equal(draw(root,"open","second-owner"),false);
 assert.notEqual(form(),original);
 assert.equal(form().margin,undefined);
 assert.equal(draw(root,"open",null),false);
-assert.match(source,/if\(!keptExpenses && currentRoute==="Expenses"/);
+assert.ok(source.includes('if(!keptExpenses && ["Expenses", "OPEX"].includes(currentRoute)'));
+assert.ok(source.includes('[actorId, adminUser.role, currentRoute, location.search]'));
+const router=source.slice(source.indexOf("function getRoutePath()"),source.indexOf("function navigateTo(path)"));
+for(const [pathname,search,allowed,expected] of [
+  ["/expenses","",true,"/expenses"],["/opex","",true,"/opex"],
+  ["/expenses","?budget=1",true,"/opex"],["/opex","",false,"/overview"],
+  ["/expenses","?budget=1",false,"/overview"]
+]){
+  const location={pathname,search};
+  assert.equal(vm.runInNewContext(router+";getRoutePath()",{
+    window:{location},location,URLSearchParams,legacyOrderDashboardPath:"/legacy",
+    defaultRoutePath:"/overview",canViewExpenses:()=>allowed,routes:{"/expenses":"Expenses","/opex":"OPEX"}
+  }),expected);
+}
 console.log("Expenses redraw and account isolation passed");
