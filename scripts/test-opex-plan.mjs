@@ -48,7 +48,7 @@ assert.match(view.read("target"),/₱270/);
 assert.equal(view.read("gap"),"₱30 to go");
 assert.equal(view.read("sales"),"₱240");
 assert.equal(view.read("gross"),"₱2,500");
-assert.match(view.read("warning"),/ACC/);
+assert.match(view.read("excluded"),/ACC/);
 assert.match(view.read("coverage"),/₱300 above/);
 assert.match((await checkSummary({plan:null,stats})).note.textContent,/No monthly budget/);
 assert.match((await checkSummary({plan,stats:null})).note.textContent,/paused/);

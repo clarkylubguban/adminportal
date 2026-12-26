@@ -115,15 +115,15 @@ export async function mountSummary(host,month,api=request,loadProfit=null,today=
       <p role="status">Loading budget…</p>
       <details><summary>Target details</summary><div data-plan></div><div><a href="/opex">Manage budget →</a></div></details>
     </section>
-    <section aria-label="POS profitability">
-      <header><h2>Est. POS gross profit</h2><small>${date} · Month to date</small></header>
+    <section aria-label="Retail profitability">
+      <header><h2>Est. retail gross profit</h2><small>${date} · Month to date</small></header>
       <div class="amount"><strong data-gross>—</strong><b data-margin></b></div>
       <div class="line"><span data-net></span><span data-cost></span></div>
       <p data-coverage></p>
       <small data-warning role="status">Checking receipt costs…</small>
       <details><summary>Profit details</summary>
         <div data-receipts></div><div data-excluded></div>
-        <div>Current catalog costs. Refunds deducted without stock recovery. Excludes imported sales and manufacturing. The comparison uses full-month planned OPEX.</div>
+        <div>Current catalog costs. Refunds deducted without stock recovery. Only costed retail sales enter profit and margin. Manufacturing excluded. The comparison uses full-month planned OPEX.</div>
       </details>
     </section>
   </div>`;
@@ -156,28 +156,38 @@ export async function mountSummary(host,month,api=request,loadProfit=null,today=
     }
   } catch {
     note.textContent="Budget unavailable. Check access or reload.";
-    put("warning","POS profitability unavailable.");
+    put("warning","Retail profitability unavailable.");
     return;
   }
-  if(!loadProfit){put("warning","POS profitability unavailable.");return;}
+  if(!loadProfit){put("warning","Retail profitability unavailable.");return;}
   try {
     const p=await loadProfit();
-    if(!p.covered){
-      put("warning",p.excluded?"No fully costed receipts. Check catalog costs.":"No completed POS sales this month.");
+    const unavailable=p.total===null;
+    put("net",unavailable?"Retail history unavailable":"Net retail sales "+money(p.total??p.net));
+    const issues=[];
+    if(unavailable) issues.push("POS only");
+    if(p.catalogMissing) issues.push("Import costs unavailable");
+    if(p.omitted) issues.push(money(p.omitted)+" excluded from profit");
+    if(p.provisional) issues.push(p.provisional+" provisional units");
+    put("warning",issues.join(" · ")||"All sales costed");
+    if(issues.length)el("warning").classList.add("warn");
+    put("receipts",`Costed sales ${money(p.net)} · ${p.covered} of ${p.covered+p.excluded} POS receipts · Refunds ${money(p.returns)}`);
+    put("excluded",[
+      p.imported ? `Imported sales ${money(p.imported)} · Matched ${money(p.matched)} (${p.units} units) · Est. COGS ${money(p.historyCost)}` : "",
+      p.missing.length?"Check POS costs or quantities for "+p.missing.join(", "):""
+    ].filter(Boolean).join(" · "));
+    if(!p.covered && !p.units){
+      put("coverage","No fully costed sales this month.");
       return;
     }
     put("gross",money(p.gross));
     if(p.gross<0)el("gross").classList.add("loss");
     put("margin",p.margin==null?"":p.margin.toFixed(1)+"% margin");
-    put("net","Net sales "+money(p.net));
+
     put("cost","Est. COGS "+money(p.cost));
     const gap=result?Math.round((p.gross-result.total)*100)/100:null;
     put("coverage",gap==null?"OPEX comparison pending.":`${money(Math.abs(gap))} ${gap<0?"below":"above"} planned OPEX of ${money(result.total)}`);
-    put("receipts",`${p.covered} of ${p.covered+p.excluded} receipts included · Refunds ${money(p.returns)}`);
-    put("warning",p.excluded?`${p.excluded} ${p.excluded===1?"receipt":"receipts"} excluded · ${money(p.omitted)} · Check ${p.missing.slice(0,2).join(", ")||"sale lines"}`:"All receipts costed");
-    if(p.excluded)el("warning").classList.add("warn");
-    put("excluded",p.missing.length?"Missing costs or quantities: "+p.missing.join(", "):"");
-  } catch {put("warning","POS profitability unavailable. Check access or reload.");}
+  } catch {put("warning","Retail profitability unavailable. Check access or reload.");}
 }
 
 export function mountPlan(host,initialMonth,api=request,preview=false) {

@@ -54,7 +54,7 @@ async function historyFor(token, first, last) {
   // Each RPC row already contains the extended amount, including all units.
   if (rows.some(r => !r.d || !Number.isFinite(Number(r.amount)))) throw Error("Invalid retail row");
   return rows.filter(r => r.d >= first && r.d <= last).map(r => ({
-    dateKey: r.d, total: Number(r.amount), historical: true,
+    dateKey: r.d, total: Number(r.amount), historical: true, item:r.item, qty:Number(r.qty), provisional:Number(r.provisional||0),
   }));
 }
 
@@ -497,8 +497,48 @@ export async function getPosProfit() {
   const today = manilaDateKey(new Date());
   const token = (await getCurrentAdminAuthSession())?.access_token;
   if (!token) throw Error("Missing session");
-  const [sales, refunds] = await recentSales(token, today.slice(0,7)+"-01", today, true);
-  return posProfit(sales, refunds);
+  const first=today.slice(0,7)+"-01";
+  const [[sales, refunds], history] = await Promise.all([
+    recentSales(token, first, today, true), historyFor(token,first,today).catch(()=>null)
+  ]);
+  const variants=history?.length ? await readPages("product_variants",{
+    select:"id,product_id,unit_cost,products!inner(name,archived_at)",
+    archived_at:"is.null","products.archived_at":"is.null",order:"id.asc"
+  },token).catch(()=>null) : [];
+  return retailProfit(posProfit(sales, refunds),history,variants);
+}
+
+// Only unambiguous catalog names and the owner's confirmed alias.
+// Amounts are extended sales, while unit cost must be multiplied by quantity.
+function retailProfit(pos,history,variants) {
+  const label=value=>String(value||"").trim().toUpperCase().replace(/[ -]+/g," ");
+  const catalog=new Map();
+  for(const v of variants||[]){
+    const name=label(v.products?.name);
+    if(!name) continue;
+    const cost=Math.round(Number(v.unit_cost)*100);
+    const prev=catalog.get(name);
+    const conflict=prev && (prev.id!==v.product_id || prev.cost!==cost);
+    catalog.set(name,{id:v.product_id,cost:conflict || !Number.isSafeInteger(cost) || cost<=0 ? null : cost});
+  }
+  let imported=0, matched=0, costs=0, units=0, provisional=0;
+  for(const row of history||[]){
+    const amount=Math.round(row.total*100);
+    imported+=amount;
+    provisional+=row.provisional||0;
+    const name=label(row.item);
+    const cost=catalog.get(name==="BOXTEE 490"?"TRRY 490":name)?.cost;
+    if(!cost || !Number.isSafeInteger(row.qty) || row.qty<=0) continue;
+    matched+=amount;
+    costs+=cost*row.qty;
+    units+=row.qty;
+  }
+  const net=Math.round(pos.net*100)+matched, cost=Math.round(pos.cost*100)+costs;
+  const omitted=Math.round(pos.omitted*100)+imported-matched;
+  return {...pos,net:net/100,cost:cost/100,gross:(net-cost)/100,margin:net>0?(net-cost)*100/net:null,
+    total:history===null?null:(net+omitted)/100,omitted:omitted/100,
+    units,provisional,imported:imported/100,matched:matched/100,historyCost:costs/100,
+    catalogMissing:variants===null};
 }
 
 function posProfit(sales, refunds) {
