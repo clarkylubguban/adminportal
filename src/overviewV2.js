@@ -107,7 +107,7 @@ function lineChart(rows, available) {
   const innerH = height - top - bottom;
   const maxValue = Math.max(...normalized.map((row) => Number(row.value) || 0), 1);
   const max = maxValue * 1.12;
-  const min = 0;
+  const min = Math.min(0, ...normalized.map(row => Number(row.value) || 0)) * 1.12;
   const step = normalized.length > 1 ? innerW / (normalized.length - 1) : 0;
   const points = normalized.map((row, index) => {
     const value = Number(row.value) || 0;
@@ -123,7 +123,7 @@ function lineChart(rows, available) {
       <text class="ov2-chart-value" x="${point.x}" y="${Math.max(12, point.y - 10)}" text-anchor="middle">${esc(formatCompactMoney(point.value))}</text>
       <text class="ov2-chart-day" x="${point.x}" y="143" text-anchor="middle">${esc(point.day)}</text>
     </g>`).join("");
-  return `<svg class="ov2-line-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="POS sales trend">
+  return `<svg class="ov2-line-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="POS net sales trend">
     ${grids}
     <path class="ov2-chart-line" d="${path}" />
     ${labels}
@@ -230,9 +230,9 @@ function overviewMarkup(data, range="7D") {
   const canInquire=document.querySelector('.sidebar a[href="/inquiries"]');
   return `<div class="ov2-shell owner-home">
    <header><h1>Overview</h1><span>${date}</span><div><a class="ov2-open-pos" href="https://trry-pos.vercel.app" target="_blank" rel="noreferrer">Open POS ↗</a>${canInquire?quickLink("+ New inquiry","/inquiries",true):""}</div></header>
-   <section class="owner-stats">${[["Sales today",data.salesToday],["New inquiries",data.newInquiries],["Active orders",data.activeOrders],["Ready for release",data.readyToRelease]].map(([label,m],i)=>`<div><span>${label}</span><strong>${esc(m.value)}</strong>${!i||!m.available?`<small>${esc(m.note.split(" · ")[0])}</small>`:""}</div>`).join("")}</section>
+   <section class="owner-stats">${[["Net sales today",data.salesToday],["New inquiries",data.newInquiries],["Active orders",data.activeOrders],["Ready for release",data.readyToRelease]].map(([label,m],i)=>`<div><span>${label}</span><strong>${esc(m.value)}</strong>${!i||!m.available?`<small>${esc(m.note.split(" · ")[0])}</small>`:""}</div>`).join("")}</section>
    <section class="owner-panel"><h2>Today’s priorities</h2>${priorities}</section>
-   <div class="owner-bottom"><section class="owner-panel"><header><h2>Sales performance</h2><div>${["Today","7D","30D"].map(key=>`<button type="button" data-sales-range="${key}" aria-pressed="${range===key}">${key}</button>`).join("")}</div></header>
+   <div class="owner-bottom"><section class="owner-panel"><header><h2>Net sales performance</h2><div>${["Today","7D","30D"].map(key=>`<button type="button" data-sales-range="${key}" aria-pressed="${range===key}">${key}</button>`).join("")}</div></header>
    ${lineChart(rows||[],Boolean(data.sales.available && rows?.length))}${range==="Today"?"<small>Four-hour intervals · Philippine time</small>":""}</section>
    <section class="owner-panel"><h2>Recent activity</h2>${activity||`<p>${data.status==="loading"?"Loading…":!data.sales.available||!data.newInquiries.available?"Activity unavailable":"No recent activity"}</p>`}</section></div>
   </div>`;
@@ -262,7 +262,7 @@ function analyticsMarkup(data) {
       </header>
 
       <section class="ov2-kpi-grid" aria-label="Today KPIs">
-        ${metricCard("SALES TODAY", data.salesToday)}
+        ${metricCard("NET SALES TODAY", data.salesToday)}
         ${metricCard("NEW INQUIRIES", data.newInquiries)}
         ${metricCard("ACTIVE ORDERS", data.activeOrders)}
         ${metricCard("READY TO RELEASE", data.readyToRelease)}
@@ -289,7 +289,7 @@ function analyticsMarkup(data) {
       <section class="ov2-two-col ov2-performance-row">
         <article class="ov2-card ov2-sales-card">
           <div class="ov2-section-head">
-            <div><h2>Sales performance</h2><p>POS sales · last 7 days</p></div>
+            <div><h2>Net sales performance</h2><p>POS net sales · last 7 days</p></div>
             <a href="/overview">Back to Overview</a>
           </div>
           <div class="ov2-chart-summary">

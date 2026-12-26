@@ -11,19 +11,38 @@ const ACTIVE_ORDER_BLOCKLIST = new Set(["completed", "cancelled", "canceled", "v
 const ACTIVE_PRODUCTION_STAGES = new Set(["printing", "embroidery", "screen_printing", "in_production", "qc", "qc_finishing"]);
 const READY_PRODUCTION_STAGES = new Set(["ready", "ready_for_fulfillment"]);
 
-async function recentSales(token) {
-  const start = dayKeys(30)[29] + "T00:00:00+08:00";
+async function readPages(table, params, token) {
   const rows = [];
   for (;;) {
-    const batch = await readSupabaseTableWithAuth("sales", {
-      select: "id,total,status,created_at,completed_at",
-      or: "(completed_at.gte." + start + ",and(completed_at.is.null,created_at.gte." + start + "))",
-      order: "completed_at.desc.nullslast,id.desc",
-      limit:"500", offset:String(rows.length)
+    const batch = await readSupabaseTableWithAuth(table, {
+      ...params, limit: "500", offset: String(rows.length),
     }, token);
     rows.push(...batch);
     if (batch.length < 500) return rows;
   }
+}
+
+async function recentSales(token) {
+  const start = dayKeys(30)[29] + "T00:00:00+08:00";
+  // Include refunds processed in this window even when the sale predates it.
+  // Fail both reads together so unavailable refunds cannot look like zero.
+  return Promise.all([
+    readPages("sales", {
+      select: "id,total,status,created_at,completed_at",
+      archived_at: "is.null",
+      or: "(completed_at.gte." + start + ",and(completed_at.is.null,created_at.gte." + start + "))",
+      order: "completed_at.desc.nullslast,id.desc",
+    }, token),
+    readPages("payment_reversals", {
+      select: "id,amount,created_at,sales!inner(status,archived_at)",
+      reversal_type: "eq.RETURN",
+      status: "eq.COMPLETED",
+      "sales.status": "eq.COMPLETED",
+      "sales.archived_at": "is.null",
+      created_at: "gte." + start,
+      order: "created_at.desc,id.desc",
+    }, token),
+  ]);
 }
 
 export async function getAdminOverviewSnapshot() {
@@ -59,7 +78,7 @@ export async function getAdminOverviewSnapshot() {
   const inventoryAvailable = inventoryResult.status === "fulfilled" && inventoryResult.value?.status !== "error";
   const purchasingAvailable = purchasingResult.status === "fulfilled" && purchasingResult.value?.status !== "error";
 
-  const sales = salesAvailable && Array.isArray(salesResult.value) ? salesResult.value : [];
+  const [sales, refunds] = salesAvailable ? salesResult.value : [[], []];
   const orders = ordersAvailable && Array.isArray(ordersResult.value) ? ordersResult.value : [];
   const inquiries = inquiriesAvailable && Array.isArray(inquiriesResult.value) ? inquiriesResult.value : [];
   const inventoryRows = inventoryAvailable && Array.isArray(inventoryResult.value?.rows) ? inventoryResult.value.rows : [];
@@ -70,20 +89,24 @@ export async function getAdminOverviewSnapshot() {
   const previous7 = dayKeys(14).slice(7);
   const last30 = new Set(dayKeys(30));
   const completedSales = sales.filter((sale) => key(sale.status) === "completed");
-  const salesByDate = sumSalesByDate(completedSales);
+  const netEvents = completedSales.concat(refunds.map(refund => ({
+    created_at: refund.created_at, total: -number(refund.amount), isRefund: true,
+  })));
+  const salesByDate = sumSalesByDate(netEvents);
   const salesTodayTotal = salesByDate.get(today)?.total ?? 0;
   const salesTodayCount = salesByDate.get(today)?.count ?? 0;
-  const salesTodayAov = salesTodayCount ? salesTodayTotal / salesTodayCount : 0;
+  const salesTodayAov = salesTodayCount ? salesByDate.get(today).gross / salesTodayCount : 0;
   const weekTotal = sumDayTotals(last7, salesByDate);
   const previousWeekTotal = sumDayTotals(previous7, salesByDate);
   const activity = [
+    ...refunds.map(r => ({ at:r.created_at, label:"POS refund · " + formatMoney(r.amount) })),
     ...completedSales.map(s => ({ at:s.completed_at || s.created_at, label:"POS sale · " + formatMoney(s.total) })),
     ...inquiries.map(i => ({ at:i.created_at, label:"New inquiry" })),
     ...inquiries.map(i => ({ at:i.quote_sent_at, label:"Quote sent" }))
   ].filter(e => e.at && Number.isFinite(Date.parse(e.at)))
     .sort((a,b) => Date.parse(b.at)-Date.parse(a.at)).slice(0,4);
   const hourly = Array.from({length:6},(_,i)=>({day:String(i*4).padStart(2,"0")+":00", value:0}));
-  for (const sale of completedSales) {
+  for (const sale of netEvents) {
     const stamp = sale.completed_at || sale.created_at;
     if (manilaDateKey(stamp) === today) hourly[Math.floor(((new Date(stamp).getUTCHours()+8)%24)/4)].value += number(sale.total);
   }
@@ -153,7 +176,7 @@ export async function getAdminOverviewSnapshot() {
     sourceStates,
     salesToday: salesAvailable ? {
       value: formatMoney(salesTodayTotal),
-      note: `${formatCount(salesTodayCount, "transaction")} · AOV ${formatMoney(salesTodayAov)}`,
+      note: `${formatCount(salesTodayCount, "transaction")} · Gross AOV ${formatMoney(salesTodayAov)}`,
       tone: "green",
       available: true,
     } : unavailableMetric("green"),
@@ -295,9 +318,12 @@ function sumSalesByDate(rows) {
   rows.forEach((sale) => {
     const date = manilaDateKey(sale.completed_at || sale.created_at);
     if (!date) return;
-    const current = map.get(date) || { total: 0, count: 0 };
+    const current = map.get(date) || { total: 0, gross: 0, count: 0 };
     current.total += number(sale.total);
-    current.count += 1;
+    if (!sale.isRefund) {
+      current.gross += number(sale.total);
+      current.count += 1;
+    }
     map.set(date, current);
   });
   return map;
