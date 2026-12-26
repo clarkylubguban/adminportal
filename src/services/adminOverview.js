@@ -23,20 +23,21 @@ async function readPages(table, params, token) {
   }
 }
 
-async function recentSales(token, first = dayKeys(30)[29], last = manilaDateKey(new Date())) {
+async function recentSales(token, first = dayKeys(30)[29], last = manilaDateKey(new Date()), costed = false) {
   const start = first + "T00:00:00+08:00";
   const end = last + "T23:59:59.999999+08:00";
   // Include refunds processed in this window even when the sale predates it.
   // Fail both reads together so unavailable refunds cannot look like zero.
   return Promise.all([
     readPages("sales", {
-      select: "id,total,status,created_at,completed_at",
+      select: "id,total,status,created_at,completed_at" +
+        (costed ? ",sale_lines(quantity,product_name_snapshot,product_variants(unit_cost))" : ""),
       archived_at: "is.null",
       or: `(and(completed_at.gte.${start},completed_at.lte.${end}),and(completed_at.is.null,created_at.gte.${start},created_at.lte.${end}))`,
       order: "completed_at.desc.nullslast,id.desc",
     }, token),
     readPages("payment_reversals", {
-      select: "id,amount,created_at,sales!inner(status,archived_at)",
+      select: "id,amount,created_at,sales!inner(status,archived_at)" + (costed ? ",sale_id" : ""),
       reversal_type: "eq.RETURN",
       status: "eq.COMPLETED",
       "sales.status": "eq.COMPLETED",
@@ -488,4 +489,52 @@ function percentChange(current, previous) {
   }
   if (current > 0) return "NEW";
   return "0.0%";
+}
+
+// Current catalog costs approximate cost at sale. No stock recovery is
+// assumed on refunds because older reversals may lack return lines.
+export async function getPosProfit() {
+  const today = manilaDateKey(new Date());
+  const token = (await getCurrentAdminAuthSession())?.access_token;
+  if (!token) throw Error("Missing session");
+  const [sales, refunds] = await recentSales(token, today.slice(0,7)+"-01", today, true);
+  return posProfit(sales, refunds);
+}
+
+function posProfit(sales, refunds) {
+  const cents = value => {
+    if (value == null || value === "" || !Number.isFinite(+value) || +value < 0) throw Error("Invalid amount");
+    return Math.round(+value * 100);
+  };
+  const excluded = new Set(), missing = new Set();
+  let revenue = 0, cost = 0, covered = 0, omitted = 0, returns = 0;
+  for (const sale of sales) {
+    if (key(sale.status) !== "completed") continue;
+    const lines = sale.sale_lines;
+    let complete = Boolean(lines?.length), subtotal = 0;
+    for (const line of lines || []) {
+      const unit = line.product_variants?.unit_cost;
+      if (!(+unit > 0 && Number.isInteger(+line.quantity) && +line.quantity > 0)) {
+        complete = false;
+        missing.add(line.product_name_snapshot || "Unknown item");
+      } else subtotal += cents(unit) * +line.quantity;
+    }
+    if (!complete) {
+      excluded.add(sale.id);
+      omitted += cents(sale.total);
+      continue;
+    }
+    covered++;
+    revenue += cents(sale.total);
+    cost += subtotal;
+  }
+  for (const refund of refunds) {
+    if (!refund.sale_id) throw Error("Unlinked refund");
+    if (excluded.has(refund.sale_id)) omitted -= cents(refund.amount);
+    else returns += cents(refund.amount);
+  }
+  const net = revenue - returns, gross = net - cost;
+  return {net:net/100, cost:cost/100, gross:gross/100, returns:returns/100,
+    margin:net>0 ? gross*100/net : null, covered, excluded:excluded.size,
+    omitted:omitted/100, missing:[...missing]};
 }
