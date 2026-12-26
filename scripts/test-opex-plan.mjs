@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 const source = readFileSync(new URL("../src/opexPanel.js", import.meta.url),"utf8");
-const {estimate,normalize} = await import("data:text/javascript;base64,"+Buffer.from(source.replace(/^import .*;$/m,"")).toString("base64"));
+const {estimate,normalize,dailyPerformance} = await import("data:text/javascript;base64,"+Buffer.from(source.replace(/^import .*;$/m,"")).toString("base64"));
 const plan={rent:500,payroll:1000,power:200,internet:100,software:100,utilities:100,days:20,margin:50};
 const stats={approved:100,excluded:100,pending:200};
 assert.deepEqual(estimate(plan,stats),{recurring:2000,extras:100,total:2100,monthly:4200,daily:210,cashDaily:210,cashMonthly:4200});
@@ -40,3 +40,19 @@ assert.deepEqual(view.tiles.map(t=>t.textContent),["₱2,200","₱220","₱270"]
 assert.match((await checkSummary({plan:null,stats})).note.textContent,/No monthly budget/);
 assert.match((await checkSummary({plan,stats:null})).note.textContent,/paused/);
 console.log("Read-only summary, link and missing data states passed");
+
+
+const monthly={categories:[{name:"Operating budget",amount:79537,match:""}],days:30,loan:4850,margin:50};
+const targets=estimate(monthly,{approved:0});
+assert.equal(targets.daily,5303);
+assert.equal(targets.cashDaily,5626);
+assert.equal(estimate({...monthly,margin:45.8},{approved:0}).cashDaily,6142);
+assert.equal(dailyPerformance(4250,targets).gap,-1376);
+assert.equal(dailyPerformance(5303,targets).status,"Break-even reached");
+assert.equal(dailyPerformance(5625.99,targets).percent,99.9);
+assert.equal(dailyPerformance(5626,targets).gap,0);
+assert.deepEqual(dailyPerformance(34128,targets),{status:"Target reached",progress:100,percent:606.6,gap:28502});
+assert.equal(dailyPerformance(-100,targets).progress,0);
+assert.equal(dailyPerformance(null,targets),null);
+assert.equal(dailyPerformance(50,{cashDaily:0}),null);
+console.log("Daily sales targets, refunds, missing data and thresholds passed");
