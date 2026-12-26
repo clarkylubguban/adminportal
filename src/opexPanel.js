@@ -1,19 +1,42 @@
 import { executeSupabaseRpcWithAuth, getCurrentAdminAuthSession } from "./lib/supabaseClient.js";
 
-const fields = {
-  rent:"Rent", payroll:"Salaries", power:"Electricity", internet:"Internet",
-  software:"Subscriptions", utilities:"Other utilities", days:"Operating days", margin:"Margin (%)"
-};
-const fixed = Object.keys(fields).slice(0,6);
-const money = n => n == null ? "—" : "₱"+n.toLocaleString("en-PH",{maximumFractionDigits:2});
-export function estimate(plan, stats) {
-  if (!plan || Object.keys(fields).some(k => !Number.isFinite(plan[k]) || plan[k]<0 || plan[k]>99999999)
-      || plan.margin < .01 || plan.margin>100 || !Number.isInteger(plan.days) || plan.days<1 || plan.days>31) return null;
-  const recurring = fixed.reduce((sum,k)=>sum+Math.round(plan[k]*100),0)/100;
-  if (!stats) return {recurring};
-  const total = Math.round((recurring + Number(stats.approved))*100)/100;
-  const monthly = total*100/plan.margin;
-  return {recurring,total,monthly:Math.ceil(monthly-1e-8),daily:Math.ceil(monthly/plan.days-1e-8)};
+const fields={rent:"Rent",payroll:"Salaries",power:"Electricity",internet:"Internet",software:"Subscriptions",utilities:"Other utilities"};
+const links={"":"No POS link","exp-cat-trans":"Transportation","exp-cat-office":"Office","exp-cat-meal":"Meals","exp-cat-clean":"Cleaning","exp-cat-repair":"Repairs"};
+const money=n=>n==null?"—":(n<0?"−₱":"₱")+Math.abs(n).toLocaleString("en-PH",{maximumFractionDigits:2});
+const cents=n=>Math.round(n*100);
+const valid=n=>Number.isFinite(n)&&n>=0&&n<=99999999&&cents(n)/100===n;
+export function normalize(plan) {
+  if(plan?.categories) return plan;
+  const categories=Object.entries(fields).map(([key,name])=>({name,amount:plan?.[key]??0,match:""}));
+  categories.push({name:"Fuel",amount:0,match:"exp-cat-trans"});
+  return {categories,loan:0,days:plan?.days??30,margin:plan?.margin??null};
+}
+export function estimate(plan,stats) {
+  if(!plan) return null;
+  const {categories,loan,margin,days}=normalize(plan);
+  if(!valid(loan)||!valid(margin)||margin<=0||margin>100||!Number.isInteger(days)||days<1||days>31) return null;
+  const names=new Set(), linked=new Set();
+  let fixed=0,covered=0;
+  for(const row of categories) {
+    const key=row.name.trim().toLowerCase();
+    if(!key||key.length>60||names.has(key)||!valid(row.amount)||!Object.hasOwn(links,row.match)) return null;
+    names.add(key);
+    fixed+=cents(row.amount);
+    if(row.match){
+      if(linked.has(row.match)) return null;
+      linked.add(row.match);
+      covered+=Math.min(cents(row.amount),cents(stats?.byCategory?.[row.match]??0));
+    }
+  }
+  const recurring=fixed/100;
+  if(!stats) return {recurring};
+  const extras=cents(stats.approved)-covered;
+  if(extras<0||!Number.isFinite(extras)) return null;
+  const operating=fixed+extras, cash=operating+cents(loan);
+  // Whole-peso targets rounded up, with loan servicing only in the cash target.
+  const target=(amount,count=1)=>Math.ceil(amount*100/(cents(margin)*count));
+  return {recurring,extras:extras/100,total:operating/100,monthly:target(operating),
+    daily:target(operating,days),cashDaily:target(cash,days),cashMonthly:target(cash)};
 }
 async function request(month, plan=null, revision=null) {
   const token = (await getCurrentAdminAuthSession())?.access_token;
@@ -34,64 +57,110 @@ details{border-top:1px solid #e4e9e6}input,select,button{font:inherit;padding:9p
 input{display:block;width:100%;margin-top:4px;font-size:16px}button{background:#173d30;color:white;cursor:pointer;padding:10px 16px}button:disabled{opacity:.6}
 a{color:#185d42}p{margin:8px 0 14px}fieldset{border:0;margin:0;padding:0;min-width:0}
 @media(max-width:510px){section{padding:12px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.grid>div{padding:8px}}
+.row{display:grid;grid-template-columns:2fr 1fr 1.4fr auto;gap:8px;align-items:end;margin-bottom:9px}
+.row select,.row input{min-width:0;width:100%;height:40px;font-size:14px;margin:0}
+.row label{min-width:0}.light{color:#17533d;background:#edf4ef;border:0}
+.row button{height:40px;padding:0 12px}.row[hidden]{display:none}
+@media(max-width:620px){.row{grid-template-columns:1.4fr 1fr;border-bottom:1px solid #eee;padding-bottom:10px}}
 `;
 
-export function mountPlan(host, initialMonth, api=request, preview=false) {
+export function mountPlan(host,initialMonth,api=request,preview=false) {
   const root=host.attachShadow({mode:"open"});
-  let seq=0;
   const next=new Date(initialMonth+"T00:00:00Z");
   next.setUTCMonth(next.getUTCMonth()+1);
   const months=[initialMonth,next.toISOString().slice(0,10)];
   const label=d=>new Date(d+"T00:00:00Z").toLocaleDateString("en-PH",{month:"long",year:"numeric",timeZone:"UTC"});
-  async function load(month, saved=null) {
-    const id=++seq;
+  async function load(month,saved=null){
     let record;
-    try { record=saved || await api(month); }
-    catch {
-      if(id===seq) root.innerHTML='<small>Operating expenses unavailable. Check access or reload.</small>';
-      return;
-    }
-    if(id!==seq) return;
-    const {stats,plan}=record;
+    try {record=saved||await api(month);}
+    catch {root.innerHTML="<small>Operating expenses unavailable. Check access or reload.</small>";return;}
+    const plan=normalize(record.plan), stats=record.stats;
+    const inputs=[["loan","Monthly loan payment"],["days","Operating days"],["margin","Planning margin (%)"]];
+    const options=Object.entries(links).map(([key,name])=>`<option value="${key}">${name}</option>`).join("");
     root.innerHTML=`<style>${styles}</style><section>
     <header><h2>Operating expenses</h2><select aria-label="Budget month">${months.map(d=>`<option value="${d}" ${d===month?"selected":""}>${label(d)}</option>`).join("")}</select></header>
-    <div class="grid">${["Recurring budget","Approved extras","Planned OPEX","Daily sales target"].map(l=>`<div><small>${l}</small><strong>—</strong></div>`).join("")}</div>
+    <div class="grid">${["Planned OPEX","Loan payment","Daily break-even","Daily incl. loan"].map(l=>`<div><small>${l}</small><strong>—</strong></div>`).join("")}</div>
     <small id="goal"></small>
-    <p>${stats ? `Pending review ${money(stats.pending)} · Excluded ${money(stats.excluded)}` : "POS expenses unavailable. Combined targets are paused."}
-    ${preview?"":'<a href="/expenses">Review expenses</a>'}</p>
-    <details ${preview||!plan?"open":""}><summary>${plan?"Edit recurring budget":"Set monthly budget"}</summary>
-    <form><fieldset><div class="grid">${Object.entries(fields).map(([k,title])=>`<label>${title}<input required type="number" name="${k}" value="${plan?.[k]??""}" min="${k==="days"?1:k==="margin"?0.01:0}" max="${k==="days"?31:k==="margin"?100:99999999}" step="${k==="days"?1:0.01}"></label>`).join("")}</div>
-    <p>Use gross margin after variable costs for planning. Approved supplies, transport, meals, repairs, cleaning, office and delivery expenses add to this budget once. Exclude these from recurring amounts. Utilities, packaging, emergency and other POS entries stay separate.</p>
-    <footer><small>Applies from ${label(month)} until replaced. No cash is moved.</small>
-    <button type="${preview?"reset":"submit"}">${preview?"Reset estimates":"Save budget"}</button></footer></fieldset></form></details>
-    <small role="status">${preview?"Preview only · changes stay on this screen":saved?"Budget saved":""}</small></section>`;
-    const form=root.querySelector("form"), select=root.querySelector("select"), status=root.querySelector('[role="status"]');
-    const read=()=>Object.fromEntries(Object.keys(fields).map(k=>[k,form.elements.namedItem(k).valueAsNumber]));
-    function render() {
-      const values=read(), result=estimate(values,stats);
-      const amounts=[result?.recurring,stats?.approved,result?.total,result?.daily];
-      root.querySelectorAll("strong").forEach((el,i)=>el.textContent=money(amounts[i]));
-      root.querySelector("#goal").textContent=result?.monthly!=null ?
-        "Estimated monthly break-even "+money(result.monthly)+" at "+values.margin+"% over "+values.days+" days. Includes approved extras to date." : "Enter a full budget and margin to estimate break-even.";
-    }
-    render();
+    <p id="pos"></p>
+    <details><summary>What would be left?</summary>
+    <label>Expected monthly sales (optional)<input type="number" min="0" step="0.01" placeholder="Enter monthly sales" id="scenario"></label>
+    <p id="remaining" aria-live="polite"></p></details>
+    <details ${preview||!record.plan?"open":""}><summary>Edit monthly budget</summary>
+    <form><fieldset><div id="rows"></div>
+    <footer><button type="button" id="add" class="light">+ Add category</button><button type="button" class="light" id="undo" hidden>Undo archive</button></footer>
+    <p>Link a budget to a POS category once. Only approved spending above that budget adds to the plan. Unlinked approved transport, meals, cleaning, office and repairs are extras. Keep one-time purchases in POS.</p>
+    <div class="grid">${inputs.map(([key,title])=>`<label>${title}<input required type="number" name="${key}" min="${key==="days"?1:key==="margin"?0.01:0}" max="${key==="days"?31:key==="margin"?100:99999999}" step="${key==="days"?1:0.01}"></label>`).join("")}</div>
+    <p>Enter the full loan installment separately. Targets assume the same margin on each sale. Budget changes carry forward until the next saved plan. No cash moves.</p>
+    <footer><small role="status"></small><button>${preview?"Reset preview":"Save budget"}</button></footer>
+    </fieldset></form></details></section>`;
+    const el=q=>root.querySelector(q), form=el("form"),select=el("header select"),status=el('[role="status"]');
+    const pos=el("#pos");
+    pos.textContent=stats?`Approved eligible ${money(stats.approved)} · Pending review ${money(stats.pending)} · Excluded ${money(stats.excluded)}. Delivery, supplies, packaging, utilities and other ambiguous costs stay separate. `:"POS expenses unavailable. Combined targets paused.";
+    if(!preview) pos.insertAdjacentHTML("beforeend",' <a href="/expenses">Review expenses</a>');
     let dirty=false;
-    form.oninput=()=>{dirty=true;render();status.textContent=preview?"Preview only · unsaved":"Unsaved changes";};
-    form.onreset=()=>queueMicrotask(()=>{dirty=false;render();status.textContent="Preview reset";});
-    select.onchange=()=>{
-      if(dirty && !confirm("Discard unsaved changes?")){select.value=month;return;}
-      form.querySelector("fieldset").disabled=select.disabled=true;
-      load(select.value);
+    const archived=[];
+    for(const [key] of inputs) form.elements.namedItem(key).value=plan[key]??"";
+    function add(row){
+      const div=document.createElement("div");
+      div.className="row";
+      div.innerHTML=`<label>Category<input required maxlength="60" class="name" placeholder="Category name"></label>
+        <label>Budget (₱)<input type="number" class="amount" min="0" max="99999999" step=".01" required></label>
+        <label>POS link<select>${options}</select></label><button type="button" class="light">Archive</button>`;
+      div.querySelector(".name").value=row.name;
+      div.querySelector(".amount").value=row.amount;
+      div.querySelector("select").value=row.match;
+      div.querySelector("button").onclick=()=>{
+        div.hidden=true;
+        div.querySelectorAll("input,select").forEach(n=>n.disabled=true);
+        archived.push(div);el("#undo").hidden=false;change();
+      };
+      el("#rows").append(div);
+      return div;
+    }
+    plan.categories.forEach(add);
+    function read(){
+      const categories=Array.from(root.querySelectorAll(".row:not([hidden])"),div=>({
+        name:div.querySelector(".name").value.trim(),amount:div.querySelector(".amount").valueAsNumber,match:div.querySelector("select").value
+      }));
+      return {categories,...Object.fromEntries(inputs.map(([key])=>[key,form.elements.namedItem(key).valueAsNumber]))};
+    }
+    function render(){
+      const values=read(), r=estimate(values,stats);
+      const amounts=[r?.total,valid(values.loan)?values.loan:null,r?.daily,r?.cashDaily];
+      root.querySelectorAll("strong").forEach((box,i)=>box.textContent=money(amounts[i]));
+      el("#goal").textContent=r?.monthly!=null?
+        `Budget ${money(r.recurring)} + extra POS ${money(r.extras)} · Monthly break-even ${money(r.monthly)} · With loan ${money(r.cashMonthly)}`
+        :r?"Budget "+money(r.recurring):"Check amounts, margin and days. Each category name and POS link must be unique.";
+      const sales=el("#scenario").valueAsNumber;
+      el("#remaining").textContent=valid(sales)&&r?.total!=null ?
+        "Estimated surplus after OPEX and loan payments "+money(sales*values.margin/100-r.total-values.loan)+". Before tax, owner withdrawals and other cash needs." :
+        "For planning only. This sales estimate is never saved.";
+      return r;
+    }
+    function change(){dirty=true;render();status.textContent=preview?"Preview only":"Unsaved changes";}
+    el("#scenario").oninput=render;
+    form.oninput=change;
+    el("#add").onclick=()=>{const div=add({name:"",amount:0,match:""});div.querySelector("input").focus();change();};
+    el("#undo").onclick=()=>{
+      const div=archived.pop();div.hidden=false;div.querySelectorAll("input,select").forEach(n=>n.disabled=false);
+      el("#undo").hidden=!archived.length;change();
     };
+    select.onchange=()=>{
+      if(dirty&&!confirm("Discard unsaved changes?")){select.value=month;return;}
+      el("fieldset").disabled=select.disabled=true;load(select.value);
+    };
+    if(preview) form.noValidate=true;
     form.onsubmit=async e=>{
       e.preventDefault();
+      if(preview){load(month);return;}
+      if(!render()){status.textContent="Check inputs and duplicate names or links.";return;}
       const values=read();
-      if(preview || !estimate(values,stats)) return;
-      form.querySelector("fieldset").disabled=select.disabled=true;
-      status.textContent="Saving…";
-      try { const updated=await api(month,values,record.revision);await load(month,updated); }
-      catch {status.textContent="Could not confirm save. Reload and check the latest budget.";form.querySelector("fieldset").disabled=select.disabled=false;}
+      el("fieldset").disabled=select.disabled=true;status.textContent="Saving…";
+      try {await load(month,await api(month,values,record.revision));}
+      catch {status.textContent="Save unconfirmed. Reload to check the latest budget.";el("fieldset").disabled=select.disabled=false;}
     };
+    render();
+    status.textContent=preview?"Preview only":saved?"Budget saved":record.plan?"":"No budget saved yet";
   }
   return load(initialMonth);
 }
