@@ -21,14 +21,17 @@ async function download(record,token){
   setTimeout(()=>URL.revokeObjectURL(link.href),30000);
 }
 
-export function mountStoreExpenses(root,token){
+export function mountStoreExpenses(root,token,showPlan=false){
+  if(showPlan){
+    root.innerHTML='<div class="sx-top"><h1>OPEX</h1></div><div data-budget-panel>Loading monthly budget…</div>';
+    const panel=root.querySelector("[data-budget-panel]");
+    return import("./opexPanel.js")
+      .then(({mountPlan})=>mountPlan(panel,day(Date.now()).slice(0,7)+"-01"))
+      .catch(()=>{panel.textContent="Budget unavailable. Reload to retry.";});
+  }
   const rpc=(op,payload)=>executeSupabaseRpcWithAuth("pos_store_expenses_v1",{op,payload},token());
   root.innerHTML=`<div class="sx-top"><h1>Store expenses</h1><button data-refresh>Refresh</button></div>
     <div class="sx-cards"></div>
-    <details data-budget style="margin:14px 0">
-      <summary style="cursor:pointer;font-weight:600;padding:10px 0">Monthly budget &amp; categories</summary>
-      <div data-budget-panel></div>
-    </details>
     <div class="sx-tools"><input type="search" placeholder="Search expense, reference or cashier" aria-label="Search expenses">
     <select aria-label="Expense status"><option value="">All statuses</option><option value="FOR REVIEW">For review</option>
     <option value="APPROVED">Approved</option><option value="VOIDED">Voided</option><option value="missing">Pending receipt</option></select>
@@ -36,18 +39,6 @@ export function mountStoreExpenses(root,token){
     <p role="status"></p><div class="sx-list"></div><dialog aria-label="Expense details"></dialog>`;
   const $=s=>root.querySelector(s);
   const dialog=$("dialog"),status=$('[role="status"]');
-  const budget=$("[data-budget]"), panel=$("[data-budget-panel]");
-  let mounted=false;
-  budget.ontoggle=async ()=>{
-    if(!budget.open||mounted)return;
-    mounted=true;
-    panel.textContent="Loading monthly budget…";
-    try {
-      const {mountPlan}=await import("./opexPanel.js");
-      await mountPlan(panel,day(Date.now()).slice(0,7)+"-01");
-    } catch {panel.textContent="Budget unavailable. Reload to retry.";}
-  };
-  budget.open=new URLSearchParams(location.search).get("budget")==="1";
   let rows=[],busy=false;
   function draw(){
     const active=rows.filter(e=>e.status!=="VOIDED" && day(e.expenseDate)===day(Date.now()));
@@ -74,7 +65,6 @@ export function mountStoreExpenses(root,token){
         if(page.rows.length<200)break;
       }
       rows=next;draw();status.textContent=message;
-      panel.refreshExpenses?.().catch(()=>{status.textContent="Budget refresh failed. Reload to update targets.";});
     }catch{
       rows=[];$(".sx-list").textContent="";$(".sx-cards").textContent="";
       status.textContent=message+" Could not load expenses. Refresh or check your POS access.";

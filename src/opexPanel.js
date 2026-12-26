@@ -75,7 +75,7 @@ export async function mountSummary(host,month,api=request) {
     <div><small>Planned OPEX · ${date}</small><strong>—</strong></div>
     <div><small>Daily break-even</small><strong>—</strong></div>
     <div><small>Daily incl. loan</small><strong>—</strong></div>
-    <a href="/expenses?budget=1">Manage budget →</a>
+    <a href="/opex">Manage budget →</a>
     <small role="status" style="flex-basis:100%">Loading budget…</small>
   </section>`;
   const note=root.querySelector('[role="status"]');
