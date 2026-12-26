@@ -75,7 +75,8 @@
     "validate:customer-identity-c1": "node scripts/validate-customer-identity-c1.mjs",
     "validate:customer-identity-c2-1": "node scripts/validate-customer-identity-c2-1.mjs",
     "test:customer-identity-c1-ui": "node scripts/test-customer-identity-c1-ui.mjs",
-    "test:customer-identity-c2-2": "node scripts/test-customer-identity-c2-2.mjs"
+    "test:customer-identity-c2-2": "node scripts/test-customer-identity-c2-2.mjs",
+    "test:phase-5a-material-costing": "node scripts/test-phase-5a-material-costing.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.108.2",
