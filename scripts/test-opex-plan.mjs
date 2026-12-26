@@ -25,3 +25,18 @@ assert.equal(estimate(add({name:"Events",amount:80,match:""}),transport(20)).tot
 assert.equal(estimate({...draft,loan:-1},stats),null);
 assert.equal(estimate({...draft,categories:[]},transport(75)).total,75);
 console.log("Loan separation, custom categories, archive and POS overlap passed");
+
+const {mountSummary}=await import("data:text/javascript;base64,"+Buffer.from(source.replace(/^import .*;$/m,"")).toString("base64"));
+const checkSummary=async result=>{
+  const note={},tiles=[{},{},{}];
+  const root={querySelector:()=>note,querySelectorAll:()=>tiles};
+  await mountSummary({attachShadow:()=>root},"2027-01-01",async()=>result);
+  assert.match(root.innerHTML,/href="\/expenses\?budget=1"/);
+  assert.doesNotMatch(root.innerHTML,/<(form|input|select|button)\b/);
+  return {note,tiles};
+};
+const view=await checkSummary({plan:draft,stats:transport(75)});
+assert.deepEqual(view.tiles.map(t=>t.textContent),["₱2,200","₱220","₱270"]);
+assert.match((await checkSummary({plan:null,stats})).note.textContent,/No monthly budget/);
+assert.match((await checkSummary({plan,stats:null})).note.textContent,/paused/);
+console.log("Read-only summary, link and missing data states passed");

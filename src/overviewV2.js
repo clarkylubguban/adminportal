@@ -372,17 +372,16 @@ function getOverviewData() {
 async function loadOverviewInto(page) {
   const data = await getOverviewData();
   if (!page.isConnected || page.dataset.overviewV2Mounted !== "true") return;
-  // Retain the budget editor and any unsaved inputs when switching sales ranges.
-  const editor = document.createElement("div");
+  const summary = document.createElement("div");
   function draw(range, selected) {
     page.innerHTML = overviewMarkup(data, range, selected);
-    page.querySelector("[data-opex-slot]")?.replaceWith(editor);
+    page.querySelector("[data-opex-slot]")?.replaceWith(summary);
   }
   draw();
-  if (editor.isConnected && data.sales?.currentMonth) {
-    import("./opexPanel.js").then(({mountPlan}) =>
-      mountPlan(editor, data.sales.currentMonth + "-01")
-    ).catch(() => {editor.textContent="Operating expenses unavailable.";});
+  if (summary.isConnected && data.sales?.currentMonth) {
+    import("./opexPanel.js").then(({mountSummary}) =>
+      mountSummary(summary, data.sales.currentMonth + "-01")
+    ).catch(() => {summary.textContent="Operating expenses unavailable.";});
   }
   let revision = 0;
   page.addEventListener("change", async event => {
