@@ -8,10 +8,16 @@ globalThis.FormData=class extends Map { constructor(form){ super(Object.entries(
 const rows={admin_users:[{id:"u",role:"owner",is_active:true}],products:[{id:"p",name:"Film",purchasable:true,readiness_status:"READY_FOR_USE"}],
  product_variants:[{id:"v",product_id:"p"}],inventory_locations:[{id:"l",name:"Main"}],
  material_unit_configs:[{variant_id:"v",base_unit:"mm",purchase_unit:"roll",units_per_purchase_unit:100000}],
+ material_cost_balances:[{variant_id:"v",cost_status:"CURRENT",average_cost_per_base_unit:0.03,inventory_value:6000}],
  inventory_balances:[{variant_id:"v",location_id:"l",quantity_on_hand:200000}]};
 const calls=[];
+const receipts=[];
 globalThis.fetch=async(url,options)=>{
  const path=new URL(url).pathname.split('/').at(-1);
+ if(path==="receive_material_stock_total"){
+   receipts.push(JSON.parse(options.body));
+   return Response.json({idempotent_replay:false});
+ }
  if(path==="material_workflow"){
   const {d}=JSON.parse(options.body);
   calls.push(d);
@@ -21,8 +27,8 @@ globalThis.fetch=async(url,options)=>{
 };
 const source=(await readFile(new URL("../src/materials5a.js",import.meta.url),"utf8"))
  .replaceAll('from "./','from "' + new URL("../src/",import.meta.url).href);
-const {state,loadLibrary,handleClick,handleSubmit,displayQty,planForm}=await import('data:text/javascript;base64,'+
- Buffer.from(source+'\nexport {state,loadLibrary,handleClick,handleSubmit,displayQty,planForm}').toString("base64"));
+const {state,loadLibrary,handleClick,handleSubmit,displayQty,planForm,refreshLine,handleLineInput,reviewLine}=await import('data:text/javascript;base64,'+
+ Buffer.from(source+'\nexport {state,loadLibrary,handleClick,handleSubmit,displayQty,planForm,refreshLine,handleLineInput,reviewLine}').toString("base64"));
 state.active=true;
 await loadLibrary();
 assert.equal(displayQty(state.library.materials[0],200000),"2 rolls (200,000 mm)");
@@ -52,3 +58,32 @@ assert.match(panel.innerHTML,/New BOM/);
 await save("plan",{recipe:"r",order:"o",quantity:"2",location:"l"});
 assert.equal(calls.at(-1).kind,"assign");
 console.log("Material workflow form simulation passed.");
+
+assert.match(panel.innerHTML,/data-add-line/);
+const input = {price:{value:"30"},total:{value:""},qty:{value:"2"}};
+const controls = {output:{},small:{},"[type=submit]":{}};
+const draft={key:"draft",variant:"v",qty:"2",price:"30",total:"",mode:"price"};
+state.lines=[draft];
+const lineForm={elements:input,dataset:{purchaseLine:"draft"},querySelector:s=>controls[s]};
+refreshLine(lineForm,draft);
+assert.equal(input.total.value,"6000");
+handleLineInput({target:{closest:()=>lineForm,name:"total",value:"7200"}});
+assert.equal(input.price.value,"36");
+assert.equal(controls["[type=submit]"].disabled,false);
+assert.equal(receipts.length,0);
+assert.match(controls.output.textContent,/33.00\/m/);
+state.modal=null;
+const receive={elements:{purchaseQuantity:{},totalPurchaseCost:{}},closest:()=>receive,
+  dataset:{materialForm:"receive"},querySelector:selector=>selector==="[data-preview]"?null:({classList:{remove(){}}})};
+panel.querySelector=()=>receive;
+reviewLine({preventDefault(){},target:{closest:()=>lineForm}});
+assert.equal(receipts.length,0);
+assert.equal(receive.elements.totalPurchaseCost.value,"7200");
+assert.equal(receive.elements.purchaseQuantity.value,"2");
+panel.querySelector=()=>null;
+draft.key=state.modal.key="12345678-1234-1234-1234-123456789012";
+await save("receive",{locationId:"l",purchaseQuantity:"2",totalPurchaseCost:"7200"});
+assert.equal(receipts.length,1);
+assert.equal(receipts[0].p_total_cost,"7200");
+assert.equal(state.lines.length,0);
+console.log("Purchase line editing passed.");
