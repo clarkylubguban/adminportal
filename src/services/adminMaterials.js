@@ -52,11 +52,12 @@ export async function getMaterialLibrary(authSession) {
         purchaseUnit: unit?.purchase_unit ?? "",
         unitsPerPurchaseUnit: unit?.units_per_purchase_unit ?? null,
         onHandBase,
+        stockByLocation: Object.fromEntries(locationBalances.map(b=>[b.location_id,b.quantity_on_hand])),
         averageCostPerBaseUnit: cost?.cost_status === "CURRENT" ? Number(cost.average_cost_per_base_unit) : null,
         inventoryValue: cost?.cost_status === "CURRENT" ? Number(cost.inventory_value) : null,
         costStatus: cost?.cost_status ?? (onHandBase > 0 ? "NEEDS_RECONCILIATION" : "NOT_COSTED"),
         hasPurchaseHistory: (historyCountByVariant.get(variant.id) ?? 0) > 0,
-        baseUnitLocked: onHandBase > 0 || (historyCountByVariant.get(variant.id) ?? 0) > 0,
+        baseUnitLocked: Boolean(cost) || onHandBase > 0 || (historyCountByVariant.get(variant.id) ?? 0) > 0,
         readinessStatus: product.readiness_status,
         purchasable: product.purchasable === true,
         active: product.active !== false && variant.active !== false,
@@ -222,4 +223,9 @@ function getAccessToken(authSession) {
   const token = typeof authSession === "string" ? authSession : authSession?.access_token;
   if (!token) throw new Error("Supabase auth session is required for Raw Materials.");
   return token;
+}
+
+export function materialWorkflow(d,session) {
+  assertMaterialProject();
+  return executeSupabaseSchemaRpcWithAuth(MATERIAL_RECEIVE_RPC_SCHEMA,"material_workflow",{d},getAccessToken(session));
 }

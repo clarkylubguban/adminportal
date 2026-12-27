@@ -1,6 +1,8 @@
 import { getCurrentAdminAuthSession } from "./lib/supabaseClient.js";
 import { getApprovedAdminUser } from "./services/adminUsers.js";
 import {
+  materialWorkflow,
+  convertPurchaseQuantityToBase,
   createRawMaterial,
   isMaterialEnvironment,
   getMaterialLibrary,
@@ -32,6 +34,7 @@ if (root && isMaterialEnvironment()) {
   new MutationObserver(() => scheduleEnhance()).observe(root, { childList: true });
   document.addEventListener("click", handleClick, true);
   document.addEventListener("input", updateReceiptPreview, true);
+  document.addEventListener("input", e=>updateWorkflow(e.target.closest("[data-material-form]")),true);
   document.addEventListener("submit", handleSubmit, true);
   window.addEventListener("popstate", () => {
     state.active = false;
@@ -138,7 +141,7 @@ function renderPanel(panel) {
         <h2>Raw Materials</h2>
         <p>Material stock, purchase history and weighted-average cost.</p>
       </div>
-      ${canWrite && !state.loading ? `<button class="primary-button" type="button" data-material-action="create">Add material</button>` : ""}
+      ${canWrite && !state.loading ? `<button class="primary-button" type="button" data-material-action="create">Add material</button><button type="button" class="note-button" data-material-action="plan">Production BOM</button>` : ""}
       <button class="note-button" type="button" data-phase5a-refresh ${state.loading ? "disabled" : ""}>Refresh</button>
     </div>
     ${state.message ? `<div class="phase5a-notice success">${escapeHtml(state.message)}</div>` : ""}
@@ -164,13 +167,14 @@ function renderPanel(panel) {
                   const statusClass = status === "CURRENT" ? "good" : status === "RECONCILE" ? "warn" : "muted";
                   return `<tr>
                     <td><strong>${escapeHtml(item.name)}</strong><small>${escapeHtml(item.code || item.sku || "No code")}</small></td>
-                    <td>${formatNumber(item.onHandBase)} ${escapeHtml(item.baseUnit || "—")}</td>
+                    <td>${escapeHtml(displayQty(item,item.onHandBase))}</td>
                     <td>${item.averageCostPerBaseUnit === null ? "—" : formatMoney(item.averageCostPerBaseUnit) + " / " + escapeHtml(item.baseUnit)}</td>
                     <td>${item.inventoryValue === null ? "—" : formatMoney(item.inventoryValue)}</td>
                     <td><span class="phase5a-status ${statusClass}">${status}</span></td>
                     <td class="phase5a-actions">
                       <button type="button" data-material-action="units" data-variant-id="${item.variantId}">Units</button>
                       <button type="button" data-material-action="receive" data-variant-id="${item.variantId}" ${!configured || status === "RECONCILE" || !ready || !locations.length || !canWrite ? "disabled" : ""}>Receive</button>
+                      <button type="button" data-material-action="move" data-variant-id="${item.variantId}" ${!configured || !ready || status==="RECONCILE" || !locations.length ? "disabled" : ""}>Stock</button>
                       <button type="button" data-material-action="history" data-variant-id="${item.variantId}">History</button>
                     </td>
                   </tr>`;
@@ -185,10 +189,16 @@ function renderPanel(panel) {
         `}
     ${state.modal ? renderModal(materials, locations) : ""}
   `;
+  if (state.modal) updateWorkflow(panel.querySelector("[data-material-form]"));
 }
 
 function renderModal(materials, locations) {
   const item = materials.find((row) => row.variantId === state.modal.variantId);
+  if (state.modal.type === "move") return movementForm(item);
+  if (state.modal.type === "recipe") return recipeForm();
+  if (state.modal.type === "plan") return planForm(state.modal.plan);
+  if (state.modal.type === "detach") return workflowForm("detach","Remove BOM assignment?",
+    "<p>"+escapeHtml(state.modal.order.ref || state.modal.order.id)+" will complete without automatic deduction.</p>","Remove assignment");
   if (state.modal.type === "create") {
     return `<div class="phase5a-overlay" data-material-close-overlay>
       <form class="phase5a-modal" data-material-form="create" role="dialog" aria-modal="true" aria-label="Add material">
@@ -196,8 +206,9 @@ function renderModal(materials, locations) {
         <label>Material name<input name="name" required maxlength="120" placeholder="DTF powder" /></label>
         <label>Purchase unit<select name="unit" required>
           <option value="kg">Kilograms (kg)</option><option value="m">Meters (m)</option>
-          <option value="l">Liters (L)</option><option value="pcs">Pieces (pcs)</option>
+          <option value="l">Liters (L)</option><option value="pcs">Pieces (pcs)</option><option value="roll">Roll (film)</option>
         </select></label>
+        <label data-roll hidden>Meters per roll<input name="meters" type="number" min="0.001" step="0.001" disabled></label>
         <footer><button type="button" class="note-button" data-material-close>Cancel</button>
           <button class="primary-button" type="submit">Save material</button></footer>
       </form></div>`;
@@ -220,6 +231,8 @@ function renderModal(materials, locations) {
                 <td>${escapeHtml(row.reference || "—")}</td>
               </tr>`).join("")}</tbody>
             </table></div>` : `<div class="phase5a-empty"><strong>No purchase history yet</strong><span>Receipts will appear here and cannot be edited or deleted.</span></div>`}
+          ${state.historyLoading ? "" : changeLog(state.modal.log || [])}
+          ${state.error ? escapeHtml(state.error) : ""}
         </section>
       </div>`;
   }
@@ -330,13 +343,21 @@ function handleClick(event) {
     loadLibrary();
     return;
   }
+  const detach=event.target.closest("[data-detach]");
+  if (detach) {
+    const order=state.modal.plan.orders.find(o=>o.id===detach.dataset.detach);
+    state.modal={type:"detach",order};
+    renderPanel(document.querySelector("#phase5a-materials-panel"));
+    return;
+  }
   const action = event.target.closest("[data-material-action]");
   if (action) {
     const variantId = action.dataset.variantId;
     state.error = "";
     state.message = "";
-    if (["create", "units"].includes(action.dataset.materialAction)) {
-      state.modal = { type: action.dataset.materialAction, variantId };
+    if (action.dataset.materialAction==="plan") return openPlan();
+    if (["create", "units","move","recipe"].includes(action.dataset.materialAction)) {
+      state.modal = { type: action.dataset.materialAction, variantId, key:crypto.randomUUID() };
       renderPanel(document.querySelector("#phase5a-materials-panel"));
     } else if (action.dataset.materialAction === "receive") {
       state.modal = { type: "receive", variantId, key: crypto.randomUUID() };
@@ -346,8 +367,8 @@ function handleClick(event) {
       state.historyRows = [];
       state.historyLoading = true;
       renderPanel(document.querySelector("#phase5a-materials-panel"));
-      getMaterialPurchaseCostHistory(variantId, state.session)
-        .then((rows) => { if (state.modal === modal) state.historyRows = rows ?? []; })
+      Promise.all([getMaterialPurchaseCostHistory(variantId, state.session),materialWorkflow({kind:"log",variant:variantId},state.session)])
+        .then(([rows,log]) => { modal.log=log; if (state.modal === modal) state.historyRows = rows ?? []; })
         .catch((error) => { state.error = error?.message || "Unable to load purchase history."; })
         .finally(() => {
           if (state.modal !== modal) return;
@@ -396,8 +417,17 @@ async function handleSubmit(event) {
   const type = form.dataset.materialForm;
   try {
     form.querySelector('[type="submit"]').disabled = true;
-    if (type === "create") {
-      await createRawMaterial(Object.fromEntries(data), state.session);
+    if (["move","recipe","plan","detach"].includes(type)) {
+      let d;
+      if(type==="move") d=movementInput(form);
+      if(type==="recipe") d={kind:"recipe",...Object.fromEntries(data),lines:recipeLines(form)};
+      if(type==="plan") d={kind:"assign",...Object.fromEntries(data)};
+      if(type==="detach") d={kind:"detach",order:state.modal.order.id,recipe:state.modal.order.recipe};
+      await materialWorkflow(d,state.session);
+      state.message=({move:"Stock updated.",recipe:"BOM saved. Open Production BOM to assign an order.",plan:"BOM assigned. Stock will be deducted at completion.",detach:"Assignment removed."})[type];
+    } else if (type === "create") {
+      if(data.get("unit")==="roll") await materialWorkflow({kind:"roll",name:data.get("name"),meters:data.get("meters")},state.session);
+      else await createRawMaterial(Object.fromEntries(data), state.session);
       state.message = "Material ready to receive.";
     } else if (type === "units") {
       await saveMaterialUnitConfig({
@@ -430,7 +460,7 @@ async function handleSubmit(event) {
     const alert = document.createElement("div");
     alert.className = "phase5a-notice error";
     alert.setAttribute("role", "alert");
-    alert.textContent = error?.message || "Unable to save material changes.";
+    alert.textContent = materialError(error);
     form.append(alert);
   } finally {
     state.saving = false;
@@ -454,4 +484,174 @@ function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (character) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
   })[character]);
+}
+
+// The plan is attached to a confirmed order. The database posts it at completion.
+function workflowForm(type, title, body, button) {
+  return `<div class="phase5a-overlay" data-material-close-overlay>
+    <form class="phase5a-modal mat-work" data-material-form="${type}" role="dialog" aria-modal="true">
+      <header><h3>${title}</h3><button type="button" data-material-close aria-label="Close">×</button></header>
+      ${body}
+      ${button ? `<footer><button type="button" class="note-button" data-material-close>Cancel</button>
+       <button type="submit" class="primary-button">${button}</button></footer>` : ""}
+    </form></div>`;
+}
+
+function choice(value, text) {
+  return `<option value="${escapeHtml(value)}">${escapeHtml(text)}</option>`;
+}
+function locationPicker() {
+  return `<label>Location<select required name="location">${state.library.locations.map(l=>choice(l.id,l.name)).join("")}</select></label>`;
+}
+function itemFor(id) { return state.library.materials.find(i => i.variantId === id); }
+function showStock(item, location) { return Number(item.stockByLocation[location] || 0); }
+function displayQty(i, n) {
+  const base = formatNumber(n)+" "+i.baseUnit;
+  return i.unitsPerPurchaseUnit > 1 ? formatNumber(n/i.unitsPerPurchaseUnit)+" "+(i.purchaseUnit==="roll" && n!==i.unitsPerPurchaseUnit?"rolls":i.purchaseUnit)+" ("+base+")" : base;
+}
+function entryUnits(i) {
+  const units = new Map([[i.purchaseUnit,Number(i.unitsPerPurchaseUnit)]]);
+  if (i.baseUnit==="mm") units.set("m",1000);
+  units.set(i.baseUnit,1);
+  return Array.from(units, ([name,factor])=>choice(factor,name)).join("");
+}
+function movementForm(i) {
+  return workflowForm("move","Stock · "+escapeHtml(i.name),`
+    ${locationPicker()}
+    <p class="phase5a-hint" data-stock-now></p>
+    <label>Action<select name="kind" required>
+      <option value="">Choose an action</option>
+      <option value="opening">Opening balance</option>
+      <option value="consume">Consume manually</option>
+      <option value="count">Adjust to physical count</option>
+    </select></label>
+    <p class="phase5a-hint" data-instruction></p>
+    <div class="mat-pair"><label><span data-qty-label>Quantity</span><input type="number" name="quantity" step="0.000001" min="0" required></label>
+    <label>Unit<select name="factor">${entryUnits(i)}</select></label></div>
+    <label hidden data-opening>Total value of remaining stock (₱)<input type="number" name="value" min="0" step="0.000001" disabled></label>
+    <label>Reason or reference<input name="reason" maxlength="180" required></label>
+    <output aria-live="polite" data-preview></output>`,"Save movement");
+}
+function recipeForm() {
+  const rows = state.library.materials.filter(i=>i.active && i.purchasable && i.baseUnit && i.readinessStatus==="READY_FOR_USE");
+  return workflowForm("recipe","New bill of materials",`
+    <label>Recipe name<input name="name" required maxlength="100" placeholder="DTF print"></label>
+    <label>One unit of output<input name="output" required maxlength="24" placeholder="meter, shirt or batch"></label>
+    <p class="phase5a-hint">Enter the amount used per output unit. Leave unused materials blank. Save a new version when the formula changes.</p>
+    ${rows.map(i=>`<label>${escapeHtml(i.name)} (${escapeHtml(i.baseUnit)})<input type="number" min="0.000001" step="0.000001" data-line="${i.variantId}"></label>`).join("")}
+    <output data-preview></output>`,rows.length?"Save BOM":"");
+}
+function planForm(plan) {
+  if (!plan) return workflowForm("plan","Production BOM",escapeHtml(state.error || "Loading orders…"));
+  const {orders,recipes,posted}=plan;
+  const free=orders.filter(o=>!o.recipe);
+  const assigned=orders.filter(o=>o.recipe);
+  const recipeName=o=>recipes.find(r=>r.id===o.recipe);
+  const name=o=>o.ref || o.id;
+  return workflowForm("plan","Production BOM",`
+    <button type="button" class="note-button" data-material-action="recipe">New BOM</button>
+    ${recipes.length ? `<label>Recipe<select name="recipe" required>${recipes.map(r=>choice(r.id,r.name+" / "+r.output_unit)).join("")}</select></label>
+      <label>Production order<select required name="order"><option value="">Select order</option>
+      ${free.map(o=>choice(o.id,name(o)+" · "+(o.qty||"—")+" · "+(o.stage||"queued"))).join("")}</select></label>
+      ${locationPicker()}
+      <label><span data-output-label>Output quantity</span><input name="quantity" required type="number" step="0.000001" min="0.000001"></label>
+      <output data-preview></output>
+      <p class="phase5a-hint">Stock is deducted once at Completed. Assignment does not reserve stock. Skip manual consumption for this job.</p>` : "Create a recipe to assign materials to a production order."}
+    ${!free.length ? "<p>No unassigned production orders.</p>" : ""}
+    ${assigned.length ? "<strong>Pending deductions</strong>" : ""}
+    ${assigned.map(o=>`<div>${escapeHtml(name(o))} · ${escapeHtml(recipeName(o)?.name)} × ${formatNumber(o.amount)}
+      <button type="button" class="note-button" data-detach="${o.id}">Review assignment</button></div>`).join("")}
+    ${posted.length ? "<strong>Completed · material cost</strong>" : ""}
+    ${posted.map(o=>`<div>${escapeHtml(o.order_reference)} · ${escapeHtml(o.name)} × ${formatNumber(o.output_quantity)} · ${formatMoney(o.material_cost)}</div>`).join("")}
+    `,free.length && recipes.length?"Assign BOM":"");
+}
+function changeLog(rows) {
+  return `<h3>Stock movements</h3>${rows.length ? rows.map(x=>`<div class="mat-log">
+    <strong>${escapeHtml(({opening:"Opening",consume:"Consumed",count:"Adjusted",bom:"Production"})[x.kind])} · ${formatNumber(x.delta)} ${escapeHtml(x.unit)} · ${formatMoney(x.value)}</strong>
+    <small>${formatDate(x.date)} · ${escapeHtml(x.location)} · Balance ${formatNumber(x.after)} ${escapeHtml(x.unit)}</small>
+    <small>${escapeHtml(x.reason)}</small></div>`).join("") : "No opening, consumption or adjustments yet."}`;
+}
+
+function movementInput(form) {
+  const i=itemFor(state.modal.variantId);
+  const {location,kind,quantity,factor,reason,value}=Object.fromEntries(new FormData(form));
+  const expected=showStock(i,location);
+  const qty=kind==="count" && quantity!=="" && Number(quantity)===0 ? 0 : convertPurchaseQuantityToBase(quantity,factor);
+  return {variant:i.variantId, unit:i.baseUnit, location, expected, kind, quantity:qty,
+    reason:reason.trim(), key:state.modal.key, value:kind==="opening"?value:null};
+}
+function recipeLines(form) {
+  return [...form.querySelectorAll("[data-line]")].filter(el=>el.value).map(el=>({
+    variant:el.dataset.line, unit:itemFor(el.dataset.line).baseUnit, quantity:el.value
+  }));
+}
+function updateWorkflow(form) {
+  if (!form || !state.modal) return;
+  const f=form.elements;
+  const type=form.dataset.materialForm;
+  if (type==="create") {
+    const roll=f.unit.value==="roll";
+    f.meters.disabled=!roll;
+    f.meters.required=roll;
+    form.querySelector("[data-roll]").hidden=!roll;
+    return;
+  }
+  const out=form.querySelector("[data-preview]");
+  if (!out) return;
+  out.textContent="";
+  if (type==="move") {
+    const i=itemFor(state.modal.variantId);
+    const current=showStock(i,f.location.value);
+    const kind=f.kind.value;
+    form.querySelector("[data-stock-now]").textContent="On hand · "+displayQty(i,current);
+    f.kind.querySelector('[value="opening"]').disabled=current>0;
+    form.querySelector("[data-opening]").hidden=kind!=="opening";
+    f.value.disabled=kind!=="opening";
+    f.value.required=kind==="opening";
+    form.querySelector("[data-qty-label]").textContent=({opening:"Remaining quantity",consume:"Amount used",count:"Actual count"})[kind]||"Quantity";
+    form.querySelector("[data-instruction]").textContent=({
+      opening:"Enter only unused stock and its remaining value. Available before the first movement at this location.",
+      consume:"For usage outside a BOM. Do not enter materials already assigned to production.",
+      count:"Enter the actual remaining quantity. The difference uses the current average cost."
+    })[kind]||"";
+    if (!f.quantity.value || !kind) return;
+    try {
+      const d=movementInput(form);
+      const next=kind==="consume"?current-d.quantity:d.quantity;
+      out.textContent=next<0?"Insufficient stock":"After saving · "+displayQty(i,next);
+    } catch(e) {out.textContent=e.message;}
+    return;
+  }
+  const assign=type==="plan";
+  const recipe=assign && state.modal.plan.recipes.find(r=>r.id===f.recipe.value);
+  if (assign) form.querySelector("[data-output-label]").textContent="Output quantity ("+recipe.output_unit+")";
+  const n=assign?Number(f.quantity.value||1):1;
+  let cost=0, known=true;
+  const lines=(assign?recipe.lines:recipeLines(form)).map(line=>{
+    const i=itemFor(line.variant);
+    const q=Number(line.quantity)*n;
+    if (!i || i.baseUnit!==line.unit) {known=false; return "Material or unit unavailable";}
+    if (i.averageCostPerBaseUnit==null) known=false;
+    else cost+=q*i.averageCostPerBaseUnit;
+    return i.name+" · "+formatNumber(q)+" "+line.unit+(assign && q>showStock(i,f.location.value)?" · short stock":"");
+  });
+  if (lines.length) out.textContent=lines.join("\n")+"\n"+(known?"Estimated material cost "+formatMoney(cost):"Estimate pending stock valuation");
+}
+function openPlan() {
+  const modal=state.modal={type:"plan"};
+  const panel=document.querySelector("#phase5a-materials-panel");
+  renderPanel(panel);
+  materialWorkflow({kind:"list"},state.session).then(plan=>{modal.plan=plan;})
+    .catch(e=>{if(state.modal===modal) state.error=e.message;})
+    .finally(()=>{if(state.modal===modal) renderPanel(panel);});
+}
+
+function materialError(error) {
+  const fallback = error?.message || "Unable to save material changes.";
+  try {
+    const detail = JSON.parse(fallback.slice(fallback.indexOf("{")));
+    if (detail.code === "23505") return "Already saved. Refresh before trying again.";
+    if (detail.code === "P0001" || detail.code === "22023") return detail.message;
+  } catch { /* Plain validation message */ }
+  return fallback;
 }

@@ -44,3 +44,9 @@
 .inventory-page:has(> .phase5a-materials-panel:not([hidden])) .inventory-heading-actions {
   display: none !important;
 }
+
+.phase5a-modal [hidden]{display:none!important}
+.mat-work output:not(:empty),.mat-log{white-space:pre-line;background:#f2f5eb;padding:12px;line-height:1.6;font-size:12px;border-radius:6px}
+.mat-log small{display:block}
+.mat-pair{display:grid;grid-template-columns:2fr 1fr;gap:10px}
+.phase5a-materials-heading{flex-wrap:wrap}

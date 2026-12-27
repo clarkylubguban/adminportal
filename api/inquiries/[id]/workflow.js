@@ -91,6 +91,9 @@ export async function handleWorkflowRequest(request, response, dependencies = {}
       : await reconcileNativeOrderStatusForInquiry(supabase, inquiryReference, updated, { order: nativeOrder, now });
     sendJson(response, 200, { ok: true, inquiry: toClientInquiry(updated), order });
   } catch (error) {
+    if (error?.code === "P0001" && /^Insufficient available stock for /.test(error.message)) {
+      return sendJson(response, 409, { ok: false, error: "BOM stock is short. Ask the owner to check Raw Materials. No materials were deducted." });
+    }
     if (error instanceof NativeOrderError) {
       return sendJson(response, error.status, { ok: false, error: error.message, code: error.code });
     }
