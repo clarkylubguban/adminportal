@@ -18,6 +18,13 @@ assert.deepEqual(average, {
   averageCostPerBaseUnit: 85,
 });
 
+const mixedPriceAverage = calculateWeightedAverageCost(80, 6400, 40, 4000);
+assert.deepEqual(mixedPriceAverage, {
+  quantityOnHandBase: 120,
+  inventoryValue: 10400,
+  averageCostPerBaseUnit: 86.66666667,
+});
+
 assert.equal(validateMaterialUnitConfig(normalizeMaterialUnitConfig({
   variantId: "variant-1", baseUnit: "g", purchaseUnit: "kg", unitsPerPurchaseUnit: 1000,
 })), "");
