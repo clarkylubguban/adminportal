@@ -939,7 +939,7 @@ function render() {
   bindEvents();
   document.querySelectorAll(".shift-launch").forEach(button => {
     button.onclick = () => openShift({
-      rpc: body => advanceRpc("employee_shift_v1", body, adminAuthSession?.access_token),
+      rpc: body => advanceRpc("employee_shift_v2", {p:body}, adminAuthSession?.access_token),
       actor: getAdminActorUserId, mine: canViewMyTasksRoute(), board: canViewWorkboardRoute()
     });
   });

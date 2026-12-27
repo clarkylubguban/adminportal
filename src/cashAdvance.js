@@ -6,7 +6,7 @@ const due=r=>r.status==="Released"?Math.round((r.amount-r.repaid)*100)/100:0;
 const actions={request:"Request advance",approve:"Approve",decline:"Decline",cancel:"Cancel request",
   revoke:"Cancel approval",release:"Release cash",repay:"Record cash repayment"};
 const past={request:"Requested",approve:"Approved",decline:"Declined",cancel:"Cancelled",revoke:"Approval cancelled",
-  release:"Cash released",repay:"Cash repaid"};
+  release:"Cash released",payroll:"Payroll deduction",repay:"Cash repaid"};
 const labels={Pending:"For approval",Approved:"Ready to release",Released:"Outstanding",Paid:"Paid",Cancelled:"Cancelled",Declined:"Declined"};
 const errors={"42501":"Access denied. Check your account.","23505":"This employee already has a pending or approved advance.",
   "22023":"Check the amount and reason.",P1001:"Updated by another user. Refresh to check the status.",

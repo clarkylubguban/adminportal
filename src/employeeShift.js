@@ -21,6 +21,25 @@ export function estimate(days, rates) {
   return {amount:cents/100,count,hours,missing,open,review};
 }
 
+function paySummary(d) {
+  const p=d.payroll;
+  if (!p) return "<p>Salary unavailable. Refresh to retry.</p>";
+  const eligible=p.days>0 && !p.pending && p.end<=d.today;
+  return `<div class="es-pay">
+    <small>${p.confirmed?"Confirmed payroll":"Estimated pay"}</small>
+    <div class="es-row"><span>Base pay</span><b>${money(p.gross)}</b></div>
+    <div class="es-row"><span>Cash advance</span><b>− ${money(p.deduction)}</b></div>
+    ${p.lines.map(line=>`<p>${esc(line.ref)} · ${money(line.amount)}</p>`).join("")}
+    <div class="es-row"><strong>After CA</strong><h2>${money(p.net)}</h2></div>
+    ${p.remaining?`<p>CA balance carried forward · ${money(p.remaining)}</p>`:""}
+    ${p.confirmed?"<p>Payroll release recorded. CA already applied.</p>":
+      p.pending?`<p>${p.pending} incomplete or unreviewed shifts excluded.</p>`:
+      !p.days?"<p>No payable shifts yet.</p>":
+      !eligible?`<p>Estimate only until ${esc(p.end)}.</p>`:
+      d.owner?'<button class="es-action" data-release>Confirm payroll release</button>':"<p>Awaiting owner confirmation.</p>"}
+  </div>`;
+}
+
 function salary(d) {
   const rates=d.rates||[], days=d.days||[];
   const s=estimate(days,rates);
@@ -30,15 +49,14 @@ function salary(d) {
     <label>Cutoff<select name="half"><option value="01">1–15</option><option value="16" ${d.start.endsWith("16")?"selected":""}>16–end</option></select></label><button>View</button></form>
     <p>${d.start} to ${d.end}</p>
     <p>${s.count} closed shifts · ${s.hours.toFixed(2)} h recorded${s.open?` · ${s.open} excluded for review`:""}</p>
-    ${d.canPay?`<small>Estimated base pay ${s.review?"· excluding pending days":""}</small>
-    <h2>${s.missing?"Rate needed":!s.count?"—":s.count===s.review?"Pending review":money(s.amount)}</h2>
+    ${d.canPay?`${paySummary(d)}
     <p>${current?`Current rate · ${money(current.amount)} ${current.basis}`:"No current rate"}${s.missing?` · ${s.missing} shifts missing rates`:""}</p>
-    <p>Full scheduled shifts use the daily rate. Short or unscheduled days need owner review. Excludes overtime premiums, advances and deductions.</p>
+    <p>Full scheduled shifts use the daily rate. Short or unscheduled days need owner review. Excludes overtime premiums and other deductions.</p>
     ${s.review?`<strong>${s.review} pending owner review</strong>`:""}
     ${days.filter(a=>a.in && Date.parse(a.out)>Date.parse(a.in) && (!a.fullDay || a.approved!=null)).map(a=>`
       <details ${a.approved==null?"open":""}><summary>${a.date} · ${a.approved==null?"Pending":money(a.approved)+" reviewed"}</summary>
       <p>${time(a.in)} – ${time(a.out)} · ${((Date.parse(a.out)-Date.parse(a.in))/3600000).toFixed(2)} hours</p>
-      ${d.owner?`<form data-review><input type="hidden" name="date" value="${a.date}"><input type="hidden" name="basis" value="${esc(a.reviewKey)}">
+      ${d.owner&&!d.payroll?.confirmed?`<form data-review><input type="hidden" name="date" value="${a.date}"><input type="hidden" name="basis" value="${esc(a.reviewKey)}">
       <label>Base pay for this day (PHP)<input type="number" name="amount" min="0" max="9999999" step="0.01" required></label>
       <button>Confirm amount</button></form>`:""}</details>`).join("")}
     ${d.owner?`<details><summary>Set pay rate</summary>
@@ -95,7 +113,7 @@ export function openShift({rpc,actor,mine,board}) {
       if(actor()!==user||!modal.open) return;
       data=result;
       draw(data,review&&data.shift?.in&&!data.shift.out);
-      if(changes.p_action) alert.textContent=changes.p_action==="rate"?"Rate saved.":changes.p_action==="review"?"Day reviewed.":"Attendance recorded.";
+      if(changes.p_action) alert.textContent=changes.p_action==="release_payroll"?"Payroll confirmed.":changes.p_action==="rate"?"Rate saved.":changes.p_action==="review"?"Day reviewed.":"Attendance recorded.";
     } catch(e) {
       alert.textContent=e.message||"Unable to load shift.";
       if(!data) content.innerHTML='<button data-refresh>Retry</button>';
@@ -105,6 +123,13 @@ export function openShift({rpc,actor,mine,board}) {
   content.onchange=e=>{if(e.target.matches("[data-person]")) load({p_employee:e.target.value})};
   content.onclick=e=>{
     const b=e.target.dataset;
+    if("release" in b && data.owner && !data.payroll.confirmed) {
+      const p=data.payroll;
+      const name=data.people.find(person=>person.id===data.employee).name;
+      if(confirm(`Record payroll release for ${name} (${p.start} to ${p.end})? Deduct ${money(p.deduction)} from CA and record ${money(p.net)} after CA. This locks the cutoff. No cash is transferred or added to the drawer.`))
+        load({p_action:"release_payroll",snapshot:p});
+      return;
+    }
     if("refresh" in b) load();
     if("cancel" in b) draw(data);
     if(b.clock==="review") load({},true);
