@@ -173,7 +173,6 @@ function renderPanel(panel) {
               <span>Add a product in Master Catalog and set Product Type to Material / Supply. Then mark it Ready for Use and Purchasable to receive stock.</span>
             </div>`}
         `}
-      `}
     ${state.modal ? renderModal(materials, locations) : ""}
   `;
 }
