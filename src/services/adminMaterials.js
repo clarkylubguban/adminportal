@@ -76,7 +76,7 @@ export async function saveMaterialUnitConfig(config, authSession) {
       base_unit: normalized.baseUnit,
       purchase_unit: normalized.purchaseUnit,
       units_per_purchase_unit: normalized.unitsPerPurchaseUnit,
-      updated_by_user_id: null,
+      updated_by_user_id: authSession?.user?.id ?? null,
     },
     prefer: "resolution=merge-duplicates,return=representation",
   }, getAccessToken(authSession));
