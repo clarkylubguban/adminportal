@@ -136,7 +136,7 @@ function renderPanel(panel) {
         <h2>Raw Materials</h2>
         <p>Material stock, purchase history and weighted-average cost.</p>
       </div>
-      ${canWrite && state.library?.brands?.length ? `<button class="primary-button" type="button" data-material-action="create">Add material</button>` : ""}
+      ${canWrite && !state.loading ? `<button class="primary-button" type="button" data-material-action="create">Add material</button>` : ""}
       <button class="note-button" type="button" data-phase5a-refresh ${state.loading ? "disabled" : ""}>Refresh</button>
     </div>
     ${state.message ? `<div class="phase5a-notice success">${escapeHtml(state.message)}</div>` : ""}
@@ -178,7 +178,7 @@ function renderPanel(panel) {
           </div>` : `
             <div class="phase5a-empty">
               <strong>No Material / Supply products yet</strong>
-              <span>Choose Add material to set up your first purchase unit. An active brand is required.</span>
+              <span>Choose Add material to start tracking shared supplies.</span>
             </div>`}
         `}
     ${state.modal ? renderModal(materials, locations) : ""}
@@ -192,9 +192,6 @@ function renderModal(materials, locations) {
       <form class="phase5a-modal" data-material-form="create" role="dialog" aria-modal="true" aria-label="Add material">
         <header><h3>Add material</h3><button type="button" data-material-close>×</button></header>
         <label>Material name<input name="name" required maxlength="120" placeholder="DTF powder" /></label>
-        <label>Brand<select name="brandId" required><option value="">Select brand</option>
-          ${state.library.brands.map(b => `<option value="${escapeHtml(b.id)}">${escapeHtml(b.name)}</option>`).join("")}
-        </select></label>
         <label>Purchase unit<select name="unit" required>
           <option value="kg">Kilograms (1,000 g)</option><option value="m">Meters (1,000 mm)</option>
           <option value="l">Liters (1,000 ml)</option><option value="pcs">Pieces</option>
@@ -210,13 +207,14 @@ function renderModal(materials, locations) {
           <header><div><h3>Purchase History</h3><p>${escapeHtml(item?.name || "Material")}</p></div><button type="button" data-material-close>×</button></header>
           ${state.historyLoading ? `<div class="phase5a-empty">Loading purchase history…</div>` : state.historyRows.length ? `
             <div class="phase5a-history-wrap"><table class="phase5a-table">
-              <thead><tr><th>Date</th><th>Purchased</th><th>Unit cost</th><th>Total</th><th>Base cost</th><th>Reference</th></tr></thead>
+              <thead><tr><th>Date</th><th>Purchased</th><th>Unit cost</th><th>Total</th><th>Base cost</th><th>Supplier</th><th>Reference</th></tr></thead>
               <tbody>${state.historyRows.map((row) => `<tr>
                 <td>${formatDate(row.received_at)}</td>
                 <td>${formatNumber(row.purchase_quantity)} ${escapeHtml(row.purchase_unit)}</td>
                 <td>${formatMoney(row.purchase_unit_cost)}</td>
                 <td>${formatMoney(row.total_cost)}</td>
                 <td>${formatMoney(row.base_unit_cost)} / ${escapeHtml(row.base_unit)}</td>
+                <td>${escapeHtml(row.supplier_id ? state.library.suppliers.find(s => s.id === row.supplier_id)?.name || "Unavailable" : "—")}</td>
                 <td>${escapeHtml(row.reference || "—")}</td>
               </tr>`).join("")}</tbody>
             </table></div>` : `<div class="phase5a-empty"><strong>No purchase history yet</strong><span>Receipts will appear here and cannot be edited or deleted.</span></div>`}
@@ -261,6 +259,12 @@ function renderModal(materials, locations) {
         </label>
         <label>Cost per purchase unit (₱)
           <input name="purchaseUnitCost" type="number" min="0" step="0.000001" required placeholder="e.g. 850" />
+        </label>
+        <label>Supplier <span>Optional</span>
+          <select name="supplierId">
+            <option value="">No supplier selected</option>
+            ${state.library.suppliers.map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}</option>`).join("")}
+          </select>
         </label>
         <label>Reference <span>Optional</span><input name="reference" maxlength="120" placeholder="Invoice / delivery reference" /></label>
         <label>Note <span>Optional</span><textarea name="note" rows="2" maxlength="500" placeholder="Short receiving note"></textarea></label>
@@ -381,6 +385,7 @@ async function handleSubmit(event) {
         locationId: data.get("locationId"),
         purchaseQuantity: data.get("purchaseQuantity"),
         purchaseUnitCost: data.get("purchaseUnitCost"),
+        supplierId: data.get("supplierId"),
         reference: data.get("reference"),
         note: data.get("note"),
         idempotencyKey: `material-receipt-${state.modal.key}`,

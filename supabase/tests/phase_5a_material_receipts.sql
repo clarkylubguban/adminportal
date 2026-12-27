@@ -7,7 +7,9 @@ begin
   perform set_config('request.jwt.claim.sub',(select user_id::text from admin_users where is_active and role='owner' limit 1),true);
   select id into strict a from inventory_locations where active limit 1;
   insert into inventory_locations(branch_id,location_code,name) select branch_id,'QA5A','QA materials' from inventory_locations where id=a returning id into b;
-  v:=trry_api.create_raw_material('QA-'||k,(select id from brands where status='active' limit 1),'kg');
+  v:=trry_api.create_raw_material('QA-'||k,'kg');
+  assert exists(select 1 from product_variants pv join products pr on pr.id=pv.product_id
+    join brands br on br.id=pr.brand_id where pv.id=v and br.brand_code='GENERIC');
   r:=trry_api.receive_material_stock(a,v,1.001,100,p_idempotency_key=>k);
   assert (r->>'base_quantity')::int=1001;
   r:=trry_api.receive_material_stock(b,v,0.5,200,p_idempotency_key=>k||'b');

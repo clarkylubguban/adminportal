@@ -19,7 +19,7 @@ export async function getMaterialLibrary(authSession) {
   if (!isSupabaseReady()) return { materials: [], locations: [], status: "empty", source: "local", error: null };
   try {
     const token = getAccessToken(authSession);
-    const [products, variants, units, balances, costs, history, locations, brands] = await Promise.all([
+    const [products, variants, units, balances, costs, history, locations, suppliers] = await Promise.all([
       readSupabaseTableWithAuth(MATERIAL_PRODUCTS_TABLE, { select: "*", product_type: "eq.MATERIAL_SUPPLY", archived_at: "is.null", order: "name.asc" }, token),
       readSupabaseTableWithAuth(MATERIAL_VARIANTS_TABLE, { select: "*", archived_at: "is.null", order: "created_at.asc" }, token),
       readSupabaseTableWithAuth(MATERIAL_UNITS_TABLE, { select: "*" }, token),
@@ -27,7 +27,7 @@ export async function getMaterialLibrary(authSession) {
       readSupabaseTableWithAuth(MATERIAL_COST_BALANCES_TABLE, { select: "*" }, token),
       readSupabaseTableWithAuth(MATERIAL_COST_HISTORY_TABLE, { select: "variant_id" }, token),
       readSupabaseTableWithAuth("inventory_locations", { select: "*", active: "eq.true" }, token),
-      readSupabaseTableWithAuth("brands", { select: "id,name", status: "eq.active", order: "name.asc" }, token),
+      readSupabaseTableWithAuth("suppliers", { select: "id,name", active: "eq.true", archived_at: "is.null", order: "name.asc" }, token),
     ]);
     const productById = new Map((products ?? []).map(row => [row.id, row]));
     const unitByVariant = new Map((units ?? []).map(row => [row.variant_id, row]));
@@ -62,17 +62,17 @@ export async function getMaterialLibrary(authSession) {
         active: product.active !== false && variant.active !== false,
       };
     }).sort((a,b) => a.name.localeCompare(b.name) || a.code.localeCompare(b.code));
-    return { materials, brands: brands ?? [], locations: locations ?? [], status: materials.length ? "success" : "empty", source: "supabase", error: null };
+    return { materials, suppliers: suppliers ?? [], locations: locations ?? [], status: materials.length ? "success" : "empty", source: "supabase", error: null };
   } catch (error) {
     console.error("Unable to load Raw Material Library.", error);
     return { materials: [], locations: [], status: "error", source: "supabase", error };
   }
 }
 
-export async function createRawMaterial({ name, brandId, unit }, session) {
+export async function createRawMaterial({ name, unit }, session) {
   assertPhase5AStagingProject();
   return executeSupabaseSchemaRpcWithAuth(MATERIAL_RECEIVE_RPC_SCHEMA, "create_raw_material", {
-    p_name: name.trim(), p_brand_id: brandId, p_unit: unit,
+    p_name: name.trim(), p_unit: unit,
   }, getAccessToken(session));
 }
 
