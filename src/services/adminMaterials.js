@@ -19,17 +19,20 @@ export async function getMaterialLibrary(authSession) {
   if (!isSupabaseReady()) return { materials: [], locations: [], status: "empty", source: "local", error: null };
   try {
     const token = getAccessToken(authSession);
-    const [products, variants, units, balances, costs, locations] = await Promise.all([
+    const [products, variants, units, balances, costs, history, locations] = await Promise.all([
       readSupabaseTableWithAuth(MATERIAL_PRODUCTS_TABLE, { select: "*", product_type: "eq.MATERIAL_SUPPLY", archived_at: "is.null", order: "name.asc" }, token),
       readSupabaseTableWithAuth(MATERIAL_VARIANTS_TABLE, { select: "*", archived_at: "is.null", order: "created_at.asc" }, token),
       readSupabaseTableWithAuth(MATERIAL_UNITS_TABLE, { select: "*" }, token),
       readSupabaseTableWithAuth("inventory_balances", { select: "*" }, token),
       readSupabaseTableWithAuth(MATERIAL_COST_BALANCES_TABLE, { select: "*" }, token),
+      readSupabaseTableWithAuth(MATERIAL_COST_HISTORY_TABLE, { select: "variant_id" }, token),
       readSupabaseTableWithAuth("inventory_locations", { select: "*", active: "eq.true" }, token),
     ]);
     const productById = new Map((products ?? []).map(row => [row.id, row]));
     const unitByVariant = new Map((units ?? []).map(row => [row.variant_id, row]));
     const costByVariant = new Map((costs ?? []).map(row => [row.variant_id, row]));
+    const historyCountByVariant = new Map();
+    for (const row of history ?? []) historyCountByVariant.set(row.variant_id, (historyCountByVariant.get(row.variant_id) ?? 0) + 1);
     const materialVariants = (variants ?? []).filter(row => productById.has(row.product_id));
     const materials = materialVariants.map(variant => {
       const product = productById.get(variant.product_id);
@@ -51,6 +54,8 @@ export async function getMaterialLibrary(authSession) {
         averageCostPerBaseUnit: cost?.cost_status === "CURRENT" ? Number(cost.average_cost_per_base_unit) : null,
         inventoryValue: cost?.cost_status === "CURRENT" ? Number(cost.inventory_value) : null,
         costStatus: cost?.cost_status ?? (onHandBase > 0 ? "NEEDS_RECONCILIATION" : "NOT_COSTED"),
+        hasPurchaseHistory: (historyCountByVariant.get(variant.id) ?? 0) > 0,
+        baseUnitLocked: onHandBase > 0 || (historyCountByVariant.get(variant.id) ?? 0) > 0,
         readinessStatus: product.readiness_status,
         purchasable: product.purchasable === true,
         active: product.active !== false && variant.active !== false,
