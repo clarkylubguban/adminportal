@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   receiveMaterialStock,
+  previewMaterialReceipt,
   calculateWeightedAverageCost,
   convertPurchaseQuantityToBase,
   normalizeMaterialUnitConfig,
@@ -19,7 +20,15 @@ assert.throws(() => convertPurchaseQuantityToBase("0.0000001", 10000000), /six d
 globalThis.window = { TRRY_ADMIN_ENV: { VITE_SUPABASE_URL: "https://fszkypwovpdthqfobxrk.supabase.co.invalid" } };
 await assert.rejects(receiveMaterialStock({}), /locked/);
 window.TRRY_ADMIN_ENV.VITE_SUPABASE_URL = "https://fszkypwovpdthqfobxrk.supabase.co";
-await assert.rejects(receiveMaterialStock({ purchaseQuantity: 1, purchaseUnitCost: "" }), /nonnegative/);
+await assert.rejects(receiveMaterialStock({ purchaseQuantity: 1, totalPurchaseCost: "" }), /nonnegative/);
+
+assert.deepEqual(previewMaterialReceipt("5", "1850", 1000), {baseQuantity: 5000, unitCost: 370, baseCost: 0.37});
+assert.deepEqual(previewMaterialReceipt("3", "100", 1000), {baseQuantity: 3000, unitCost: 33.333333, baseCost: 0.03333333});
+assert.deepEqual(previewMaterialReceipt("1.25", "37.50", 1000), {baseQuantity: 1250, unitCost: 30, baseCost: 0.03});
+assert.deepEqual(previewMaterialReceipt("2", "25", 1), {baseQuantity: 2, unitCost: 12.5, baseCost: 12.5});
+assert.throws(() => previewMaterialReceipt("0", "100", 1000));
+assert.throws(() => previewMaterialReceipt("0.5", "100", 1));
+assert.throws(() => previewMaterialReceipt("1", "-1", 1000));
 
 const average = calculateWeightedAverageCost(80, 6800, 40, 3400);
 assert.deepEqual(average, {

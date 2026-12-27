@@ -6,6 +6,7 @@ import {
   getMaterialLibrary,
   getMaterialPurchaseCostHistory,
   receiveMaterialStock,
+  previewMaterialReceipt,
   saveMaterialUnitConfig,
 } from "./services/adminMaterials.js";
 
@@ -30,6 +31,7 @@ let enhancing = false;
 if (root && isMaterialStaging()) {
   new MutationObserver(() => scheduleEnhance()).observe(root, { childList: true });
   document.addEventListener("click", handleClick, true);
+  document.addEventListener("input", updateReceiptPreview, true);
   document.addEventListener("submit", handleSubmit, true);
   window.addEventListener("popstate", () => {
     state.active = false;
@@ -193,8 +195,8 @@ function renderModal(materials, locations) {
         <header><h3>Add material</h3><button type="button" data-material-close>×</button></header>
         <label>Material name<input name="name" required maxlength="120" placeholder="DTF powder" /></label>
         <label>Purchase unit<select name="unit" required>
-          <option value="kg">Kilograms (1,000 g)</option><option value="m">Meters (1,000 mm)</option>
-          <option value="l">Liters (1,000 ml)</option><option value="pcs">Pieces</option>
+          <option value="kg">Kilograms (kg)</option><option value="m">Meters (m)</option>
+          <option value="l">Liters (L)</option><option value="pcs">Pieces (pcs)</option>
         </select></label>
         <footer><button type="button" class="note-button" data-material-close>Cancel</button>
           <button class="primary-button" type="submit">Save material</button></footer>
@@ -254,12 +256,13 @@ function renderModal(materials, locations) {
             ${locations.map((location) => `<option value="${location.id}">${escapeHtml(location.name || location.location_code || "Location")}</option>`).join("")}
           </select>
         </label>
-        <label>Purchase quantity (${escapeHtml(item.purchaseUnit)})
+        <label>Purchase quantity (${escapeHtml(item.purchaseUnit === "l" ? "L" : item.purchaseUnit)})
           <input name="purchaseQuantity" type="number" min="0.000001" step="0.000001" required placeholder="e.g. 5" />
         </label>
-        <label>Cost per purchase unit (₱)
-          <input name="purchaseUnitCost" type="number" min="0" step="0.000001" required placeholder="e.g. 850" />
+        <label>Total purchase cost (₱)
+          <input name="totalPurchaseCost" type="number" min="0" step="0.000001" required placeholder="e.g. 1850" />
         </label>
+        <output class="phase5a-notice success" data-receipt-preview aria-live="polite">Enter quantity and total cost to see the cost per unit.</output>
         <label>Supplier <span>Optional</span>
           <select name="supplierId">
             <option value="">No supplier selected</option>
@@ -356,6 +359,31 @@ function handleClick(event) {
   }
 }
 
+function updateReceiptPreview(event) {
+  const form = event.target.closest('[data-material-form="receive"]');
+  if (!form) return;
+  const item = state.library.materials.find(row => row.variantId === state.modal.variantId);
+  const output = form.querySelector("[data-receipt-preview]");
+  const quantity = form.elements.purchaseQuantity.value;
+  const total = form.elements.totalPurchaseCost.value;
+  output.classList.remove("error");
+  if (!quantity || !total) {
+    output.textContent = "Enter quantity and total cost to see the cost per unit.";
+    return;
+  }
+  try {
+    const { baseQuantity, unitCost, baseCost } = previewMaterialReceipt(quantity, total, item.unitsPerPurchaseUnit);
+    const unit = item.purchaseUnit === "l" ? "L" : item.purchaseUnit;
+    const lines = [formatMoney(unitCost) + "/" + unit];
+    if (item.purchaseUnit !== item.baseUnit) lines.push(formatMoney(baseCost) + "/" + item.baseUnit);
+    lines.push("Stock to receive " + formatNumber(baseQuantity) + " " + item.baseUnit);
+    output.textContent = lines.join("  ·  ");
+  } catch (error) {
+    output.classList.add("error");
+    output.textContent = error.message;
+  }
+}
+
 async function handleSubmit(event) {
   const form = event.target.closest("[data-material-form]");
   if (!form) return;
@@ -384,7 +412,7 @@ async function handleSubmit(event) {
         variantId: state.modal.variantId,
         locationId: data.get("locationId"),
         purchaseQuantity: data.get("purchaseQuantity"),
-        purchaseUnitCost: data.get("purchaseUnitCost"),
+        totalPurchaseCost: data.get("totalPurchaseCost"),
         supplierId: data.get("supplierId"),
         reference: data.get("reference"),
         note: data.get("note"),

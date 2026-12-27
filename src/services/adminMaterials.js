@@ -13,7 +13,7 @@ export const MATERIAL_UNITS_TABLE = "material_unit_configs";
 export const MATERIAL_COST_BALANCES_TABLE = "material_cost_balances";
 export const MATERIAL_COST_HISTORY_TABLE = "material_purchase_cost_history";
 export const MATERIAL_RECEIVE_RPC_SCHEMA = "trry_api";
-export const MATERIAL_RECEIVE_RPC = "receive_material_stock";
+export const MATERIAL_RECEIVE_RPC = "receive_material_stock_total";
 
 export async function getMaterialLibrary(authSession) {
   if (!isSupabaseReady()) return { materials: [], locations: [], status: "empty", source: "local", error: null };
@@ -104,7 +104,7 @@ export async function receiveMaterialStock(payload, authSession) {
     p_location_id: normalized.locationId,
     p_variant_id: normalized.variantId,
     p_purchase_quantity: normalized.purchaseQuantity,
-    p_purchase_unit_cost: normalized.purchaseUnitCost,
+    p_total_cost: normalized.totalPurchaseCost,
     p_supplier_id: normalized.supplierId || null,
     p_reference: normalized.reference || null,
     p_note: normalized.note || null,
@@ -154,6 +154,21 @@ function decimalMicros(value) {
   return BigInt(match[1] || "0") * 1000000n + BigInt((match[2] || "").padEnd(6, "0"));
 }
 
+export function previewMaterialReceipt(quantity, total, factor) {
+  const baseQuantity = convertPurchaseQuantityToBase(quantity, factor);
+  const amount = decimalMicros(total);
+  // Round once for display, matching PostgreSQL history precision.
+  function divide(denominator, digits) {
+    const scaled = amount * 10n ** BigInt(digits);
+    return Number((scaled + denominator / 2n) / denominator) / 10 ** digits;
+  }
+  return {
+    baseQuantity,
+    unitCost: divide(decimalMicros(quantity), 6),
+    baseCost: divide(BigInt(baseQuantity) * 1000000n, 8),
+  };
+}
+
 export function calculateWeightedAverageCost(currentBaseQty, currentInventoryValue, receivedBaseQty, receivedTotalCost) {
   const oldQty = Number(currentBaseQty);
   const oldValue = Number(currentInventoryValue);
@@ -169,12 +184,12 @@ export function calculateWeightedAverageCost(currentBaseQty, currentInventoryVal
 
 function normalizeMaterialReceipt(payload = {}) {
   decimalMicros(payload.purchaseQuantity);
-  decimalMicros(payload.purchaseUnitCost);
+  decimalMicros(payload.totalPurchaseCost);
   return {
     locationId: String(payload.locationId ?? "").trim(),
     variantId: String(payload.variantId ?? "").trim(),
     purchaseQuantity: Number(payload.purchaseQuantity),
-    purchaseUnitCost: Number(payload.purchaseUnitCost),
+    totalPurchaseCost: String(payload.totalPurchaseCost).trim(),
     supplierId: String(payload.supplierId ?? "").trim(),
     reference: String(payload.reference ?? "").trim(),
     note: String(payload.note ?? "").trim(),
@@ -186,7 +201,7 @@ function validateMaterialReceipt(payload) {
   if (!payload.locationId) return "Choose an inventory location.";
   if (!payload.variantId) return "Choose a material.";
   if (!Number.isFinite(payload.purchaseQuantity) || payload.purchaseQuantity <= 0) return "Purchase quantity must be greater than zero.";
-  if (!Number.isFinite(payload.purchaseUnitCost) || payload.purchaseUnitCost < 0) return "Purchase unit cost cannot be negative.";
+  if (!Number.isFinite(Number(payload.totalPurchaseCost)) || payload.totalPurchaseCost < 0) return "Enter a nonnegative total purchase cost.";
   if (payload.idempotencyKey.length < 16) return "A valid receipt idempotency key is required.";
   return "";
 }

@@ -38,6 +38,18 @@ begin
   insert into stock_movements(location_id,variant_id,movement_type,quantity_delta,balance_before,balance_after,source_type,reason,actor_user_id,idempotency_key)
     values(a,v,'ADJUSTMENT',-1001,1001,0,'MANUAL','QA',auth.uid(),k||'c'),(b,v,'ADJUSTMENT',-500,500,0,'MANUAL','QA',auth.uid(),k||'d');
   assert (select inventory_value=0 and quantity_on_hand_base=0 from material_cost_balances where variant_id=v);
+  r:=trry_api.receive_material_stock_total(a,v,5,1850,p_idempotency_key=>k||'total');
+  assert (r->>'quantity_on_hand_base')::int=5000 and (r->>'inventory_value')::numeric=1850;
+  assert exists(select from material_purchase_cost_history where variant_id=v and purchase_unit_cost=370 and base_unit_cost=0.37);
+  r:=trry_api.receive_material_stock_total(b,v,3,100,p_idempotency_key=>k||'mixed');
+  assert (r->>'inventory_value')::numeric=1950 and (r->>'average_cost_per_base_unit')::numeric=0.24375;
+  assert exists(select from material_purchase_cost_history where variant_id=v and purchase_unit_cost=33.333333 and total_cost=100);
+  r:=trry_api.receive_material_stock_total(b,v,3,100,p_idempotency_key=>k||'mixed');
+  assert (r->>'idempotent_replay')::boolean;
+  begin
+    perform trry_api.receive_material_stock_total(b,v,3,101,p_idempotency_key=>k||'mixed');
+    raise exception 'changed total accepted';
+  exception when invalid_parameter_value then null; end;
 end;
 $test$;
 select 'passed' as result;
