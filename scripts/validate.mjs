@@ -110,5 +110,7 @@ for (const text of ["Raw Materials", "Purchase History", "weighted-average cost"
 }
 const syntaxCheck = spawnSync(process.execPath, ["--check", "src/materials5a.js"], { encoding: "utf8" });
 if (syntaxCheck.status !== 0) throw new Error(`Raw Materials module syntax check failed: ${syntaxCheck.stderr || syntaxCheck.stdout}`);
+const phase5aTests = spawnSync(process.execPath, ["scripts/test-phase-5a-material-costing.mjs"], { encoding: "utf8" });
+if (phase5aTests.status !== 0) throw new Error(`Phase 5A costing tests failed: ${phase5aTests.stderr || phase5aTests.stdout}`);
 
 console.log("Build validation passed.");
