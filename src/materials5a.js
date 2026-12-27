@@ -206,9 +206,10 @@ function renderModal(materials, locations) {
         <form class="phase5a-modal" data-material-form="units" role="dialog" aria-modal="true">
           <header><div><h3>Material Units</h3><p>${escapeHtml(item.name)}</p></div><button type="button" data-material-close>×</button></header>
           <label>Base unit
-            <select name="baseUnit" required>
+            <select name="baseUnit" required ${item.baseUnitLocked ? "disabled" : ""}>
               ${["pcs","g","ml","mm"].map((unit) => `<option value="${unit}" ${item.baseUnit === unit ? "selected" : ""}>${unit}</option>`).join("")}
             </select>
+            ${item.baseUnitLocked ? `<input type="hidden" name="baseUnit" value="${escapeHtml(item.baseUnit)}" />` : ""}
           </label>
           <label>Purchase unit
             <input name="purchaseUnit" required maxlength="24" placeholder="e.g. kg, meter, roll" value="${escapeHtml(item.purchaseUnit)}" />
@@ -216,7 +217,7 @@ function renderModal(materials, locations) {
           <label>How many base units in one purchase unit?
             <input name="unitsPerPurchaseUnit" type="number" min="1" step="1" required value="${escapeHtml(item.unitsPerPurchaseUnit ?? "")}" placeholder="e.g. 1000" />
           </label>
-          <p class="phase5a-hint">Example: 1 kg = 1,000 g. Use the smallest practical unit for accurate stock tracking.</p>
+          <p class="phase5a-hint">Example: 1 kg = 1,000 g. Base unit locks after the first receipt or stock movement; purchase unit and conversion can still change for future receipts.</p>
           ${state.error ? `<div class="phase5a-notice error">${escapeHtml(state.error)}</div>` : ""}
           <footer><button type="button" class="note-button" data-material-close>Cancel</button><button type="submit" class="primary-button" ${state.saving ? "disabled" : ""}>${state.saving ? "Saving…" : "Save units"}</button></footer>
         </form>
