@@ -267,6 +267,9 @@ export async function getAdminOverviewSnapshot() {
       tone: "teal",
       available: true,
     } : unavailableMetric("teal"),
+    overdue: ordersAvailable ? overdueOrders : null,
+    queued: inquiriesAvailable ? inquiries.filter(i=>isConfirmedInquiry(i) && key(i.production_stage)==="queued").length : null,
+    working: inquiriesAvailable ? inProductionRows.length : null,
     attention,
     attentionOpen: attention.filter((item) => item.available && Number(item.value) > 0).reduce((sum, item) => sum + Number(item.value), 0),
     activity,
@@ -521,6 +524,8 @@ function retailProfit(pos,history,variants) {
     const conflict=prev && (prev.id!==v.product_id || prev.cost!==cost);
     catalog.set(name,{id:v.product_id,cost:conflict || !Number.isSafeInteger(cost) || cost<=0 ? null : cost});
   }
+  const unmatched=new Map();
+  let teeUnits=0;
   let imported=0, matched=0, costs=0, units=0, provisional=0;
   for(const row of history||[]){
     const amount=Math.round(row.total*100);
@@ -528,7 +533,11 @@ function retailProfit(pos,history,variants) {
     provisional+=row.provisional||0;
     const name=label(row.item);
     const cost=catalog.get(name==="BOXTEE 490"?"TRRY 490":name)?.cost;
-    if(!cost || !Number.isSafeInteger(row.qty) || row.qty<=0) continue;
+    if(!cost || !Number.isSafeInteger(row.qty) || row.qty<=0) {
+      unmatched.set(name,(unmatched.get(name)||0)+amount);
+      continue;
+    }
+    if(name==="TRRY 280" && cost===13500) teeUnits+=row.qty;
     matched+=amount;
     costs+=cost*row.qty;
     units+=row.qty;
@@ -538,6 +547,8 @@ function retailProfit(pos,history,variants) {
   return {...pos,net:net/100,cost:cost/100,gross:(net-cost)/100,margin:net>0?(net-cost)*100/net:null,
     total:history===null?null:(net+omitted)/100,omitted:omitted/100,
     units,provisional,imported:imported/100,matched:matched/100,historyCost:costs/100,
+    teeUnits: teeUnits+pos.teeUnits,
+    unmatched: [...unmatched].sort((a,b)=>b[1]-a[1]).map(([name,cents])=>({name,amount:cents/100})),
     catalogMissing:variants===null};
 }
 
@@ -547,6 +558,7 @@ function posProfit(sales, refunds) {
     return Math.round(+value * 100);
   };
   const excluded = new Set(), missing = new Set();
+  let teeUnits=0;
   let revenue = 0, cost = 0, covered = 0, omitted = 0, returns = 0;
   for (const sale of sales) {
     if (key(sale.status) !== "completed") continue;
@@ -565,6 +577,10 @@ function posProfit(sales, refunds) {
       continue;
     }
     covered++;
+    for (const line of lines) {
+      if (/^TRRY[ -]+280$/i.test(String(line.product_name_snapshot).trim()) && cents(line.product_variants.unit_cost)===13500)
+        teeUnits+=Number(line.quantity);
+    }
     revenue += cents(sale.total);
     cost += subtotal;
   }
@@ -574,7 +590,8 @@ function posProfit(sales, refunds) {
     else returns += cents(refund.amount);
   }
   const net = revenue - returns, gross = net - cost;
-  return {net:net/100, cost:cost/100, gross:gross/100, returns:returns/100,
+  return {net:net/100, cost:cost/100, gross:gross/100, returns:returns/100,teeUnits,
     margin:net>0 ? gross*100/net : null, covered, excluded:excluded.size,
     omitted:omitted/100, missing:[...missing]};
 }
+

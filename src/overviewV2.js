@@ -422,6 +422,16 @@ function mountOverviewV2() {
   const page = document.querySelector(".mvp-overview-page");
   if (!page || page.dataset.overviewV2Mounted === "true") return;
   page.dataset.overviewV2Mounted = "true";
+  if(new URLSearchParams(location.search).get("view")!=="analytics"){
+    const host=document.createElement("div");
+    host.textContent="Loading overview…";
+    page.replaceChildren(host);
+    import("./ownerOverview.js").then(({mountOwner})=>mountOwner(host,getOverviewData())).catch(error=>{
+      console.error("Overview unavailable",error);
+      host.textContent="Overview unavailable. Please reload.";
+    });
+    return;
+  }
   page.innerHTML = overviewMarkup(loadingOverview);
   void loadOverviewInto(page);
 }
@@ -439,3 +449,4 @@ if (document.readyState === "loading") {
 } else {
   startOverviewV2();
 }
+

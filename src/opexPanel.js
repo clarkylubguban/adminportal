@@ -308,3 +308,10 @@ export function mountPlan(host,initialMonth,api=request,preview=false) {
   return load(initialMonth);
 }
 
+
+
+// Read-only budget access for the Overview. Keep the existing RPC permission gate.
+export async function overviewBudget(month) {
+  const {plan,stats}=await request(month);
+  return {target:plan && stats ? estimate(plan,stats) : null, margin:plan?.margin};
+}
