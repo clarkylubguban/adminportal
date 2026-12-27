@@ -1,0 +1,41 @@
+.phase5a-materials-panel{background:#fff;border:1px solid var(--trry-border);border-radius:8px;margin:0 0 20px;padding:18px}
+.phase5a-materials-panel[hidden]{display:none!important}
+.phase5a-materials-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.phase5a-materials-heading h2{font-size:18px;margin:0 0 4px;font-weight:750}
+.phase5a-materials-heading p{font-size:12px;color:var(--trry-text-secondary);margin:0}
+.phase5a-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:16px}
+.phase5a-summary>div{border:1px solid var(--trry-border);border-radius:7px;padding:11px 13px;display:flex;flex-direction:column;gap:4px}
+.phase5a-summary span{font-size:11px;color:var(--trry-text-secondary)}
+.phase5a-summary strong{font-size:19px;font-weight:750}
+.phase5a-table-wrap,.phase5a-history-wrap{overflow:auto}
+.phase5a-table{width:100%;border-collapse:collapse;font-size:12px;min-width:680px}
+.phase5a-table th{text-align:left;color:var(--trry-text-secondary);font-size:10px;font-weight:750;text-transform:uppercase;letter-spacing:.04em;padding:10px;border-bottom:1px solid var(--trry-border)}
+.phase5a-table td{padding:11px 10px;border-bottom:1px solid #ecece7;vertical-align:middle}
+.phase5a-table td strong,.phase5a-table td small{display:block}
+.phase5a-table td strong{font-size:12px;font-weight:700}
+.phase5a-table td small{font-size:10px;color:var(--trry-text-secondary);margin-top:3px}
+.phase5a-actions{white-space:nowrap;text-align:right}
+.phase5a-actions button{border:1px solid var(--trry-border);background:#fff;border-radius:5px;padding:6px 8px;font-size:10px;font-weight:700;margin-left:4px}
+.phase5a-actions button:hover{border-color:#a9b47e;background:#fbfff1}
+.phase5a-actions button:disabled{opacity:.45;cursor:not-allowed}
+.phase5a-status{font-size:9px;font-weight:800;letter-spacing:.04em;border-radius:4px;padding:4px 6px;white-space:nowrap}
+.phase5a-status.good{background:#e7f6e8;color:#176b32}
+.phase5a-status.warn{background:#fff3d7;color:#8b5b00}
+.phase5a-status.muted{background:#f0f1f3;color:#666}
+.phase5a-empty{border:1px dashed var(--trry-border-strong);border-radius:7px;padding:24px;text-align:center;display:flex;flex-direction:column;gap:7px;color:var(--trry-text-secondary);font-size:12px}
+.phase5a-empty strong{font-size:13px;color:var(--trry-text)}
+.phase5a-notice{padding:10px 12px;border-radius:6px;font-size:11px;margin:0 0 12px}
+.phase5a-notice.success{background:#e8f6e9;color:#176b32}
+.phase5a-notice.error{background:#fff0f0;color:#a32424}
+.phase5a-overlay{position:fixed;inset:0;background:rgba(12,14,18,.48);z-index:1000;display:grid;place-items:center;padding:18px}
+.phase5a-modal{background:#fff;border:1px solid var(--trry-border);border-radius:9px;width:min(480px,100%);max-height:90vh;overflow:auto;padding:18px;display:flex;flex-direction:column;gap:12px;box-shadow:0 18px 50px rgba(0,0,0,.18)}
+.phase5a-modal header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:4px}
+.phase5a-modal header h3{font-size:17px;margin:0 0 3px}
+.phase5a-modal header p{font-size:11px;color:var(--trry-text-secondary);margin:0}
+.phase5a-modal header button{border:0;background:transparent;font-size:24px;line-height:1;padding:0 4px}
+.phase5a-modal label{display:flex;flex-direction:column;gap:5px;font-size:11px;font-weight:700;color:var(--trry-text)}
+.phase5a-modal label span{font-weight:400;color:var(--trry-text-secondary);display:inline}
+.phase5a-modal input,.phase5a-modal select,.phase5a-modal textarea{width:100%;border:1px solid var(--trry-border-strong);border-radius:5px;padding:9px 10px;font-size:12px;background:#fff;color:var(--trry-text)}
+.phase5a-hint{font-size:10px;color:var(--trry-text-secondary);line-height:1.5;margin:0}
+.phase5a-modal footer{display:flex;justify-content:flex-end;gap:8px;margin-top:5px}
+@media(max-width:720px){.phase5a-materials-panel{padding:12px}.phase5a-summary{gap:6px}.phase5a-summary>div{padding:9px}.phase5a-summary strong{font-size:16px}.phase5a-materials-heading h2{font-size:16px}.phase5a-modal{padding:14px}.phase5a-overlay{padding:10px}}
