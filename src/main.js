@@ -1936,8 +1936,8 @@ async function loadMyTasks({ silent = false } = {}) {
     render();
   }
 
+  const epoch = taskWriteEpoch;
   try {
-    const epoch = taskWriteEpoch;
     const response = await getMyTasks(adminAuthSession, getMyTasksApiFilters());
     if (epoch !== taskWriteEpoch) return;
     myTasks = sortMyTasks(response.tasks || []);
@@ -1945,6 +1945,7 @@ async function loadMyTasks({ silent = false } = {}) {
     myTasksLoadError = "";
     syncMyTasksTimerTick();
   } catch (error) {
+    if (epoch !== taskWriteEpoch) return;
     myTasksLoadState = error.code === "FEATURE_DISABLED" ? "feature-disabled" : error.code === "FORBIDDEN" ? "forbidden" : "error";
     myTasksLoadError = getTaskErrorMessage(error);
     myTasks = [];
@@ -3629,6 +3630,7 @@ async function runTaskCommand(taskId, action) {
     if (action === "submit-no-time") response = await submitTaskWithoutRecordedTime(taskId, { expectedVersion: version, note: taskSubmissionNote.trim(), reason: taskNoTimeReason.trim() }, adminAuthSession, createIdempotencyKey("notime"));
     taskWriteEpoch++;
     applyTaskCommandResponse(response, selectedTaskId === taskId);
+    myTasksLoadError = "";
     myTasksLoadState = "ready";
   } catch (error) {
     taskCommandError = getTaskErrorMessage(error);
