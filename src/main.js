@@ -627,6 +627,7 @@ let employeeQuery = "";
 let employeeRoleFilter = "all";
 let employeeStatusFilter = "active";
 let assignmentUsers = [];
+let taskReviewers = [];
 let assignmentLoadState = "idle";
 let assignmentLoadError = "";
 let myTasks = [];
@@ -640,6 +641,9 @@ let taskDrawerState = "closed";
 let taskDetailLoadState = "idle";
 let taskDetailLoadError = "";
 let taskCommandState = "idle";
+let taskDetailRequest = 0;
+let taskWriteEpoch = 0;
+let pendingTaskWrite = null;
 let taskCommandError = "";
 let taskSubmissionNote = "";
 let taskProofUrl = "";
@@ -1659,11 +1663,14 @@ async function loadAssignmentUsers() {
   render();
 
   try {
-    assignmentUsers = await getAdminAssignmentUsers(adminAuthSession);
+    const directory = await getAdminAssignmentUsers(adminAuthSession, true);
+    assignmentUsers = directory.users;
+    taskReviewers = directory.reviewers;
     assignmentLoadState = "ready";
   } catch (error) {
     console.error("Unable to load assignment users.", error);
     assignmentUsers = [];
+    taskReviewers = [];
     assignmentLoadState = "error";
     assignmentLoadError = error.message || "Unable to load team members.";
   }
@@ -1930,7 +1937,9 @@ async function loadMyTasks({ silent = false } = {}) {
   }
 
   try {
+    const epoch = taskWriteEpoch;
     const response = await getMyTasks(adminAuthSession, getMyTasksApiFilters());
+    if (epoch !== taskWriteEpoch) return;
     myTasks = sortMyTasks(response.tasks || []);
     myTasksLoadState = "ready";
     myTasksLoadError = "";
@@ -2979,7 +2988,8 @@ function getEligibleAssignmentUsers(activeOnly = true) {
 }
 
 function getEligibleReviewerUsers() {
-  return getEligibleAssignmentUsers(true).filter((user) => ["owner", "admin"].includes(String(user.role || "").toLowerCase()));
+  if (!["admin", "owner"].includes(adminUser?.role)) return [];
+  return taskReviewers.filter(user => user.userId && ["admin", "owner"].includes(user.role));
 }
 
 function getAssignmentUserLabel(user) {
@@ -3550,6 +3560,7 @@ function formatSubmissionTimeStatus(submission) {
 }
 
 async function openTaskDetail(taskId) {
+  const request = ++taskDetailRequest;
   selectedTaskId = taskId;
   taskDrawerState = "open";
   taskDetailLoadState = "loading";
@@ -3559,11 +3570,20 @@ async function openTaskDetail(taskId) {
   selectedTaskDetail = null;
   render();
   try {
-    selectedTaskDetail = await getTaskDetail(taskId, adminAuthSession);
+    // A quick Start click can race the detail GET. Read after the write.
+    if (pendingTaskWrite) await pendingTaskWrite;
+    if (request !== taskDetailRequest || selectedTaskId !== taskId) return;
+    const detail = await getTaskDetail(taskId, adminAuthSession);
+    if (request !== taskDetailRequest || selectedTaskId !== taskId) return;
+    const latest = myTasks.find(item => item.id === taskId);
+    if (latest && latest.version > detail.task.version) detail.task = latest;
+    selectedTaskDetail = detail;
+    myTasks = sortMyTasks(upsertTaskRecord(myTasks, detail.task));
     taskDetailLoadState = "ready";
     seedTaskFormFromDetail(selectedTaskDetail);
     syncMyTasksTimerTick();
   } catch (error) {
+    if (request !== taskDetailRequest || selectedTaskId !== taskId) return;
     taskDetailLoadState = "error";
     taskDetailLoadError = getTaskErrorMessage(error);
   }
@@ -3580,6 +3600,7 @@ function seedTaskFormFromDetail(detail) {
 }
 
 function closeTaskDetail() {
+  taskDetailRequest++;
   selectedTaskId = null;
   selectedTaskDetail = null;
   taskDrawerState = "closed";
@@ -3594,6 +3615,8 @@ async function runTaskCommand(taskId, action) {
   if (taskCommandState === "saving") return;
   const task = selectedTaskDetail?.task?.id === taskId ? selectedTaskDetail.task : myTasks.find((item) => item.id === taskId);
   if (!task) return;
+  let finish;
+  pendingTaskWrite = new Promise(resolve => { finish = resolve; });
   taskCommandState = "saving";
   taskCommandError = "";
   render();
@@ -3604,19 +3627,23 @@ async function runTaskCommand(taskId, action) {
     if (action === "start-revision") response = await startTaskRevision(taskId, version, adminAuthSession, createIdempotencyKey("revision"));
     if (action === "submit") response = await submitTaskForReview(taskId, { expectedVersion: version, submissionNote: taskSubmissionNote.trim(), proofUrl: taskProofUrl.trim() }, adminAuthSession, createIdempotencyKey("submit"));
     if (action === "submit-no-time") response = await submitTaskWithoutRecordedTime(taskId, { expectedVersion: version, note: taskSubmissionNote.trim(), reason: taskNoTimeReason.trim() }, adminAuthSession, createIdempotencyKey("notime"));
-    applyTaskCommandResponse(response);
+    taskWriteEpoch++;
+    applyTaskCommandResponse(response, selectedTaskId === taskId);
+    myTasksLoadState = "ready";
   } catch (error) {
     taskCommandError = getTaskErrorMessage(error);
     if (["VERSION_CONFLICT", "TIMER_ALREADY_OPEN", "INVALID_TRANSITION"].includes(error.code)) await refreshTaskAfterConflict(taskId);
   } finally {
+    pendingTaskWrite = null;
+    finish();
     taskCommandState = "idle";
     render();
   }
 }
 
-function applyTaskCommandResponse(response) {
+function applyTaskCommandResponse(response, updateDrawer = true) {
   if (!response?.task) return;
-  selectedTaskDetail = {
+  if (updateDrawer) selectedTaskDetail = {
     task: response.task,
     submissions: response.submissions || (response.submission ? [response.submission] : selectedTaskDetail?.submissions || []),
     timeEntries: response.timeEntries || selectedTaskDetail?.timeEntries || [],

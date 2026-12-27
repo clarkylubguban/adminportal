@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import {estimate} from '../src/employeeShift.js';
-const day = date=>({date,in:date+'T01:00Z',out:date+'T09:00Z'});
+const day = date=>({date,fullDay:true,in:date+'T01:00Z',out:date+'T09:00Z'});
 const days=[day('2026-12-16'),day('2026-12-20'),{in:'2026-12-22T01:00Z',out:null}];
-assert.deepEqual(estimate(days,[{effective:'2026-12-15',amount:500},{effective:'2026-12-20',amount:550}]),{count:2,open:1,hours:16,amount:1050,missing:0});
+assert.deepEqual(estimate(days,[{effective:'2026-12-15',amount:500},{effective:'2026-12-20',amount:550}]),{count:2,review:0,open:1,hours:16,amount:1050,missing:0});
 assert.equal(estimate(days,[]).missing,2);
+const short={...days[0],fullDay:false,out:'2026-12-16T01:03Z'};
+const rates=[{effective:'2026-12-01',amount:545}];
+assert.equal(estimate([short],rates).review,1);
+assert.equal(estimate([short],rates).amount,0);
+assert.equal(estimate([short,days[1]],rates).amount,545);
+assert.equal(estimate([{...short,approved:100.25},days[1]],rates).amount,645.25);
+assert.equal(estimate([{...short,approved:0}],rates).review,0);

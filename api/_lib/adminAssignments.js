@@ -1,7 +1,7 @@
 const ASSIGNMENT_ROLES = ["owner", "admin", "staff"];
 const ROLE_RANK = new Map(ASSIGNMENT_ROLES.map((role, index) => [role, index]));
 
-export async function listAssignmentUsers(supabase, caller = null) {
+export async function listAssignmentUsers(supabase, caller = null, { includeReviewers = false } = {}) {
   const { data, error } = await supabase
     .from("admin_users")
     .select("id,user_id,email,display_name,role,is_active,is_test")
@@ -11,10 +11,15 @@ export async function listAssignmentUsers(supabase, caller = null) {
 
   if (error) throw error;
 
-  return (data || [])
-    .map(toAssignmentUser)
-    .filter((user) => canAssignToUser(caller, user))
-    .sort(compareAssignmentUsers);
+  const active = (data || []).map(toAssignmentUser).sort(compareAssignmentUsers);
+  const users = active.filter(user => canAssignToUser(caller, user));
+  if (!includeReviewers) return users;
+  // Review membership is independent of whom the caller may assign work to.
+  const reviewers = ["admin","owner"].includes(caller?.role)
+    ? active.filter(user => ["admin","owner"].includes(user.role) && user.assignmentEligible)
+      .map(({userId, displayName, role}) => ({userId, displayName, role}))
+    : [];
+  return { users, reviewers };
 }
 
 export async function validateAssignmentUser(supabase, userId, caller = null) {

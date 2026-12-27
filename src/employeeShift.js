@@ -5,18 +5,20 @@ const pending = t => ["IN_PROGRESS","TO_DO","NEEDS_REVISION"].includes(t.status)
 
 export function estimate(days, rates) {
   const ordered = [...rates].sort((a,b)=>b.effective.localeCompare(a.effective));
-  let cents=0, count=0, hours=0, missing=0, open=0;
+  let cents=0, count=0, hours=0, missing=0, open=0, review=0;
   for (const d of days) {
     if (!d.in) continue;
     const duration=(Date.parse(d.out)-Date.parse(d.in))/3600000;
     if (!(duration>0)) { open++; continue; }
     count++;
     hours+=duration;
+    if (d.approved != null) { cents+=Math.round(100*d.approved); continue; }
+    if (!d.fullDay) { review++; continue; }
     const rate=ordered.find(r=>r.effective<=d.date);
     if (!rate) { missing++; continue; }
     cents+=Math.round(100*rate.amount);
   }
-  return {amount:cents/100,count,hours,missing,open};
+  return {amount:cents/100,count,hours,missing,open,review};
 }
 
 function salary(d) {
@@ -28,10 +30,17 @@ function salary(d) {
     <label>Cutoff<select name="half"><option value="01">1–15</option><option value="16" ${d.start.endsWith("16")?"selected":""}>16–end</option></select></label><button>View</button></form>
     <p>${d.start} to ${d.end}</p>
     <p>${s.count} closed shifts · ${s.hours.toFixed(2)} h recorded${s.open?` · ${s.open} excluded for review`:""}</p>
-    ${d.canPay?`<small>Estimated base pay</small>
-    <h2>${s.missing?"Rate needed":!s.count?"—":money(s.amount)}</h2>
+    ${d.canPay?`<small>Estimated base pay ${s.review?"· excluding pending days":""}</small>
+    <h2>${s.missing?"Rate needed":!s.count?"—":s.count===s.review?"Pending review":money(s.amount)}</h2>
     <p>${current?`Current rate · ${money(current.amount)} ${current.basis}`:"No current rate"}${s.missing?` · ${s.missing} shifts missing rates`:""}</p>
-    <p>One daily rate per closed shift. Review partial days, overtime, advances and deductions separately.</p>
+    <p>Full scheduled shifts use the daily rate. Short or unscheduled days need owner review. Excludes overtime premiums, advances and deductions.</p>
+    ${s.review?`<strong>${s.review} pending owner review</strong>`:""}
+    ${days.filter(a=>a.in && Date.parse(a.out)>Date.parse(a.in) && (!a.fullDay || a.approved!=null)).map(a=>`
+      <details ${a.approved==null?"open":""}><summary>${a.date} · ${a.approved==null?"Pending":money(a.approved)+" reviewed"}</summary>
+      <p>${time(a.in)} – ${time(a.out)} · ${((Date.parse(a.out)-Date.parse(a.in))/3600000).toFixed(2)} hours</p>
+      ${d.owner?`<form data-review><input type="hidden" name="date" value="${a.date}"><input type="hidden" name="basis" value="${esc(a.reviewKey)}">
+      <label>Base pay for this day (PHP)<input type="number" name="amount" min="0" max="9999999" step="0.01" required></label>
+      <button>Confirm amount</button></form>`:""}</details>`).join("")}
     ${d.owner?`<details><summary>Set pay rate</summary>
       <form data-rate><label>PHP<input type="number" min="0.01" max="9999999" step="0.01" required name="amount"></label>
       <input type="hidden" name="basis" value="daily">
@@ -86,7 +95,7 @@ export function openShift({rpc,actor,mine,board}) {
       if(actor()!==user||!modal.open) return;
       data=result;
       draw(data,review&&data.shift?.in&&!data.shift.out);
-      if(changes.p_action) alert.textContent=changes.p_action==="rate"?"Rate saved.":"Attendance recorded.";
+      if(changes.p_action) alert.textContent=changes.p_action==="rate"?"Rate saved.":changes.p_action==="review"?"Day reviewed.":"Attendance recorded.";
     } catch(e) {
       alert.textContent=e.message||"Unable to load shift.";
       if(!data) content.innerHTML='<button data-refresh>Retry</button>';
@@ -105,6 +114,10 @@ export function openShift({rpc,actor,mine,board}) {
     e.preventDefault();
     const f=Object.fromEntries(new FormData(e.target));
     if(f.month) load({p_from:f.month+"-"+f.half,p_to:null});
+    else if(e.target.matches("[data-review]")) {
+      if(confirm(`Confirm ${money(Number(f.amount))} for ${data.people.find(p=>p.id===data.employee).name} on ${f.date}?`))
+        load({p_action:"review",p_rate:Number(f.amount),p_basis:f.basis,p_effective:f.date});
+    }
     else if(confirm(`Save ${money(Number(f.amount))} ${f.basis} for ${data.people.find(p=>p.id===data.employee).name} from ${f.date}?`))
       load({p_action:"rate",p_rate:Number(f.amount),p_basis:f.basis,p_effective:f.date});
   };

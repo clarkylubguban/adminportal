@@ -1,4 +1,4 @@
-export async function getAdminAssignmentUsers(authSession) {
+export async function getAdminAssignmentUsers(authSession, includeReviewers = false) {
   const accessToken = typeof authSession === "string" ? authSession : authSession?.access_token;
   if (!accessToken) throw new Error("Supabase auth session is required for assignment users.");
 
@@ -10,7 +10,8 @@ export async function getAdminAssignmentUsers(authSession) {
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok || !payload?.ok) throw new Error(payload?.error || "Unable to load team members.");
-  return Array.isArray(payload.users) ? payload.users : [];
+  const users = Array.isArray(payload.users) ? payload.users : [];
+  return includeReviewers ? { users, reviewers: payload.reviewers || [] } : users;
 }
 
 export async function updateInquiryAssignment(id, updates, authSession) {
