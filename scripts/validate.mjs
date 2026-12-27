@@ -1,4 +1,5 @@
 import { access, readFile } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
 
 const requiredFiles = [
   "index.html",
@@ -7,6 +8,9 @@ const requiredFiles = [
   "api/_lib/opsWorkflow.js",
   "api/inquiries/[id]/workflow.js",
   "src/styles.css",
+  "src/materials5a.js",
+  "src/materials5a.css",
+  "src/services/adminMaterials.js",
   "vercel.json",
 ];
 
@@ -62,7 +66,7 @@ for (const text of requiredCopy) {
   }
 }
 
-for (const text of ["TRRY Apparel Management", "/src/styles.css", "/src/env.js", "/src/main.js"]) {
+for (const text of ["TRRY Apparel Management", "/src/styles.css", "/src/env.js", "/src/main.js", "/src/materials5a.css", "/src/materials5a.js"]) {
   if (!html.includes(text)) {
     throw new Error(`Root index.html is missing: ${text}`);
   }
@@ -99,5 +103,12 @@ for (const parts of disallowedCopy) {
     throw new Error(`Found disallowed placeholder copy: ${text}`);
   }
 }
+
+const materialsCode = await readFile("src/materials5a.js", "utf8");
+for (const text of ["Raw Materials", "Purchase History", "weighted-average cost", "Confirm receipt"]) {
+  if (!materialsCode.includes(text)) throw new Error(`Raw Materials UI is missing required copy: ${text}`);
+}
+const syntaxCheck = spawnSync(process.execPath, ["--check", "src/materials5a.js"], { encoding: "utf8" });
+if (syntaxCheck.status !== 0) throw new Error(`Raw Materials module syntax check failed: ${syntaxCheck.stderr || syntaxCheck.stdout}`);
 
 console.log("Build validation passed.");
