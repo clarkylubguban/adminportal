@@ -229,3 +229,32 @@ export function materialWorkflow(d,session) {
   assertMaterialProject();
   return executeSupabaseSchemaRpcWithAuth(MATERIAL_RECEIVE_RPC_SCHEMA,"material_workflow",{d},getAccessToken(session));
 }
+
+// Prices for film are quoted per meter even if the invoice quantity is in rolls.
+export function purchaseBasis(item) {
+  return item.baseUnit === "mm"
+    ? { unit: "m", factor: 1000 }
+    : { unit: item.purchaseUnit === "l" ? "L" : item.purchaseUnit, factor: Number(item.unitsPerPurchaseUnit) };
+}
+
+function formatMicros(value) {
+  return (value / 1000000n).toString() + ("." + (value % 1000000n).toString().padStart(6, "0")).replace(/\.?0+$/, "");
+}
+
+export function quotePurchaseLine(item, quantity, amount, mode) {
+  const received = convertPurchaseQuantityToBase(quantity, item.unitsPerPurchaseUnit);
+  const { unit, factor } = purchaseBasis(item);
+  const input = decimalMicros(amount);
+  const divide = (a,b) => (a + b / 2n) / b;
+  const total = mode === "total" ? input : divide(input * BigInt(received), BigInt(factor));
+  if (input > 0n && total === 0n) throw new Error("Purchase total is too small.");
+  const price = mode === "total" ? divide(input * BigInt(factor), BigInt(received)) : input;
+  const after = item.onHandBase + received;
+  if (after > 2147483647) throw new Error("Quantity exceeds the stock limit.");
+  const value = decimalMicros(item.inventoryValue ?? 0) + total;
+  if (value >= 1000000000000000000n) throw new Error("Stock value exceeds the supported limit.");
+  return {
+    total: formatMicros(total), price: formatMicros(price), unit, after,
+    average: Number(divide(value * BigInt(factor) * 100n, BigInt(after))) / 1e8,
+  };
+}

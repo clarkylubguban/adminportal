@@ -50,3 +50,28 @@
 .mat-log small{display:block}
 .mat-pair{display:grid;grid-template-columns:2fr 1fr;gap:10px}
 .phase5a-materials-heading{flex-wrap:wrap}
+
+/* Keep all inventory actions accessible inside the shared admin table layout. */
+.phase5a-materials-panel table.phase5a-table{table-layout:auto;min-width:860px}
+.phase5a-materials-panel .phase5a-table td{overflow:visible;white-space:normal;overflow-wrap:anywhere}
+.phase5a-materials-panel .phase5a-table td.phase5a-actions{width:250px;white-space:nowrap;overflow-wrap:normal}
+.phase5a-materials-panel .phase5a-table td.phase5a-actions button{margin:2px;padding:6px}
+.phase5a-materials-panel .phase5a-table th{white-space:normal}
+.phase5a-materials-heading>div{margin-right:auto}
+.phase5a-materials-heading{justify-content:flex-start}
+.purchase-lines{border-top:1px solid #ccd1d6;padding-top:10px}
+.purchase-lines h3{margin:8px 0 4px;font-size:14px}
+.purchase-lines p,.purchase-lines>span{font-size:12px;color:#505b68}
+.purchase-lines [data-add-line]{padding:9px 12px;background:#ceff25;color:#131811;font-size:12px;border:1px solid #aaca40;border-radius:5px;margin-right:10px;font-weight:700;cursor:pointer}
+.purchase-line{display:grid;grid-template-columns:minmax(180px,2fr) repeat(4,minmax(102px,1fr)) auto;gap:10px;align-items:end;padding:12px;background:#f6f8f9;border:1px solid #d6dbe1;border-radius:6px;margin-bottom:10px}
+.purchase-line label{display:grid;gap:6px;min-width:0;font-size:11px;font-weight:600}
+.purchase-line input,.purchase-line select,.purchase-line output{height:36px;box-sizing:border-box;width:100%;min-width:0;padding:6px 8px;border:1px solid #bcc4ca;border-radius:4px;background:white;color:#161920;font-size:13px}
+.purchase-line output{background:transparent;border:0;font-weight:700;height:auto;min-height:36px;overflow-wrap:anywhere}
+.purchase-line>div{display:flex;align-items:center;gap:6px}
+.purchase-line [data-remove-line]{font-size:20px;border:0;background:none;color:#992543;cursor:pointer}
+.purchase-line small{grid-column:1/-1;color:#a22541}
+.purchase-line small:empty{display:none}
+.purchase-line button:disabled{opacity:.5}
+.phase5a-modal input:read-only{background:#f1f4f6}
+@media(max-width:1250px){.purchase-line{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:720px){.purchase-line{grid-template-columns:repeat(2,minmax(0,1fr))}.purchase-line label:first-child,.purchase-line>div{grid-column:1/-1}}

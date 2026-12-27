@@ -1,6 +1,8 @@
 import { getCurrentAdminAuthSession } from "./lib/supabaseClient.js";
 import { getApprovedAdminUser } from "./services/adminUsers.js";
 import {
+  purchaseBasis,
+  quotePurchaseLine,
   materialWorkflow,
   convertPurchaseQuantityToBase,
   createRawMaterial,
@@ -13,6 +15,7 @@ import {
 } from "./services/adminMaterials.js";
 
 const state = {
+  lines: [],
   session: null,
   user: null,
   library: null,
@@ -35,6 +38,9 @@ if (root && isMaterialEnvironment()) {
   document.addEventListener("click", handleClick, true);
   document.addEventListener("input", updateReceiptPreview, true);
   document.addEventListener("input", e=>updateWorkflow(e.target.closest("[data-material-form]")),true);
+  document.addEventListener("input", handleLineInput, true);
+  document.addEventListener("change", handleLineInput, true);
+  document.addEventListener("submit", reviewLine, true);
   document.addEventListener("submit", handleSubmit, true);
   window.addEventListener("popstate", () => {
     state.active = false;
@@ -61,6 +67,7 @@ function scheduleEnhance(force = false) {
 async function enhanceInventoryPage(force = false) {
   const page = document.querySelector(".inventory-page");
   if (!page) {
+    state.lines = [];
     state.library = state.user = state.session = state.modal = null;
     state.historyRows = [];
     state.message = state.error = "";
@@ -141,7 +148,7 @@ function renderPanel(panel) {
         <h2>Raw Materials</h2>
         <p>Material stock, purchase history and weighted-average cost.</p>
       </div>
-      ${canWrite && !state.loading ? `<button class="primary-button" type="button" data-material-action="create">Add material</button><button type="button" class="note-button" data-material-action="plan">Production BOM</button>` : ""}
+      ${canWrite && !state.loading ? `<button class="primary-button" type="button" data-material-action="create">New material</button><button type="button" class="note-button" data-material-action="plan">Production BOM</button>` : ""}
       <button class="note-button" type="button" data-phase5a-refresh ${state.loading ? "disabled" : ""}>Refresh</button>
     </div>
     ${state.message ? `<div class="phase5a-notice success">${escapeHtml(state.message)}</div>` : ""}
@@ -168,7 +175,7 @@ function renderPanel(panel) {
                   return `<tr>
                     <td><strong>${escapeHtml(item.name)}</strong><small>${escapeHtml(item.code || item.sku || "No code")}</small></td>
                     <td>${escapeHtml(displayQty(item,item.onHandBase))}</td>
-                    <td>${item.averageCostPerBaseUnit === null ? "—" : formatMoney(item.averageCostPerBaseUnit) + " / " + escapeHtml(item.baseUnit)}</td>
+                    <td>${averageLabel(item)}</td>
                     <td>${item.inventoryValue === null ? "—" : formatMoney(item.inventoryValue)}</td>
                     <td><span class="phase5a-status ${statusClass}">${status}</span></td>
                     <td class="phase5a-actions">
@@ -181,14 +188,25 @@ function renderPanel(panel) {
                 }).join("")}
               </tbody>
             </table>
-          </div>` : `
+          </div>
+          ${locations.length && materials.some(canPurchase) ? purchaseLines(materials) : ""}` : `
             <div class="phase5a-empty">
               <strong>No Material / Supply products yet</strong>
-              <span>Choose Add material to start tracking shared supplies.</span>
+              <span>Choose New material to start tracking shared supplies.</span>
             </div>`}
         `}
     ${state.modal ? renderModal(materials, locations) : ""}
   `;
+  for (const form of panel.querySelectorAll?.("[data-purchase-line]") || []) {
+    refreshLine(form,state.lines.find(l=>l.key===form.dataset.purchaseLine));
+  }
+  if (state.modal?.line) {
+    const form=panel.querySelector('[data-material-form="receive"]');
+    form.elements.purchaseQuantity.value=state.modal.line.qty;
+    form.elements.totalPurchaseCost.value=state.modal.line.total;
+    form.elements.purchaseQuantity.readOnly=form.elements.totalPurchaseCost.readOnly=true;
+    updateReceiptPreview({target:form});
+  }
   if (state.modal) updateWorkflow(panel.querySelector("[data-material-form]"));
 }
 
@@ -263,7 +281,7 @@ function renderModal(materials, locations) {
   return `
     <div class="phase5a-overlay" data-material-close-overlay>
       <form class="phase5a-modal" data-material-form="receive" role="dialog" aria-modal="true">
-        <header><div><h3>Receive Material</h3><p>${escapeHtml(item.name)} · Cost is recorded in purchase history.</p></div><button type="button" data-material-close>×</button></header>
+        <header><div><h3>${state.modal.line ? "Review purchase" : "Receive Material"}</h3><p>${escapeHtml(item.name)} · Cost is recorded in purchase history.</p></div><button type="button" data-material-close>×</button></header>
         <label>Inventory location
           <select name="locationId" required>
             ${locations.map((location) => `<option value="${location.id}">${escapeHtml(location.name || location.location_code || "Location")}</option>`).join("")}
@@ -286,13 +304,24 @@ function renderModal(materials, locations) {
         <label>Note <span>Optional</span><textarea name="note" rows="2" maxlength="500" placeholder="Short receiving note"></textarea></label>
         <p class="phase5a-hint">Receiving updates stock and weighted-average cost. Previous purchase records stay unchanged.</p>
         ${state.error ? `<div class="phase5a-notice error">${escapeHtml(state.error)}</div>` : ""}
-        <footer><button type="button" class="note-button" data-material-close>Cancel</button><button type="submit" class="primary-button" ${state.saving ? "disabled" : ""}>${state.saving ? "Receiving…" : "Confirm receipt"}</button></footer>
+        <footer><button type="button" class="note-button" data-material-close>${state.modal.line ? "Back to edit" : "Cancel"}</button><button type="submit" class="primary-button" ${state.saving ? "disabled" : ""}>${state.saving ? "Receiving…" : "Confirm receipt"}</button></footer>
       </form>
     </div>`;
 }
 
 function handleClick(event) {
   if (state.saving) return;
+  const add=event.target.closest("[data-add-line]");
+  const remove=event.target.closest("[data-remove-line]");
+  if (add || remove) {
+    if (state.modal) return;
+    if (add) state.lines.push({key:crypto.randomUUID(),variant:"",qty:"",price:"",total:"",mode:"price"});
+    if (remove) state.lines=state.lines.filter(l=>l.key!==remove.dataset.removeLine);
+    state.message=state.error="";
+    renderPanel(document.querySelector("#phase5a-materials-panel"));
+    if (add) document.querySelector(".purchase-line:last-of-type select")?.focus();
+    return;
+  }
   const tab = event.target.closest("[data-phase5a-materials-tab]");
   if (tab) {
     event.preventDefault();
@@ -397,6 +426,9 @@ function updateReceiptPreview(event) {
     const unit = item.purchaseUnit === "l" ? "L" : item.purchaseUnit;
     const lines = [formatMoney(unitCost) + "/" + unit];
     if (item.purchaseUnit !== item.baseUnit) lines.push(formatMoney(baseCost) + "/" + item.baseUnit);
+    const quote=quotePurchaseLine(item,quantity,total,"total");
+    if (item.purchaseUnit==="roll" && quote.unit==="m") lines.push(formatMoney(quote.price)+"/m");
+    lines.push("Projected average "+formatMoney(quote.average)+"/"+quote.unit);
     lines.push("Stock to receive " + formatNumber(baseQuantity) + " " + item.baseUnit);
     output.textContent = lines.join("  ·  ");
   } catch (error) {
@@ -438,6 +470,7 @@ async function handleSubmit(event) {
       }, state.session);
       state.message = "Material units saved.";
     } else {
+      const receiptKey=state.modal.key;
       const result = await receiveMaterialStock({
         variantId: state.modal.variantId,
         locationId: data.get("locationId"),
@@ -448,6 +481,7 @@ async function handleSubmit(event) {
         note: data.get("note"),
         idempotencyKey: `material-receipt-${state.modal.key}`,
       }, state.session);
+      state.lines=state.lines.filter(line=>line.key!==receiptKey);
       const payload = Array.isArray(result) ? result[0] : result;
       state.message = payload?.idempotent_replay ? "This receipt was already recorded. No duplicate stock was added." : "Material received. Weighted-average cost updated.";
     }
@@ -654,4 +688,99 @@ function materialError(error) {
     if (detail.code === "P0001" || detail.code === "22023") return detail.message;
   } catch { /* Plain validation message */ }
   return fallback;
+}
+
+function canPurchase(i) {
+  return i && i.active && i.purchasable && i.readinessStatus === "READY_FOR_USE" &&
+    i.unitsPerPurchaseUnit && i.costStatus !== "NEEDS_RECONCILIATION";
+}
+
+function averageLabel(i) {
+  if (i.averageCostPerBaseUnit == null || !i.onHandBase) return "—";
+  const { unit, factor } = purchaseBasis(i);
+  const display = formatMoney(i.inventoryValue * factor / i.onHandBase) + " / " + escapeHtml(unit);
+  return factor === 1 ? display : display + `<small>${formatMoney(i.averageCostPerBaseUnit)} / ${escapeHtml(i.baseUnit)}</small>`;
+}
+
+function purchaseLines(materials) {
+  const options = materials.filter(canPurchase);
+  return `<section class="purchase-lines" aria-label="New purchases">
+    ${state.lines.length ? '<h3>New purchases</h3><p>Review and confirm each line separately. The projected average includes only that line and saved stock.</p>' : ""}
+    ${state.lines.map(line=>{
+      const item=options.find(i=>i.variantId===line.variant);
+      const qtyUnit=item?.purchaseUnit === "l" ? "L" : item?.purchaseUnit;
+      const unit=item ? purchaseBasis(item).unit : "unit";
+      return `<form class="purchase-line" data-purchase-line="${line.key}">
+        <label>Material<select name="variant" required>
+          <option value="">Select material</option>
+          ${options.map(i=>`<option value="${escapeHtml(i.variantId)}" ${i===item?"selected":""}>${escapeHtml(i.name)} · ${escapeHtml(i.code)}</option>`).join("")}
+        </select></label>
+        <label>Qty ${qtyUnit?"("+escapeHtml(qtyUnit)+")":""}<input aria-label="Purchase quantity" type="number" name="qty" min="0.000001" step="0.000001" required value="${escapeHtml(line.qty)}"></label>
+        <label>₱ / ${escapeHtml(unit)}<input aria-label="Purchase price per ${escapeHtml(unit)}" name="price" type="number" min="0" step="0.000001" value="${escapeHtml(line.price)}"></label>
+        <label>Total (₱)<input name="total" type="number" min="0" step="0.000001" value="${escapeHtml(line.total)}"></label>
+        <label>Projected avg.<output aria-live="polite">—</output></label>
+        <div><button class="note-button" type="submit">Review</button>
+        <button type="button" aria-label="Remove draft line" data-remove-line="${line.key}">×</button></div>
+        <small role="alert"></small>
+      </form>`;
+    }).join("")}
+    <button type="button" data-add-line>+ Add material</button>
+    <span>New purchase line</span>
+  </section>`;
+}
+
+function refreshLine(form, line) {
+  const item=itemFor(line.variant);
+  const f=form.elements;
+  const output=form.querySelector("output");
+  const error=form.querySelector("small");
+  const button=form.querySelector("[type=submit]");
+  button.disabled=true;
+  output.textContent="—";
+  error.textContent="";
+  const other=line.mode==="price"?"total":"price";
+  line[other]=f[other].value="";
+  if (!canPurchase(item) || !line.qty || !line[line.mode]) return;
+  if (line.conversion && line.conversion !== JSON.stringify([item.purchaseUnit,item.unitsPerPurchaseUnit,item.baseUnit])) {
+    error.textContent="Unit setup changed. Reselect the material before reviewing.";
+    return;
+  }
+  try {
+    const quote=quotePurchaseLine(item,line.qty,line[line.mode],line.mode);
+    line[other]=f[other].value=quote[other];
+    output.textContent=formatMoney(quote.average)+"/"+quote.unit;
+    button.disabled=false;
+  } catch (e) { error.textContent=e.message; }
+}
+
+function handleLineInput(event) {
+  const form=event.target.closest("[data-purchase-line]");
+  if (!form || state.saving) return;
+  const line=state.lines.find(l=>l.key===form.dataset.purchaseLine);
+  const {name,value}=event.target;
+  if (name==="variant") {
+    if (event.type!=="change") return;
+    const item=itemFor(value);
+    Object.assign(line,{variant:value,qty:"",price:"",total:"",mode:"price",
+      conversion:item && JSON.stringify([item.purchaseUnit,item.unitsPerPurchaseUnit,item.baseUnit])});
+    renderPanel(document.querySelector("#phase5a-materials-panel"));
+    document.querySelector(`[data-purchase-line="${line.key}"] [name=qty]`)?.focus();
+    return;
+  }
+  if (!["price","qty","total"].includes(name)) return;
+  line[name]=value;
+  if (name!=="qty") line.mode=name;
+  refreshLine(form,line);
+}
+
+function reviewLine(event) {
+  const form=event.target.closest("[data-purchase-line]");
+  if (!form) return;
+  event.preventDefault();
+  if (state.saving || state.modal) return;
+  const line=state.lines.find(l=>l.key===form.dataset.purchaseLine);
+  refreshLine(form,line);
+  if (form.querySelector("[type=submit]").disabled) return;
+  state.modal={type:"receive",variantId:line.variant,key:line.key,line};
+  renderPanel(document.querySelector("#phase5a-materials-panel"));
 }

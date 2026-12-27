@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {
+  quotePurchaseLine,
   receiveMaterialStock,
   isMaterialEnvironment,
   previewMaterialReceipt,
@@ -58,3 +59,18 @@ assert.match(validateMaterialUnitConfig(normalizeMaterialUnitConfig({
 })), /positive whole number/);
 
 console.log("Phase 5A material unit and weighted-cost tests passed.");
+
+const film = {baseUnit:"mm",purchaseUnit:"m",unitsPerPurchaseUnit:1000,onHandBase:100000,inventoryValue:3000};
+assert.deepEqual(quotePurchaseLine(film,"50","36","price"),{total:"1800",price:"36",unit:"m",after:150000,average:32});
+assert.deepEqual(quotePurchaseLine({...film,purchaseUnit:"roll",unitsPerPurchaseUnit:100000},"2","31.5","price"),
+ {total:"6300",price:"31.5",unit:"m",after:300000,average:31});
+assert.equal(quotePurchaseLine(film,"3","100","total").total,"100");
+assert.equal(quotePurchaseLine(film,"3","100","total").price,"33.333333");
+assert.equal(quotePurchaseLine(film,"0.125","0.08","price").total,"0.01");
+assert.equal(quotePurchaseLine(film,"1.001","30","price").total,"30.03");
+assert.equal(quotePurchaseLine(film,"5","0","price").total,"0");
+assert.throws(()=>quotePurchaseLine(film,"0","10","price"));
+assert.throws(()=>quotePurchaseLine(film,"2","-1","price"));
+assert.throws(()=>quotePurchaseLine(film,"0.0001","2","price"));
+assert.equal(quotePurchaseLine({...film,purchaseUnit:"kg",baseUnit:"g"},"5","374.2","price").total,"1871");
+console.log("Inline price, total and weighted-average tests passed.");
