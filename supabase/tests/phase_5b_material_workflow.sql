@@ -37,8 +37,10 @@ begin
   exception when others then if sqlerrm not like 'Insufficient available stock%' then raise; end if; end;
   assert (select quantity_on_hand_base=198000 from material_cost_balances where variant_id=v);
   perform trry_api.receive_material_stock_total(loc,w,5,1850,p_idempotency_key=>k||'powder');
+  perform set_config('request.jwt.claim.sub','',true);
   update ops_inquiries set production_stage='completed',production_completed_at=now(),production_completed_by=actor where id=iq;
   update ops_inquiries set production_stage='completed' where id=iq;
+  perform set_config('request.jwt.claim.sub',actor::text,true);
   assert (select material_cost=67.40 and posted_at is not null from private.material_jobs where order_id=oid);
   assert (select quantity_on_hand_base=196000 from material_cost_balances where variant_id=v);
   assert (select quantity_on_hand_base=4980 from material_cost_balances where variant_id=w);
