@@ -144,6 +144,7 @@ async function loadLibrary() {
 
 function renderPanel(panel) {
   if (!state.active) return;
+  const scrollLeft=panel.querySelector(".phase5a-table-wrap")?.scrollLeft || 0;
   const materials = state.library?.materials ?? [];
   const locations = state.library?.locations ?? [];
   const canWrite = ["owner", "admin"].includes(String(state.user?.role || "").toLowerCase());
@@ -175,7 +176,7 @@ function renderPanel(panel) {
               <thead><tr><th>Material</th><th>On hand</th><th>Last purchase price</th><th>Average cost</th><th>Stock value</th><th>Status</th><th></th></tr></thead>
               <tbody>
                 ${materials.map((item) => {
-                  if (state.edit?.variant===item.variantId) return editRow(item);
+                  const editing=state.edit?.variant===item.variantId;
                   const ready = item.active && item.purchasable && item.readinessStatus === "READY_FOR_USE";
                   const configured = Boolean(item.baseUnit && item.purchaseUnit && item.unitsPerPurchaseUnit);
                   const status = !configured ? "SET UNITS" : item.costStatus === "NEEDS_RECONCILIATION" ? "RECONCILE" : !ready ? "NOT READY" : item.costStatus === "NOT_COSTED" ? "READY" : "CURRENT";
@@ -183,14 +184,17 @@ function renderPanel(panel) {
                   return `<tr>
                     <td><strong>${escapeHtml(item.name)}</strong><small>${escapeHtml(item.code || item.sku || "No code")}</small></td>
                     ${editableCells(item)}
-                    <td>${averageLabel(item)}</td>
-                    <td>${item.inventoryValue === null ? "—" : formatMoney(item.inventoryValue)}</td>
+                    <td>${inPlace(averageLabel(item),editing ? '<output data-mc-average></output><small data-mc-sub></small>' : "")}</td>
+                    <td>${inPlace(item.inventoryValue === null ? "—" : formatMoney(item.inventoryValue),editing?'<output data-mc-value></output>':"")}</td>
                     <td><span class="phase5a-status ${statusClass}">${status}</span></td>
                     <td class="phase5a-actions">
+                      <span class="mc-original" ${editing?'inert aria-hidden="true"':""}>
                       <button type="button" data-material-action="units" data-variant-id="${item.variantId}">Units</button>
                       <button type="button" data-material-action="receive" data-variant-id="${item.variantId}" ${!configured || status === "RECONCILE" || !ready || !locations.length || !canWrite ? "disabled" : ""}>Receive</button>
                       <button type="button" data-material-action="move" data-variant-id="${item.variantId}" ${!configured || !ready || status==="RECONCILE" || !locations.length ? "disabled" : ""}>Stock</button>
                       <button type="button" data-material-action="history" data-variant-id="${item.variantId}">History</button>
+                      </span>
+                      ${editing?`<span class="mc-overlay">${correctionControls(item)}</span>`:""}
                     </td>
                   </tr>`;
                 }).join("")}
@@ -203,8 +207,10 @@ function renderPanel(panel) {
               <span>Choose New material to start tracking shared supplies.</span>
             </div>`}
         `}
+    ${state.edit ? correctionDialog()+'<div role="alert" data-mc-notice></div>' : ""}
     ${state.modal ? renderModal(materials, locations) : ""}
   `;
+  if (scrollLeft) panel.querySelector(".phase5a-table-wrap").scrollLeft=scrollLeft;
   if (state.edit && panel.querySelector("[data-mc-save]")) refreshCorrection(panel);
   for (const form of panel.querySelectorAll?.("[data-purchase-line]") || []) {
     refreshLine(form,state.lines.find(l=>l.key===form.dataset.purchaseLine));
@@ -324,7 +330,6 @@ function handleClick(event) {
   const cell=event.target.closest("[data-mc-open]");
   if (cell && !state.modal && !state.edit) {
     const item=itemFor(cell.dataset.id);
-    state.message=state.error="";
     startCorrection(item,item.edit.location,cell.dataset.mcOpen);
     return;
   }
@@ -334,10 +339,14 @@ function handleClick(event) {
       state.edit=null;
       renderPanel(panel);
     } else if (event.target.closest("[data-mc-save]")) {
-      saveCorrection(panel);
+      reviewCorrection(panel);
+    } else if (event.target.closest("[data-mc-back]")) {
+      panel.querySelector(".mc-dialog").close();
+    } else if (event.target.closest("[data-mc-confirm]")) {
+      if(panel.querySelector(".mc-dialog").open) saveCorrection(panel);
     } else if (event.target.closest("#phase5a-materials-panel button")) {
       event.preventDefault();
-      panel.querySelector("[data-mc-error]").textContent="Save or cancel this correction first.";
+      panel.querySelector("[data-mc-notice]").textContent="Save or cancel this correction first.";
     }
     return;
   }
@@ -815,6 +824,10 @@ function reviewLine(event) {
   renderPanel(document.querySelector("#phase5a-materials-panel"));
 }
 
+function inPlace(original,editor) {
+  return editor ? `<span class="mc-original" inert aria-hidden="true">${original}</span><span class="mc-overlay">${editor}</span>` : original;
+}
+
 function editableCells(item) {
   const a=item.edit;
   const qty=escapeHtml(displayQty(item,item.onHandBase));
@@ -822,49 +835,94 @@ function editableCells(item) {
   if (!a?.qty || !canPurchase(item)) return `<td>${qty}</td><td>${price}</td>`;
   const button=(field,label)=>`<button class="mc-cell" type="button" data-mc-open="${field}" data-id="${item.variantId}"
     title="Edit ${field}" ${state.edit?"disabled":""}>${label}</button>`;
-  return `<td>${button("qty",qty)}</td><td>${a.price!=null && a.retained?button("price",price):price}
-    ${a.date?`<small>${formatDate(a.date)}</small>`:""}</td>`;
+  const editing=state.edit?.variant===item.variantId;
+  const date=a.date?`<small>${formatDate(a.date)}</small>`:"";
+  const cost=a.price!=null && a.retained ? button("price",price) : price;
+  return `<td>${inPlace(button("qty",qty),editing?correctionField(item,"qty"):"")}</td>
+    <td>${inPlace(cost+date,editing && a.price!=null && a.retained ? correctionField(item,"price")+date : "")}</td>`;
 }
 
-function editRow(item) {
+// Both modes use the same table cells. Only the editor is out of flow.
+function correctionField(item,key) {
   const a=item.edit, e=state.edit;
-  const selectable=state.library.locations.filter(l=>Object.hasOwn(a.balances,l.id));
-  const field=(key,label,value,disabled)=>`<input type="number" data-mc="${key}" aria-label="${label}" min="0" step="0.000001"
-    value="${escapeHtml(value)}" ${disabled?"disabled":""}> ${escapeHtml(a.unit)}`;
-  return `<tr class="mc-row">
-    <td><strong>${escapeHtml(item.name)}</strong>
-      <select data-mc="location" aria-label="Count location" ${selectable.length<2?"disabled":""}>
-        ${selectable.map(l=>`<option value="${l.id}" ${e.location===l.id?"selected":""}>${escapeHtml(l.name)}</option>`).join("")}
-      </select></td>
-    <td>${field("qty","Actual count",e.qty,false)}<small>Count at location</small></td>
-    <td>${a.price==null?"—":field("price","Latest purchase price",e.price,!a.retained || a.location!==e.location)}
-      <small>${a.date?formatDate(a.date):"No purchase yet"}</small></td>
-    <td><output data-mc-average></output></td><td><output data-mc-value></output></td>
-    <td>Preview</td><td><button type="button" class="note-button" data-mc-cancel>Cancel</button>
-    <button type="button" class="primary-button" data-mc-save disabled>Save</button></td></tr>
-    <tr class="mc-note"><td colspan="7">
-      <label>Reason <input data-mc="reason" value="${escapeHtml(e.reason)}" required maxlength="240" placeholder="Why are you correcting this record?"></label>
-      <span>Average cost updates automatically. Original receipts stay in History.</span>
-      <div role="alert" data-mc-error></div>
-    </td></tr>`;
+  const qty=key==="qty";
+  const locked=!qty && (!a.retained || a.location!==e.location);
+  const unit=escapeHtml(a.unit);
+  const secondary=qty ? (a.factor===1 ? "" : `<span data-mc-base></span>`) : "";
+  const width=Math.max(2,String(e[key]).length+1);
+  return `<label class="mc-inline">
+    ${qty?"":"₱"}<input type="text" inputmode="decimal" autocomplete="off" data-mc="${key}"
+      aria-label="${qty?"Actual count":"Latest purchase price"} in ${unit}"
+      style="width:${width}ch" value="${escapeHtml(e[key])}" ${locked?"readonly":""}>
+    ${qty?"":"/ "}${unit} ${secondary}</label>`;
+}
+
+function correctionControls(item) {
+  const locations=state.library.locations.filter(l=>Object.hasOwn(item.edit.balances,l.id));
+  return `<div class="mc-controls">
+    ${locations.length>1?`<select data-mc="location" aria-label="Count location">
+      ${locations.map(l=>`<option value="${l.id}" ${state.edit.location===l.id?"selected":""}>${escapeHtml(l.name)}</option>`).join("")}
+    </select>`:""}
+    <button type="button" data-mc-cancel>Cancel</button>
+    <button type="button" data-mc-save disabled>Save</button>
+  </div>`;
+}
+
+function correctionDialog() {
+  const e=state.edit;
+  const item=itemFor(e.variant);
+  const loc=state.library.locations.find(l=>l.id===e.location);
+  return `<dialog class="phase5a-modal mc-dialog" aria-labelledby="mc-title">
+    <h3 id="mc-title">Confirm correction</h3>
+    <p>${escapeHtml(item.name)} · ${escapeHtml(loc?.name)}</p>
+    <div data-mc-summary></div>
+    <label>Reason<input data-mc="reason" value="${escapeHtml(e.reason)}" required maxlength="240" placeholder="Reason for this correction" autofocus></label>
+    <div role="alert" data-mc-error></div>
+    <footer><button type="button" class="note-button" data-mc-back>Back</button>
+    <button type="button" class="primary-button" data-mc-confirm disabled>Confirm</button></footer>
+  </dialog>`;
+}
+
+function reviewCorrection(panel) {
+  const dialog=panel.querySelector(".mc-dialog");
+  const e=state.edit, a=itemFor(e.variant).edit;
+  const p=previewCorrection(a,e);
+  if (!p.changed) return;
+  const lines=[];
+  if (p.quantity!==a.balances[e.location]) lines.push("On hand · "+formatNumber(a.balances[e.location]/a.factor)+" → "+formatNumber(p.quantity/a.factor)+" "+a.unit);
+  if (p.price!==a.price) lines.push("Purchase price · "+formatMoney(a.price)+" → "+formatMoney(p.price)+" / "+a.unit);
+  lines.push("Stock value · "+formatMoney(a.value)+" → "+formatMoney(p.value));
+  dialog.querySelector("[data-mc-summary]").textContent=lines.join("\n");
+  dialog.oncancel=event=>{if(state.saving) event.preventDefault();};
+  dialog.showModal();
 }
 
 function refreshCorrection(panel) {
-  const e=state.edit;
-  const a=itemFor(e.variant).edit;
+  const e=state.edit, item=itemFor(e.variant), a=item.edit;
   const save=panel.querySelector("[data-mc-save]");
+  const confirm=panel.querySelector("[data-mc-confirm]");
   const avg=panel.querySelector("[data-mc-average]");
   const value=panel.querySelector("[data-mc-value]");
+  const base=panel.querySelector("[data-mc-base]");
+  const sub=panel.querySelector("[data-mc-sub]");
+  const notice=panel.querySelector("[data-mc-notice]");
   const error=panel.querySelector("[data-mc-error]");
-  save.disabled=true;
-  error.textContent="";
+  save.disabled=confirm.disabled=true;
+  error.textContent=notice.textContent="";
   avg.textContent=value.textContent="—";
+  if(base) base.textContent="";
+  if(sub) sub.textContent="";
   try {
     const p=previewCorrection(a,e);
-    if (p.average!=null) avg.textContent=formatMoney(p.average)+" / "+a.unit;
+    if(base) base.textContent="("+formatNumber(p.quantity)+" "+item.baseUnit+")";
+    if (p.average!=null) {
+      avg.textContent=formatMoney(p.average)+" / "+a.unit;
+      if(sub) sub.textContent=formatMoney(p.value/p.after)+" / "+item.baseUnit;
+    }
     value.textContent=formatMoney(p.value);
-    save.disabled=!p.changed || !e.reason.trim() || state.saving;
-  } catch(err) { error.textContent=err.message; }
+    save.disabled=!p.changed || state.saving;
+    confirm.disabled=save.disabled || !e.reason.trim();
+  } catch(err) { notice.textContent=err.message; }
 }
 
 function startCorrection(item,location,focus) {
@@ -874,7 +932,7 @@ function startCorrection(item,location,focus) {
   const panel=document.querySelector("#phase5a-materials-panel");
   renderPanel(panel);
   const input=panel.querySelector('[data-mc="'+focus+'"]');
-  input?.focus();
+  input?.focus({preventScroll:true});
   input?.select();
 }
 
@@ -887,6 +945,7 @@ function onCorrectionInput(event) {
   }
   if (!["qty","price","reason"].includes(key)) return;
   state.edit[key]=event.target.value;
+  if(key!=="reason" && event.target.style) event.target.style.width=Math.max(2,event.target.value.length+1)+"ch";
   refreshCorrection(document.querySelector("#phase5a-materials-panel"));
 }
 
@@ -899,7 +958,7 @@ async function saveCorrection(panel) {
     const {quantity,price,changed}=previewCorrection(a,e);
     if (!changed || !e.reason.trim()) return;
     state.saving=true;
-    panel.querySelectorAll("[data-mc], [data-mc-save], [data-mc-cancel]").forEach(el=>el.disabled=true);
+    panel.querySelectorAll("[data-mc], [data-mc-save], [data-mc-cancel], [data-mc-back], [data-mc-confirm]").forEach(el=>el.disabled=true);
     await correctMaterialRow({variant:e.variant,location:e.location,quantity,price,token:a.token,
       reason:e.reason.trim(),key:e.key},state.session);
     state.edit=null;
@@ -908,6 +967,7 @@ async function saveCorrection(panel) {
   } catch(err) {
     state.saving=false;
     renderPanel(panel);
+    reviewCorrection(panel);
     const alert=panel.querySelector("[data-mc-error]") || error;
     alert.textContent=materialError(err);
   } finally { state.saving=false; }
