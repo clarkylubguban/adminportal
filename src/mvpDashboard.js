@@ -1,3 +1,5 @@
+const INQUIRY_MOBILE_V2_CSS = '\n/* TRRY Inquiries Mobile V2. Existing desktop styling and action hooks remain authoritative. */\n.mvp-inquiries-page .mvp-quote-card-editor{display:none}\n@media (max-width:640px){\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked{width:100vw;max-width:100vw;height:100vh;height:100dvh;max-height:100dvh}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked .mvp-inquiry-locked-header{min-height:0;padding:calc(10px + env(safe-area-inset-top,0px)) 56px 10px 14px;gap:5px}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked .mvp-locked-close{top:calc(5px + env(safe-area-inset-top,0px));right:8px;width:44px;height:44px}\n  .mvp-inquiries-page .mvp-inquiry-number-row h2{font-size:19px;overflow-wrap:anywhere;min-width:0}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked .mvp-inquiry-number-row .mvp-copy{min-height:36px;padding:0 8px}\n  .mvp-inquiries-page .mvp-inquiry-customer{font-size:15px;overflow-wrap:anywhere}\n  .mvp-inquiries-page .mvp-inquiry-meta{gap:4px;flex-wrap:wrap;overflow-wrap:anywhere;font-size:11px}\n  .mvp-inquiries-page .mvp-inquiry-tabs{height:44px;margin:0 12px}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked .mvp-inquiry-tabs button{min-height:44px;font-size:11px;padding:0 1px}\n  .mvp-inquiries-page .mvp-inquiry-tab-panels{min-width:0;padding:10px 12px 14px;overflow-x:hidden;overscroll-behavior:contain}\n  .mvp-inquiries-page .mvp-inquiry-tab-panel,.mvp-inquiries-page .mvp-quotation-create-card,.mvp-inquiries-page .mvp-workflow-panel{min-width:0;max-width:100%;box-sizing:border-box}\n  .mvp-inquiries-page .mvp-quotation-create-grid{grid-template-columns:minmax(0,1fr);gap:10px}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked :is(input,select,textarea):not([type=checkbox]):not([type=radio]){box-sizing:border-box;width:100%;min-width:0;max-width:100%;font-size:16px;min-height:44px}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked input[type=date]{display:block;appearance:none;-webkit-appearance:none;text-align:left}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked input[type=date]::-webkit-date-and-time-value{text-align:left;min-width:0;margin:0}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked input[type=date]::-webkit-datetime-edit{padding:0;min-width:0}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked .mvp-inquiry-action-bar{display:grid;grid-template-columns:minmax(0,1fr);min-height:0;padding:8px 12px calc(8px + env(safe-area-inset-bottom,0px));gap:5px}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked .mvp-inquiry-action-bar .mvp-action-primary{min-height:44px;min-width:0;width:100%;white-space:normal;line-height:1.25;padding:8px 10px}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked .mvp-quotation-create-actions{gap:8px;padding-top:10px}\n  .mvp-inquiries-page .mvp-quotation-create-actions button{min-height:44px;white-space:normal}\n  .mvp-inquiries-page .mvp-quote-card-editor,.mvp-inquiries-page [data-quote-lines]{display:grid;gap:8px}\n  .mvp-inquiries-page .mvp-quote-card-editor[hidden],.mvp-inquiries-page [data-quote-card-mode="on"] [data-quote-raw]{display:none!important}\n  .mvp-inquiries-page .mvp-quote-card{display:grid;gap:8px;border:1px solid var(--trry-border,#dbe0e8);border-radius:8px;padding:10px;background:#fff;min-width:0}\n  .mvp-inquiries-page .mvp-quote-card label{display:grid;gap:4px;min-width:0;font-size:12px}\n  .mvp-inquiries-page .mvp-quote-card input,.mvp-inquiries-page .mvp-quote-card select{border:1px solid #dbe0e8;border-radius:6px;padding:8px;background:white;color:inherit;font-family:inherit}\n  .mvp-inquiries-page .mvp-quote-card-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}\n  .mvp-inquiries-page .mvp-quote-card-row>label:last-child{grid-column:1/-1}\n  .mvp-inquiries-page .mvp-quote-card-top,.mvp-inquiries-page .mvp-quote-card-subtotal{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0}\n  .mvp-inquiries-page .mvp-quote-card-subtotal{padding-top:8px;border-top:1px solid #e7e9ec}\n  .mvp-inquiries-page .mvp-quote-card-editor button{min-height:44px;white-space:normal}\n  .mvp-inquiries-page .mvp-quote-card-remove{min-width:44px;color:var(--trry-text-secondary);border:0;background:transparent}\n  .mvp-inquiries-page .mvp-quote-card-tools{display:flex;gap:6px;flex-wrap:wrap}\n  .mvp-inquiries-page .mvp-quote-card-tools button{flex:1 1 auto}\n  .mvp-inquiries-page .mvp-quote-card-error{font-size:12px;color:var(--trry-destructive,#d92d20);margin:0;overflow-wrap:anywhere}\n  .mvp-inquiries-page .mvp-quotation-head{display:none}\n  .mvp-inquiries-page .mvp-quotation-row{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;overflow-wrap:anywhere;border:1px solid var(--trry-border,#dbe0e8);border-radius:8px;padding:10px;margin:0 0 8px}\n  .mvp-inquiries-page .mvp-quotation-row>div{grid-column:1/-1}\n  .mvp-inquiries-page .mvp-quotation-row>span{min-width:0;text-align:left}\n  .mvp-inquiries-page .mvp-quotation-row>[data-quote-col]::before{content:attr(data-quote-col);display:block;color:var(--trry-text-secondary);font-size:10px;font-weight:500;margin-bottom:4px}\n  .mvp-inquiries-page .mvp-internal-controls{min-width:0;grid-template-columns:minmax(0,1fr)}\n  .mvp-inquiries-page .mvp-internal-controls button,.mvp-inquiries-page .mvp-record-follow button{min-height:44px}\n  .mvp-inquiries-page .mvp-inquiry-followup-disclosure summary{cursor:pointer;min-height:44px;padding:10px 0;font-weight:600}\n  #manualConsent input[type=date]{width:100%;min-width:0;max-width:100%;box-sizing:border-box;appearance:none;-webkit-appearance:none;font-size:16px}\n}\n';
+
 const QUOTE_STAGES = {
   new: "NEW INQUIRY",
   sent: "QUOTE SENT",
@@ -183,7 +185,7 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
     const legacyText = String(legacyValue || "").trim();
     if ((currentUserId || legacyText) && !currentUser) rows.push(["Inactive user (historical)", "__legacy__"]);
     assignmentUsers().forEach((user) => rows.push([assignmentName(user), user.userId]));
-    return rows.map(([label, value]) => `<option value="${html(value)}" ${currentUser?.userId === value || (!currentUser && !legacyText && value === "") || (!currentUser && legacyText && value === "__legacy__") ? "selected" : ""}>${html(label)}</option>`).join("");
+    return rows.map(([label, value]) => `<option value="${html(value)}" ${currentUser?.userId === value || (!currentUser && !currentUserId && !legacyText && value === "") || (!currentUser && (currentUserId || legacyText) && value === "__legacy__") ? "selected" : ""}>${html(label)}</option>`).join("");
   }
 
   function assignmentLegacyValue(item) {
@@ -370,7 +372,7 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
     const currentPage = Math.min(Math.max(Number(state.inquiry.page) || 1, 1), pageCount);
     state.inquiry.page = currentPage;
     const visibleRows = rows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-    return `<main class="mvp-page ops-board-page mvp-inquiries-page">
+    return `<main class="mvp-page ops-board-page mvp-inquiries-page"><style>${INQUIRY_MOBILE_V2_CSS}</style>
       ${inquiryDashboardHeader(inquiries.length)}
       ${renderInquiryIntakePanel(renderIntake)}
       <p class="mvp-rule mvp-rule-hidden">NO QUOTATION / NO WORK</p>
@@ -531,7 +533,7 @@ function manualApprovalButton(item) {
       item.quoteValidUntil ? `Valid until ${shortDate(item.quoteValidUntil)}` : "",
     ].filter(Boolean).join(" · ");
     const body = hasCapturedAmount
-      ? `<div class="mvp-quotation-table" role="table" aria-label="Quotation details"><div class="mvp-quotation-head" role="row"><span>Item</span><span>Qty</span><span>Unit</span><span>Amount</span></div>${rows.map((row) => `<div class="mvp-quotation-row" role="row"><div><b>${html(row.item)}</b>${row.note ? `<small>${html(row.note)}</small>` : ""}</div><span>${html(row.qty)}</span><span>${html(row.unit)}</span><span>${html(row.amount)}</span></div>`).join("")}<div class="mvp-quotation-total"><span>Subtotal</span><b>${money(subtotal || quoted || total)}</b><strong>Quoted Amount</strong><strong>${money(total || quoted || subtotal)}</strong></div></div>`
+      ? `<div class="mvp-quotation-table" role="table" aria-label="Quotation details"><div class="mvp-quotation-head" role="row"><span>Item</span><span>Qty</span><span>Unit</span><span>Amount</span></div>${rows.map((row) => `<div class="mvp-quotation-row" role="row"><div><b>${html(row.item)}</b>${row.note ? `<small>${html(row.note)}</small>` : ""}</div><span data-quote-col="Qty">${html(row.qty)}</span><span data-quote-col="Unit price">${html(row.unit)}</span><span data-quote-col="Amount">${html(row.amount)}</span></div>`).join("")}<div class="mvp-quotation-total"><span>Subtotal</span><b>${money(subtotal || quoted || total)}</b><strong>Quoted Amount</strong><strong>${money(total || quoted || subtotal)}</strong></div></div>`
       : `<p class="mvp-quotation-legacy">This record is marked ${html(quote.title)} but its quotation amount was not captured in the stored fields. No price has been invented.</p>`;
     const orderState = item.orderCreationError ? `<p class="mvp-inline-error">${html(item.orderCreationError)}</p>` : "";
     return `<article class="mvp-quotation-panel"><header><div><span>Quotation</span><h3>${html(item.quoteCode || item.quoteReference || `QT-${item.id}`)}</h3>${meta ? `<p>${html(meta)}</p>` : ""}</div><mark>${html(quote.sub || quote.title)}</mark></header>${body}<div class="mvp-quotation-foot"><div><span>Customer approval</span><p>${html(quoteApprovalLabel(item))}</p></div><div><span>Order conversion</span><p>${html(inquiryOrderConversionLabel(item))}</p></div></div>${inquiryPreOrderChecklist(item)}${item.quoteNotes ? `<p class="mvp-quotation-note">${html(item.quoteNotes)}</p>` : ""}${orderState}${manualApprovalButton(item)}</article>`;
@@ -554,13 +556,15 @@ function manualApprovalButton(item) {
     const quoted = amount(item.quotedAmount);
     const total = amount(item.amountDue || item.quotedAmount);
     const totalLabel = money(total || quoted);
+    const rows = mobileQuoteRows(item);
     return `<article class="mvp-quotation-create-card ops-stage-section" data-mvp-quote-create="${html(item.id)}">
-      <div class="ops-quote-editor mvp-quotation-create-form">
+      <div class="ops-quote-editor mvp-quotation-create-form" data-quote-card-mode="${rows ? "on" : "off"}">
         <h3>CREATE QUOTATION</h3>
+        ${rows ? mobileQuoteEditor(rows) : ""}
         <div class="mvp-quotation-create-grid">
-          <label><span>Quoted Amount</span><input data-ops-customer-field="quotedAmount" inputmode="decimal" type="text" value="${html(item.quotedAmount ?? "")}" placeholder="0.00" /></label>
+          <label data-quote-raw><span>Quoted Amount</span><input data-ops-customer-field="quotedAmount" inputmode="decimal" type="text" value="${html(item.quotedAmount ?? "")}" placeholder="0.00" /></label>
           <label><span>Valid Until</span><input data-ops-customer-field="quoteValidUntil" type="date" value="${html(item.quoteValidUntil || "")}" /></label>
-          <label class="wide"><span>Quote Breakdown</span><textarea data-ops-customer-field="quoteBreakdown" rows="4" placeholder="Optional product, quantity, and pricing details">${html(item.quoteBreakdown || "")}</textarea></label>
+          <label class="wide" data-quote-raw><span>Quote Breakdown</span><textarea data-ops-customer-field="quoteBreakdown" rows="4" placeholder="Optional product, quantity, and pricing details">${html(item.quoteBreakdown || "")}</textarea></label>
           <label class="wide"><span>Quote Note</span><textarea data-ops-customer-field="quoteNotes" rows="4" placeholder="Add note for the customer">${html(item.quoteNotes || "")}</textarea></label>
         </div>
         <div class="mvp-quotation-total-display"><span>Quoted Total</span><strong>${html(totalLabel)}</strong></div>
@@ -571,6 +575,82 @@ function manualApprovalButton(item) {
         ${manualApprovalButton(item)}
       </div>
     </article>`;
+  }
+
+
+  function mobileQuoteLine(row) {
+    return `<div class="mvp-quote-card" data-quote-line><div class="mvp-quote-card-top"><strong>Item / service</strong><button type="button" class="mvp-quote-card-remove" data-quote-remove aria-label="Remove item">×</button></div><label><input data-quote-item aria-label="Item or service" value="${html(row.item)}" placeholder="Item / service" maxlength="120"></label><div class="mvp-quote-card-row"><label><span>Quantity</span><input data-quote-qty type="number" inputmode="decimal" step="0.001" min="0.001" value="${html(row.qty)}"></label><label><span>Unit</span><select data-quote-unit>${["pcs","sets","m","service"].map(unit => `<option value="${unit}" ${row.unit===unit?"selected":""}>${unit}</option>`).join("")}</select></label><label><span>Unit price (₱)</span><input data-quote-price type="number" inputmode="decimal" step="0.01" min="0" value="${html(row.price)}"></label></div><div class="mvp-quote-card-subtotal"><span>Amount</span><strong data-quote-sum>${money(mobileQuoteMath(row).cents/100)}</strong></div></div>`;
+  }
+
+  function mobileQuoteMath(row) {
+    const name=String(row.item || "").trim(), qtyText=String(row.qty ?? "").trim(), priceText=String(row.price ?? "").trim();
+    const qty=Number(qtyText), price=Number(priceText);
+    const cents=Math.round(Math.round(price*100)*qty);
+    return {valid: Boolean(name && !/[|\r\n]/.test(name) && name.length<=120 && /^\d+(?:\.\d{1,3})?$/.test(qtyText) && /^\d+(?:\.\d{1,2})?$/.test(priceText) && qty>0 && price>=0 && Number.isSafeInteger(cents) && cents>=0 && ["pcs","sets","m","service"].includes(row.unit)), cents:Number.isSafeInteger(cents)&&cents>=0?cents:0};
+  }
+
+  function mobileQuoteRows(item) {
+    const raw=String(item.quoteBreakdown || "");
+    const total=Number(item.quotedAmount || 0);
+    if (Number(item.amountDue || 0)>0 && Math.round(Number(item.amountDue)*100)!==Math.round(total*100)) return null;
+    if (!raw.trim()) return total===0 ? [{item:"",qty:"",unit:"pcs",price:""}] : null;
+    // Do not re-interpret arbitrary historical descriptions, discounts, totals or notes.
+    const rows=raw.trim().split(/\r?\n/).map(line=>{
+      const m=line.match(/^([^|]+) \| (\d+(?:\.\d{1,3})?) (pcs|sets|m|service) \| PHP (\d+\.\d{2}) \| PHP (\d+\.\d{2})$/);
+      if (!m) return null;
+      const row={item:m[1],qty:m[2],unit:m[3],price:m[4]}, result=mobileQuoteMath(row);
+      return result.valid && result.cents===Math.round(Number(m[5])*100) ? row : null;
+    });
+    if (rows.some(row=>!row) || rows.reduce((sum,row)=>sum+mobileQuoteMath(row).cents,0)!==Math.round(total*100)) return null;
+    return rows;
+  }
+
+  function mobileQuoteEditor(rows) {
+    return `<div class="mvp-quote-card-editor" data-quote-cards><div data-quote-lines>${rows.map(mobileQuoteLine).join("")}</div><div class="mvp-quote-card-tools"><button type="button" class="mvp-action-secondary" data-quote-add>+ Add item</button><button type="button" class="mvp-action-secondary" data-quote-manual>Use manual breakdown</button></div><p class="mvp-quote-card-error" data-quote-error role="alert"></p></div>`;
+  }
+
+  function bindMobileQuoteCards(root) {
+    root.querySelectorAll("[data-quote-cards]").forEach(cards=>{
+      const editor=cards.closest(".mvp-quotation-create-form");
+      const list=cards.querySelector("[data-quote-lines]");
+      const raw=editor.querySelector('[data-ops-customer-field="quoteBreakdown"]');
+      const total=editor.querySelector('[data-ops-customer-field="quotedAmount"]');
+      const totalLabel=editor.querySelector(".mvp-quotation-total-display strong");
+      const error=cards.querySelector("[data-quote-error]");
+      const read=()=>[...list.querySelectorAll("[data-quote-line]")].map(el=>({
+        el,item:el.querySelector("[data-quote-item]").value,qty:el.querySelector("[data-quote-qty]").value,unit:el.querySelector("[data-quote-unit]").value,price:el.querySelector("[data-quote-price]").value
+      }));
+      const active=()=>editor.dataset.quoteCardMode==="on" && window.matchMedia("(max-width:640px)").matches;
+      const sync=()=>{
+        const rows=read();
+        const valid=rows.length>0 && rows.every(row=>mobileQuoteMath(row).valid);
+        const sum=rows.reduce((n,row)=>n+mobileQuoteMath(row).cents,0);
+        rows.forEach(row=>{row.el.querySelector("[data-quote-sum]").textContent=money(mobileQuoteMath(row).cents/100);row.el.querySelector("[data-quote-remove]").disabled=rows.length===1});
+        // Invalid or incomplete rows must not overwrite previously saved data.
+        if (!valid || !Number.isSafeInteger(sum) || sum<=0) {totalLabel.textContent=money(sum/100);return false}
+        const breakdown=rows.map(row=>`${row.item.trim()} | ${row.qty} ${row.unit} | PHP ${Number(row.price).toFixed(2)} | PHP ${(mobileQuoteMath(row).cents/100).toFixed(2)}`).join("\n");
+        if(breakdown.length>5000) {error.textContent="Quotation breakdown exceeds the existing 5,000 character limit.";return false}
+        raw.value=breakdown;total.value=(sum/100).toFixed(2);totalLabel.textContent=money(sum/100);error.textContent="";return true;
+      };
+      cards.addEventListener("input",()=>{if(active())sync()});
+      cards.addEventListener("change",()=>{if(active())sync()});
+      cards.addEventListener("click",event=>{
+        if(event.target.closest("[data-quote-add]")){list.insertAdjacentHTML("beforeend",mobileQuoteLine({item:"",qty:"",unit:"pcs",price:""}));sync();list.lastElementChild?.querySelector("input")?.focus()}
+        if(event.target.closest("[data-quote-remove]") && list.children.length>1){event.target.closest("[data-quote-line]")?.remove();sync()}
+        if(event.target.closest("[data-quote-manual]")){
+          // Existing fields still contain their original stored value until all card rows are valid.
+          if(read().some(row=>row.item||row.qty||row.price) && !sync() && !window.confirm("Some item cards are incomplete. Discard unsaved card edits and use the manual breakdown?"))return;
+          editor.dataset.quoteCardMode="off";cards.hidden=true;total.focus();
+        }
+      });
+      [raw,total].forEach(field=>field.addEventListener("input",()=>{if(!active()){editor.dataset.quoteCardMode="off";cards.hidden=true}}));
+      editor.addEventListener("click",event=>{
+        const action=event.target.closest('[data-ops-customer-action="save_quote_draft"], [data-ops-customer-action="publish_quote"], [data-record-consent]');
+        if(!action || !active())return;
+        if(!sync()){event.preventDefault();event.stopImmediatePropagation();error.textContent ||= "Complete every item, quantity and unit price. Quotation total must be greater than zero.";return;}
+      },true);
+      if(active()) {read().forEach(row=>row.el.querySelector("[data-quote-remove]").disabled=read().length===1);}
+    });
   }
 
   function inquiryHistoryTab(item) {
@@ -595,6 +675,7 @@ function manualApprovalButton(item) {
       </section>
       <h3>DETAILS</h3>
       <div class="mvp-inquiry-detail-list">${inquiryDetailLine("Assignee", owner(item))}${inquiryDetailLine("Priority", priorityLabel(item))}${inquiryDetailLine("Internal Note", item.internalNote || "Not set", true)}${inquiryDetailLine("Last Update", lastUpdateLabel(item))}</div>
+      ${!hasExistingOrder(item) && !["approved","lost"].includes(stage) ? `<details class="mvp-inquiry-followup-disclosure" ${isFollowUpDue(item) ? "open" : ""}><summary>Owner &amp; follow-up · ${html(followUpLabel(item))}</summary>${internalInquirySection(item, true)}</details>` : ""}
     </div>`;
   }
 
@@ -858,6 +939,8 @@ function manualApprovalButton(item) {
   function parseQuotationBreakdown(value, item) {
     const lines = String(value || "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
     return lines.map((line) => {
+      const structured = line.match(/^([^|]+) \| (\d+(?:\.\d{1,3})?) (pcs|sets|m|service) \| PHP (\d+\.\d{2}) \| PHP (\d+\.\d{2})$/);
+      if (structured) return {item:structured[1],note:"",qty:`${structured[2]} ${structured[3]}`,unit:money(Number(structured[4])),amount:money(Number(structured[5])),rawAmount:Number(structured[5])};
       const parts = line.split(/\s*(?:\||,)\s*/).filter(Boolean);
       const amountText = [...parts].reverse().find((part) => /(?:₱|PHP|amount)/i.test(part) && parseMoney(part) > 0);
       const rawAmount = amountText ? parseMoney(amountText) : 0;
@@ -2423,6 +2506,7 @@ function manualApprovalButton(item) {
     }));
     root.querySelectorAll("[data-mvp-open-messenger]").forEach((button) => button.addEventListener("click", (event) => { event.stopPropagation(); closeInquiryMoreMenus(root); window.open("https://www.messenger.com/", "_blank", "noopener,noreferrer"); }));
     root.querySelectorAll('[data-mvp-note-toggle]').forEach((button) => button.addEventListener('click', (event) => { event.stopPropagation(); const wrap = button.closest('.mvp-note-wrap'); const expanded = wrap?.classList.toggle('expanded'); button.textContent = expanded ? 'SHOW LESS' : 'SHOW FULL NOTE'; }));
+    bindMobileQuoteCards(root);
     root.querySelectorAll('[data-mvp-follow-preset]').forEach((button) => button.addEventListener('click', (event) => {
       event.stopPropagation();
       const id = button.dataset.mvpFollowPreset;
@@ -2430,7 +2514,7 @@ function manualApprovalButton(item) {
       const days = Number(button.dataset.mvpFollowDays || 0);
       const date = new Date();
       date.setDate(date.getDate() + (Number.isFinite(days) ? days : 0));
-      if (input) input.value = date.toISOString().slice(0, 10);
+      if (input) input.value = [date.getFullYear(), String(date.getMonth()+1).padStart(2,"0"), String(date.getDate()).padStart(2,"0")].join("-");
     }));
     root.querySelectorAll("[data-mvp-inline-inquiry-owner]").forEach((selectControl) => {
       ["click", "pointerdown", "mousedown", "keydown"].forEach((eventName) => {
@@ -2463,20 +2547,22 @@ function manualApprovalButton(item) {
     root.querySelectorAll('[data-mvp-save-follow]').forEach((button) => button.addEventListener('click', async () => {
       if (button.disabled) return;
       const id = button.dataset.mvpSaveFollow;
-      const ownerValue = root.querySelector(`[data-mvp-inquiry-owner="${CSS.escape(id)}"]`)?.value || "";
+      const ownerControl = root.querySelector(`[data-mvp-inquiry-owner="${CSS.escape(id)}"]`);
+      const ownerValue = ownerControl?.disabled || !ownerControl ? "__legacy__" : ownerControl.value;
       const followUpDate = root.querySelector(`[data-mvp-follow-date-input="${CSS.escape(id)}"]`)?.value || null;
       button.disabled = true;
       button.textContent = 'Saving...';
-      await saveInquiryFollowUp?.(id, { ownerUserId: ownerValue === "__legacy__" ? undefined : ownerValue || null, followUpDate });
+      const result = await saveInquiryFollowUp?.(id, { ownerUserId: ownerValue === "__legacy__" ? undefined : ownerValue || null, followUpDate });
+      if (result?.ok === false) {button.disabled=false;button.textContent="Save Owner & Date";window.alert(result.error || result.message || "Follow-up could not be saved.");return;}
       rerender();
     }));
     root.querySelectorAll('[data-mvp-clear-follow]').forEach((button) => button.addEventListener('click', async () => {
       if (button.disabled) return;
       const id = button.dataset.mvpClearFollow;
-      const ownerValue = root.querySelector(`[data-mvp-inquiry-owner="${CSS.escape(id)}"]`)?.value || "";
       button.disabled = true;
       button.textContent = 'Clearing...';
-      await saveInquiryFollowUp?.(id, { ownerUserId: ownerValue === "__legacy__" ? undefined : ownerValue || null, followUpDate: null });
+      const result = await saveInquiryFollowUp?.(id, { ownerUserId: undefined, followUpDate: null });
+      if (result?.ok === false) {button.disabled=false;button.textContent="Clear Follow-up";window.alert(result.error || result.message || "Follow-up could not be cleared.");return;}
       rerender();
     }));
     root.querySelectorAll('[data-mvp-record-follow]').forEach((button) => button.addEventListener('click', async () => {
@@ -2489,8 +2575,8 @@ function manualApprovalButton(item) {
       if (["no_response", "customer_considering"].includes(outcome) && !reschedule) { if (message) message.textContent = 'Choose a new follow-up date for this result.'; return; }
       button.disabled = true;
       button.textContent = 'Saving...';
-      if (["no_response", "customer_considering"].includes(outcome)) await saveInquiryFollowUp?.(id, { followUpDate: reschedule });
-      else await handleInquiryFollowUpOutcome?.(id, outcome);
+      const result = ["no_response", "customer_considering"].includes(outcome) ? await saveInquiryFollowUp?.(id, { followUpDate: reschedule }) : await handleInquiryFollowUpOutcome?.(id, outcome);
+      if(result?.ok===false){button.disabled=false;button.textContent="Record Result & Reschedule";if(message)message.textContent=result.error||result.message||"Follow-up could not be saved.";return;}
       rerender();
     }));
     root.querySelectorAll("[data-mvp-save-production]").forEach((button) => button.addEventListener("click", async () => {
@@ -2873,29 +2959,29 @@ function manualApprovalButton(item) {
     if (!item.followUpDate || confirmed(item)) return false;
     if (["approved", "lost"].includes(quoteStage(item))) return false;
     const follow = new Date(`${item.followUpDate}T00:00:00`);
-    const today = new Date(`${todayIso()}T00:00:00`);
+    const today = new Date();today.setHours(0,0,0,0);
     return Number.isFinite(follow.getTime()) && follow <= today;
   }
-  function internalInquirySection(item) {
+  function internalInquirySection(item, compact = false) {
     const ownerDisabled = assignmentControlsDisabled();
     const ownerHelp = assignmentNotice();
     const dueActive = isFollowUpDue(item);
-    return `<section class="mvp-drawer-section mvp-internal-section"><h3>Internal</h3><div class="mvp-internal-controls">
+    return `<section class="mvp-drawer-section mvp-internal-section">${compact ? "" : "<h3>Internal</h3>"}<div class="mvp-internal-controls">
       <label><span>Owner</span><select data-mvp-inquiry-owner="${html(item.id)}" ${ownerDisabled ? "disabled" : ""}>${assignmentSelectOptions(item.ownerUserId, item.owner || item.ownerId, "Unassigned")}</select>${ownerHelp}</label>
       <label><span>Next Follow-up</span><input data-mvp-follow-date-input="${html(item.id)}" type="date" value="${html(item.followUpDate || "")}" /></label>
       <div class="mvp-follow-presets"><button type="button" data-mvp-follow-preset="${html(item.id)}" data-mvp-follow-days="0">Today</button><button type="button" data-mvp-follow-preset="${html(item.id)}" data-mvp-follow-days="1">Tomorrow</button><button type="button" data-mvp-follow-preset="${html(item.id)}" data-mvp-follow-days="3">+3 Days</button></div>
       <div class="mvp-follow-actions"><button class="mvp-secondary-action" type="button" data-mvp-save-follow="${html(item.id)}">Save Owner & Date</button><button class="mvp-ghost-action" type="button" data-mvp-clear-follow="${html(item.id)}">Clear Follow-up</button></div>
-    </div>${dueActive ? recordFollowUpBox(item) : ""}<div class="mvp-detail-grid"><div><span>Priority</span><strong>${html(item.priority || "Normal")}</strong></div><div><span>Internal Note</span><strong>${html(item.productionNote || item.internalNote || "Not set")}</strong></div><div><span>Last Update</span><strong>${html(dateTime(item.updatedAt))}</strong></div></div></section>`;
+    </div>${dueActive || (compact && quoteStage(item) === "sent") ? recordFollowUpBox(item) : ""}${compact ? "" : `<div class="mvp-detail-grid"><div><span>Priority</span><strong>${html(item.priority || "Normal")}</strong></div><div><span>Internal Note</span><strong>${html(item.productionNote || item.internalNote || "Not set")}</strong></div><div><span>Last Update</span><strong>${html(dateTime(item.updatedAt))}</strong></div></div>`}</section>`;
   }
   function recordFollowUpBox(item) {
-    return `<details class="mvp-record-follow" open><summary>RECORD FOLLOW-UP</summary><div><label><span>Result</span><select data-mvp-follow-outcome="${html(item.id)}"><option value="">Select result</option><option value="no_response">NO RESPONSE</option><option value="customer_considering">CUSTOMER CONSIDERING</option><option value="quotation_approved">QUOTATION APPROVED</option><option value="not_proceeding">NOT PROCEEDING</option><option value="converted_to_order">CONVERTED TO ORDER</option></select></label><label><span>New follow-up date</span><input data-mvp-follow-reschedule="${html(item.id)}" type="date" /></label><button class="mvp-primary-action" type="button" data-mvp-record-follow="${html(item.id)}">Record Result & Reschedule</button><p class="mvp-inline-note" data-mvp-follow-message="${html(item.id)}">No Response and Customer Considering require a new date. Approval, Lost, and conversion use the existing protected workflow actions.</p></div></details>`;
+    return `<details class="mvp-record-follow" open><summary>RECORD FOLLOW-UP</summary><div><label><span>Result</span><select data-mvp-follow-outcome="${html(item.id)}"><option value="">Select result</option><option value="no_response">NO RESPONSE</option><option value="customer_considering">CUSTOMER CONSIDERING</option><option value="not_proceeding">NOT PROCEEDING</option></select></label><label><span>New follow-up date</span><input data-mvp-follow-reschedule="${html(item.id)}" type="date" /></label><button class="mvp-primary-action" type="button" data-mvp-record-follow="${html(item.id)}">Record Result & Reschedule</button><p class="mvp-inline-note" data-mvp-follow-message="${html(item.id)}">Use the Quotation tab for customer approval or order creation. No Response and Customer Considering require a new date.</p></div></details>`;
   }  function copyButton(label, value, aria) { return `<button class="mvp-copy" type="button" data-mvp-copy="${html(value)}" aria-label="Copy ${html(aria)} ${html(label)}"><span>${html(label)}</span><small>Copy</small></button>`; }
   function strong(value) { return `<strong title="${html(value)}">${html(value)}</strong>`; }
   function cell(value) { return `<span title="${html(value)}">${html(value)}</span>`; }
   function status(label, tone) { return `<b class="mvp-status ${tone}" title="${html(label)}">${html(label)}</b>`; }
   function empty(label) { return `<p class="mvp-empty">${html(label)}</p>`; }
   function stationFor(item) { const value = String(item.service || "").toLowerCase(); return value.includes("embro") ? "embroidery" : value.includes("screen") ? "screen_printing" : "printing"; }
-  function inquiryDue(item) { if (!item.followUpDate) return "none"; const date = new Date(`${item.followUpDate}T00:00:00`); const today = new Date(`${todayIso()}T00:00:00`); if (date < today) return "overdue"; if (+date === +today) return "today"; return "week"; }
+  function inquiryDue(item) { if (!item.followUpDate) return "none"; const date = new Date(`${item.followUpDate}T00:00:00`); const today = new Date();today.setHours(0,0,0,0); if (date < today) return "overdue"; if (+date === +today) return "today"; return "week"; }
   function fulfillment(item) { const value = key(item.fulfillmentMethod); return value === "pickup" ? "Pickup" : value === "delivery" ? "Delivery" : "Not set"; }
   function tracking(item) { const labels = { ready_for_pickup: "Ready for Pickup", out_for_delivery: "Out for Delivery", delivered: "Delivered", completed: "Completed" }; return labels[key(item.trackingSubstatus)] || "Not set"; }
   function paymentSummary(item) { const total = amount(item.quotedAmount); const selected = amount(item.paymentSelectedAmount); const paid = amount(item.paymentVerifiedAmount || item.paymentConfirmedAmount); const balance = Math.max(total - paid, 0); return detailSection("Payment", [["Status", paymentLabel(item)], ["Method", paymentMethodLabel(item.paymentMethod)], ["Type", paymentTypeLabel(item.paymentType)], ["Selected Amount", selected ? money(selected) : "Not selected"], ["Reference", item.paymentReference || "Not set"], ["Customer Note", item.paymentCustomerNote || "Not set"], ["Total Amount", money(total)], ["Amount Verified", money(paid)], ["Balance", money(balance)]]); }
