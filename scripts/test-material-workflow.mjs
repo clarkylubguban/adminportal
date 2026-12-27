@@ -1,0 +1,54 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+globalThis.window={TRRY_ADMIN_ENV:{VITE_SUPABASE_URL:'https://fszkypwovpdthqfobxrk.supabase.co',VITE_SUPABASE_ANON_KEY:'mock'}};
+globalThis.localStorage=window.localStorage={getItem:()=>JSON.stringify({access_token:'mock',user:{id:'u'}})};
+const panel={querySelector:()=>null};
+globalThis.document={querySelector:s=>s==='#root'?null:panel};
+globalThis.FormData=class extends Map { constructor(form){ super(Object.entries(form.fields)); } };
+const rows={admin_users:[{id:"u",role:"owner",is_active:true}],products:[{id:"p",name:"Film",purchasable:true,readiness_status:"READY_FOR_USE"}],
+ product_variants:[{id:"v",product_id:"p"}],inventory_locations:[{id:"l",name:"Main"}],
+ material_unit_configs:[{variant_id:"v",base_unit:"mm",purchase_unit:"roll",units_per_purchase_unit:100000}],
+ inventory_balances:[{variant_id:"v",location_id:"l",quantity_on_hand:200000}]};
+const calls=[];
+globalThis.fetch=async(url,options)=>{
+ const path=new URL(url).pathname.split('/').at(-1);
+ if(path==="material_workflow"){
+  const {d}=JSON.parse(options.body);
+  calls.push(d);
+  return Response.json(d.kind==="list"?{recipes:[],orders:[],posted:[]}:[]);
+ }
+ return Response.json(rows[path]||[]);
+};
+const source=(await readFile(new URL("../src/materials5a.js",import.meta.url),"utf8"))
+ .replaceAll('from "./','from "' + new URL("../src/",import.meta.url).href);
+const {state,loadLibrary,handleClick,handleSubmit,displayQty,planForm}=await import('data:text/javascript;base64,'+
+ Buffer.from(source+'\nexport {state,loadLibrary,handleClick,handleSubmit,displayQty,planForm}').toString("base64"));
+state.active=true;
+await loadLibrary();
+assert.equal(displayQty(state.library.materials[0],200000),"2 rolls (200,000 mm)");
+function open(type){
+ handleClick({target:{matches:()=>false,closest:s=>s==='[data-material-action]'?{dataset:{materialAction:type,variantId:'v'}}:null}});
+}
+async function save(type,fields,lines=[]){
+ const form={dataset:{materialForm:type},fields,querySelector:()=>({remove(){}}),querySelectorAll:()=>lines};
+ await handleSubmit({preventDefault(){},target:{closest:()=>form}});
+}
+open("move");
+assert.match(panel.innerHTML,/Opening balance/);
+await save("move",{kind:"consume",quantity:"1.25",factor:"1000",location:"l",reason:"sample"});
+assert.equal(calls.at(-1).quantity,1250);
+assert.equal(calls.at(-1).expected,200000);
+open("create");
+await save("create",{unit:"roll",name:"Film 2",meters:"75"});
+assert.equal(calls.at(-1).meters,"75");
+open("recipe");
+await save("recipe",{name:"Print",output:"meter"},[{dataset:{line:"v"},value:"1000"}]);
+assert.equal(calls.at(-1).lines[0].unit,"mm");
+const plan=planForm({recipes:[{id:"r",name:"Print",output_unit:"meter"}],orders:[{id:"o",ref:"QA"}],posted:[]});
+assert.match(plan,/Assign BOM/);
+open("plan");
+await new Promise(resolve=>setImmediate(resolve));
+assert.match(panel.innerHTML,/New BOM/);
+await save("plan",{recipe:"r",order:"o",quantity:"2",location:"l"});
+assert.equal(calls.at(-1).kind,"assign");
+console.log("Material workflow form simulation passed.");
