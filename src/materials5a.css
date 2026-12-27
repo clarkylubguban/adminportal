@@ -75,3 +75,15 @@
 .phase5a-modal input:read-only{background:#f1f4f6}
 @media(max-width:1250px){.purchase-line{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:720px){.purchase-line{grid-template-columns:repeat(2,minmax(0,1fr))}.purchase-line label:first-child,.purchase-line>div{grid-column:1/-1}}
+
+.phase5a-materials-panel .mc-cell {display:inline-block;cursor:pointer;border:0;border-bottom:1px dashed #748390;background:none;text-align:left;padding:5px 0;font:inherit;color:inherit}
+.mc-cell:hover,.mc-cell:focus-visible {background:#f1ffc6;outline:2px solid #b6dc53}
+.phase5a-materials-panel .mc-row td,.phase5a-materials-panel .mc-note td {background:#f6faeb}
+.mc-row input,.mc-row select,.mc-note input {border:1px solid #8c9980;border-radius:4px;background:white;padding:7px;font:inherit;color:#181c16;width:94px}
+.mc-row select {width:148px;margin-top:5px}
+.mc-note input {width:min(35vw,340px);margin:0 10px}
+.mc-note span {font-size:11px;color:#465042}
+.mc-note [role=alert]{color:#a1263c;font-size:12px}
+.mc-row td:last-child {white-space:nowrap!important}
+.mc-row button {font-size:12px;padding:8px 12px}
+.mc-row button:disabled {opacity:.5}
