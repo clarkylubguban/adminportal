@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {
+  receiveMaterialStock,
   calculateWeightedAverageCost,
   convertPurchaseQuantityToBase,
   normalizeMaterialUnitConfig,
@@ -10,6 +11,15 @@ assert.equal(convertPurchaseQuantityToBase(1.25, 1000), 1250);
 assert.equal(convertPurchaseQuantityToBase(2.5, 1000), 2500);
 assert.throws(() => convertPurchaseQuantityToBase(0.0001, 1000), /represented/);
 assert.throws(() => convertPurchaseQuantityToBase(1, 0), /positive whole number/);
+
+assert.equal(convertPurchaseQuantityToBase(1.001, 1000), 1001);
+assert.equal(convertPurchaseQuantityToBase(".125", 1000), 125);
+assert.throws(() => convertPurchaseQuantityToBase(2147483648, 1), /represented/);
+assert.throws(() => convertPurchaseQuantityToBase("0.0000001", 10000000), /six decimal/);
+globalThis.window = { TRRY_ADMIN_ENV: { VITE_SUPABASE_URL: "https://fszkypwovpdthqfobxrk.supabase.co.invalid" } };
+await assert.rejects(receiveMaterialStock({}), /locked/);
+window.TRRY_ADMIN_ENV.VITE_SUPABASE_URL = "https://fszkypwovpdthqfobxrk.supabase.co";
+await assert.rejects(receiveMaterialStock({ purchaseQuantity: 1, purchaseUnitCost: "" }), /nonnegative/);
 
 const average = calculateWeightedAverageCost(80, 6800, 40, 3400);
 assert.deepEqual(average, {

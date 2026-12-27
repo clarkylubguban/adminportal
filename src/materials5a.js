@@ -1,6 +1,8 @@
 import { getCurrentAdminAuthSession } from "./lib/supabaseClient.js";
 import { getApprovedAdminUser } from "./services/adminUsers.js";
 import {
+  createRawMaterial,
+  isMaterialStaging,
   getMaterialLibrary,
   getMaterialPurchaseCostHistory,
   receiveMaterialStock,
@@ -25,7 +27,7 @@ const root = document.querySelector("#root");
 let scheduled = false;
 let enhancing = false;
 
-if (root) {
+if (root && isMaterialStaging()) {
   new MutationObserver(() => scheduleEnhance()).observe(root, { childList: true });
   document.addEventListener("click", handleClick, true);
   document.addEventListener("submit", handleSubmit, true);
@@ -54,6 +56,10 @@ function scheduleEnhance(force = false) {
 async function enhanceInventoryPage(force = false) {
   const page = document.querySelector(".inventory-page");
   if (!page) {
+    state.library = state.user = state.session = state.modal = null;
+    state.historyRows = [];
+    state.message = state.error = "";
+    state.loaded = false;
     state.active = false;
     return;
   }
@@ -93,6 +99,7 @@ async function enhanceInventoryPage(force = false) {
 async function loadLibrary() {
   if (state.loading) return;
   state.loading = true;
+  state.library = state.user = state.session = null;
   state.error = "";
   const panel = document.querySelector("#phase5a-materials-panel");
   if (panel) renderPanel(panel);
@@ -129,6 +136,7 @@ function renderPanel(panel) {
         <h2>Raw Materials</h2>
         <p>Material stock, purchase history and weighted-average cost.</p>
       </div>
+      ${canWrite && state.library?.brands?.length ? `<button class="primary-button" type="button" data-material-action="create">Add material</button>` : ""}
       <button class="note-button" type="button" data-phase5a-refresh ${state.loading ? "disabled" : ""}>Refresh</button>
     </div>
     ${state.message ? `<div class="phase5a-notice success">${escapeHtml(state.message)}</div>` : ""}
@@ -150,7 +158,7 @@ function renderPanel(panel) {
                 ${materials.map((item) => {
                   const ready = item.active && item.purchasable && item.readinessStatus === "READY_FOR_USE";
                   const configured = Boolean(item.baseUnit && item.purchaseUnit && item.unitsPerPurchaseUnit);
-                  const status = !configured ? "SET UNITS" : item.costStatus === "NEEDS_RECONCILIATION" ? "RECONCILE" : !ready ? "NOT READY" : "CURRENT";
+                  const status = !configured ? "SET UNITS" : item.costStatus === "NEEDS_RECONCILIATION" ? "RECONCILE" : !ready ? "NOT READY" : item.costStatus === "NOT_COSTED" ? "READY" : "CURRENT";
                   const statusClass = status === "CURRENT" ? "good" : status === "RECONCILE" ? "warn" : "muted";
                   return `<tr>
                     <td><strong>${escapeHtml(item.name)}</strong><small>${escapeHtml(item.code || item.sku || "No code")}</small></td>
@@ -160,7 +168,7 @@ function renderPanel(panel) {
                     <td><span class="phase5a-status ${statusClass}">${status}</span></td>
                     <td class="phase5a-actions">
                       <button type="button" data-material-action="units" data-variant-id="${item.variantId}">Units</button>
-                      <button type="button" data-material-action="receive" data-variant-id="${item.variantId}" ${!configured || !ready || !locations.length || !canWrite ? "disabled" : ""}>Receive</button>
+                      <button type="button" data-material-action="receive" data-variant-id="${item.variantId}" ${!configured || status === "RECONCILE" || !ready || !locations.length || !canWrite ? "disabled" : ""}>Receive</button>
                       <button type="button" data-material-action="history" data-variant-id="${item.variantId}">History</button>
                     </td>
                   </tr>`;
@@ -170,7 +178,7 @@ function renderPanel(panel) {
           </div>` : `
             <div class="phase5a-empty">
               <strong>No Material / Supply products yet</strong>
-              <span>Add a product in Master Catalog and set Product Type to Material / Supply. Then mark it Ready for Use and Purchasable to receive stock.</span>
+              <span>Choose Add material to set up your first purchase unit. An active brand is required.</span>
             </div>`}
         `}
     ${state.modal ? renderModal(materials, locations) : ""}
@@ -179,6 +187,22 @@ function renderPanel(panel) {
 
 function renderModal(materials, locations) {
   const item = materials.find((row) => row.variantId === state.modal.variantId);
+  if (state.modal.type === "create") {
+    return `<div class="phase5a-overlay" data-material-close-overlay>
+      <form class="phase5a-modal" data-material-form="create" role="dialog" aria-modal="true" aria-label="Add material">
+        <header><h3>Add material</h3><button type="button" data-material-close>×</button></header>
+        <label>Material name<input name="name" required maxlength="120" placeholder="DTF powder" /></label>
+        <label>Brand<select name="brandId" required><option value="">Select brand</option>
+          ${state.library.brands.map(b => `<option value="${escapeHtml(b.id)}">${escapeHtml(b.name)}</option>`).join("")}
+        </select></label>
+        <label>Purchase unit<select name="unit" required>
+          <option value="kg">Kilograms (1,000 g)</option><option value="m">Meters (1,000 mm)</option>
+          <option value="l">Liters (1,000 ml)</option><option value="pcs">Pieces</option>
+        </select></label>
+        <footer><button type="button" class="note-button" data-material-close>Cancel</button>
+          <button class="primary-button" type="submit">Save material</button></footer>
+      </form></div>`;
+  }
   if (state.modal.type === "history") {
     return `
       <div class="phase5a-overlay" data-material-close-overlay>
@@ -248,6 +272,7 @@ function renderModal(materials, locations) {
 }
 
 function handleClick(event) {
+  if (state.saving) return;
   const tab = event.target.closest("[data-phase5a-materials-tab]");
   if (tab) {
     event.preventDefault();
@@ -303,21 +328,22 @@ function handleClick(event) {
     const variantId = action.dataset.variantId;
     state.error = "";
     state.message = "";
-    if (action.dataset.materialAction === "units") {
-      state.modal = { type: "units", variantId };
+    if (["create", "units"].includes(action.dataset.materialAction)) {
+      state.modal = { type: action.dataset.materialAction, variantId };
       renderPanel(document.querySelector("#phase5a-materials-panel"));
     } else if (action.dataset.materialAction === "receive") {
-      state.modal = { type: "receive", variantId };
+      state.modal = { type: "receive", variantId, key: crypto.randomUUID() };
       renderPanel(document.querySelector("#phase5a-materials-panel"));
     } else if (action.dataset.materialAction === "history") {
-      state.modal = { type: "history", variantId };
+      const modal = state.modal = { type: "history", variantId };
       state.historyRows = [];
       state.historyLoading = true;
       renderPanel(document.querySelector("#phase5a-materials-panel"));
       getMaterialPurchaseCostHistory(variantId, state.session)
-        .then((rows) => { state.historyRows = rows ?? []; })
+        .then((rows) => { if (state.modal === modal) state.historyRows = rows ?? []; })
         .catch((error) => { state.error = error?.message || "Unable to load purchase history."; })
         .finally(() => {
+          if (state.modal !== modal) return;
           state.historyLoading = false;
           const panel = document.querySelector("#phase5a-materials-panel");
           if (panel) renderPanel(panel);
@@ -337,7 +363,11 @@ async function handleSubmit(event) {
   const data = new FormData(form);
   const type = form.dataset.materialForm;
   try {
-    if (type === "units") {
+    form.querySelector('[type="submit"]').disabled = true;
+    if (type === "create") {
+      await createRawMaterial(Object.fromEntries(data), state.session);
+      state.message = "Material ready to receive.";
+    } else if (type === "units") {
       await saveMaterialUnitConfig({
         variantId: state.modal.variantId,
         baseUnit: data.get("baseUnit"),
@@ -346,36 +376,41 @@ async function handleSubmit(event) {
       }, state.session);
       state.message = "Material units saved.";
     } else {
-      const random = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
       const result = await receiveMaterialStock({
         variantId: state.modal.variantId,
         locationId: data.get("locationId"),
-        purchaseQuantity: Number(data.get("purchaseQuantity")),
-        purchaseUnitCost: Number(data.get("purchaseUnitCost")),
+        purchaseQuantity: data.get("purchaseQuantity"),
+        purchaseUnitCost: data.get("purchaseUnitCost"),
         reference: data.get("reference"),
         note: data.get("note"),
-        idempotencyKey: `material-receipt-${random}`,
+        idempotencyKey: `material-receipt-${state.modal.key}`,
       }, state.session);
       const payload = Array.isArray(result) ? result[0] : result;
-      state.message = payload?.idempotent_replay ? "This receipt was already recorded; no duplicate stock was added." : "Material received. Weighted-average cost updated.";
+      state.message = payload?.idempotent_replay ? "This receipt was already recorded. No duplicate stock was added." : "Material received. Weighted-average cost updated.";
     }
     state.modal = null;
     state.loaded = false;
     await loadLibrary();
   } catch (error) {
-    state.error = error?.message || "Unable to save material changes.";
+    form.querySelector('[type="submit"]').disabled = false;
+    form.querySelector('[role="alert"]')?.remove();
+    const alert = document.createElement("div");
+    alert.className = "phase5a-notice error";
+    alert.setAttribute("role", "alert");
+    alert.textContent = error?.message || "Unable to save material changes.";
+    form.append(alert);
   } finally {
     state.saving = false;
     const currentPanel = document.querySelector("#phase5a-materials-panel");
-    if (currentPanel && state.active) renderPanel(currentPanel);
+    if (!state.modal && currentPanel && state.active) renderPanel(currentPanel);
   }
 }
 
 function formatMoney(value) {
-  return new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP", maximumFractionDigits: 4 }).format(Number(value || 0));
+  return new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP", maximumFractionDigits: 8 }).format(Number(value || 0));
 }
 function formatNumber(value) {
-  return new Intl.NumberFormat("en-PH", { maximumFractionDigits: 3 }).format(Number(value || 0));
+  return new Intl.NumberFormat("en-PH", { maximumFractionDigits: 6 }).format(Number(value || 0));
 }
 function formatDate(value) {
   if (!value) return "—";

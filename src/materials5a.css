@@ -39,3 +39,8 @@
 .phase5a-hint{font-size:10px;color:var(--trry-text-secondary);line-height:1.5;margin:0}
 .phase5a-modal footer{display:flex;justify-content:flex-end;gap:8px;margin-top:5px}
 @media(max-width:720px){.phase5a-materials-panel{padding:12px}.phase5a-summary{gap:6px}.phase5a-summary>div{padding:9px}.phase5a-summary strong{font-size:16px}.phase5a-materials-heading h2{font-size:16px}.phase5a-modal{padding:14px}.phase5a-overlay{padding:10px}}
+
+.inventory-page:has(> .phase5a-materials-panel:not([hidden])) > [hidden],
+.inventory-page:has(> .phase5a-materials-panel:not([hidden])) .inventory-heading-actions {
+  display: none !important;
+}
