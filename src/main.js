@@ -1,3 +1,4 @@
+import { openShift } from "./employeeShift.js";
 import {approvals} from "./approvals.js";
 import { mountCashAdvance } from "./cashAdvance.js";
 import { executeSupabaseRpcWithAuth as advanceRpc } from "./lib/supabaseClient.js";
@@ -932,6 +933,12 @@ function render() {
   const expenseOwner = actorId ? JSON.stringify([actorId, adminUser.role, currentRoute, location.search]) : null;
   const keptExpenses = updateAdminShell(document.getElementById("root"), shellMarkup, expenseOwner);
   bindEvents();
+  document.querySelectorAll(".shift-launch").forEach(button => {
+    button.onclick = () => openShift({
+      rpc: body => advanceRpc("employee_shift_v1", body, adminAuthSession?.access_token),
+      actor: getAdminActorUserId, mine: canViewMyTasksRoute(), board: canViewWorkboardRoute()
+    });
+  });
   resetSettingsMobileNavPosition(currentRoute);
   if(canViewExpenses()){
     const queue=(op,p)=>advanceRpc("pos_approvals_v1",{op,p},adminAuthSession?.access_token);
@@ -11560,7 +11567,7 @@ function renderTopHeader() {
         ${renderGlobalSearchHint()}
       </div>
       <div class="header-actions">
-        ${renderAccountMenu("desktop")}
+        <button type="button" class="shift-launch">Shift</button>${renderAccountMenu("desktop")}
       </div>
     </header>
   `;
@@ -11574,7 +11581,7 @@ function renderMobileTopBar() {
       </button>
       <strong>TRRY APPAREL</strong>
       <div class="mobile-top-actions">
-        ${renderAccountMenu("mobile")}
+        <button type="button" class="shift-launch">Shift</button>${renderAccountMenu("mobile")}
       </div>
     </header>
   `;
