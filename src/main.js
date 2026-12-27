@@ -12873,6 +12873,7 @@ function bindEvents() {
     approveOrderArtwork: approveMvpOrderArtwork,
     confirmPayment: confirmMvpOrderPayment,
     saveFulfillment: saveMvpFulfillmentFields,
+    saveInquiryRequirements,
     saveInquiryFollowUp: saveMvpInquiryFollowUp,
     handleInquiryFollowUpOutcome: handleMvpInquiryFollowUpOutcome,
     linkCustomerIdentity: linkOpsInquiryCustomerIdentity,
@@ -13874,6 +13875,24 @@ async function handleMvpInquiryFollowUpOutcome(id, outcome) {
     message: "Use the existing protected approval or conversion workflow for this result.",
   };
 }
+async function saveInquiryRequirements(id, fields) {
+  const current = getMvpDashboardItems().find(item => item.id === id);
+  if (!current || current.nativeOrderId || current.nativeOrderReference || current.quotePublishedAt ||
+      ["approved","lost","cancelled","canceled","sent","followup"].includes(String(current.status).toLowerCase()) ||
+      ["approved","ready"].includes(String(current.quoteStatus).toLowerCase())) {
+    throw new Error("Reopen the inquiry to check its current status.");
+  }
+  const updates = {};
+  for (const field of ["productDesc","service","qty"]) {
+    if (typeof fields[field] === "string" && fields[field].trim()) updates[field] = fields[field].trim();
+  }
+  if (!Object.keys(updates).length) throw new Error("Enter the missing request details.");
+  const saved = shouldLoadSupabaseOps ? await updateOpsInquiryFields(id, updates, adminAuthSession) : updates;
+  if (!saved) throw new Error("No saved inquiry returned.");
+  opsInquiries = opsInquiries.map(item => item.id === id ? {...item,...saved} : item);
+  return {...current,...saved};
+}
+
 async function saveMvpInquiryFollowUp(id, updates) {
   const normalizedUpdates = {};
   if (Object.prototype.hasOwnProperty.call(updates, "ownerUserId") && updates.ownerUserId !== undefined) {
