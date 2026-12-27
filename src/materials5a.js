@@ -2,7 +2,7 @@ import { getCurrentAdminAuthSession } from "./lib/supabaseClient.js";
 import { getApprovedAdminUser } from "./services/adminUsers.js";
 import {
   createRawMaterial,
-  isMaterialStaging,
+  isMaterialEnvironment,
   getMaterialLibrary,
   getMaterialPurchaseCostHistory,
   receiveMaterialStock,
@@ -28,7 +28,7 @@ const root = document.querySelector("#root");
 let scheduled = false;
 let enhancing = false;
 
-if (root && isMaterialStaging()) {
+if (root && isMaterialEnvironment()) {
   new MutationObserver(() => scheduleEnhance()).observe(root, { childList: true });
   document.addEventListener("click", handleClick, true);
   document.addEventListener("input", updateReceiptPreview, true);

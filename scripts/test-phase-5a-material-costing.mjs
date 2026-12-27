@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   receiveMaterialStock,
+  isMaterialEnvironment,
   previewMaterialReceipt,
   calculateWeightedAverageCost,
   convertPurchaseQuantityToBase,
@@ -19,6 +20,11 @@ assert.throws(() => convertPurchaseQuantityToBase(2147483648, 1), /represented/)
 assert.throws(() => convertPurchaseQuantityToBase("0.0000001", 10000000), /six decimal/);
 globalThis.window = { TRRY_ADMIN_ENV: { VITE_SUPABASE_URL: "https://fszkypwovpdthqfobxrk.supabase.co.invalid" } };
 await assert.rejects(receiveMaterialStock({}), /locked/);
+window.TRRY_ADMIN_ENV.VITE_SUPABASE_URL = "https://wcgtwfctpnwgpglywvvx.supabase.co";
+window.location = { origin: "https://preview.vercel.app" };
+await assert.rejects(receiveMaterialStock({}), /locked/);
+window.location.origin = "https://admin.trryapparel.com";
+assert.equal(isMaterialEnvironment(), true);
 window.TRRY_ADMIN_ENV.VITE_SUPABASE_URL = "https://fszkypwovpdthqfobxrk.supabase.co";
 await assert.rejects(receiveMaterialStock({ purchaseQuantity: 1, totalPurchaseCost: "" }), /nonnegative/);
 

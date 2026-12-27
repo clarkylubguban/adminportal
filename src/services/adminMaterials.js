@@ -70,14 +70,14 @@ export async function getMaterialLibrary(authSession) {
 }
 
 export async function createRawMaterial({ name, unit }, session) {
-  assertPhase5AStagingProject();
+  assertMaterialProject();
   return executeSupabaseSchemaRpcWithAuth(MATERIAL_RECEIVE_RPC_SCHEMA, "create_raw_material", {
     p_name: name.trim(), p_unit: unit,
   }, getAccessToken(session));
 }
 
 export async function saveMaterialUnitConfig(config, authSession) {
-  assertPhase5AStagingProject();
+  assertMaterialProject();
   const normalized = normalizeMaterialUnitConfig(config);
   const error = validateMaterialUnitConfig(normalized);
   if (error) throw new Error(error);
@@ -96,7 +96,7 @@ export async function saveMaterialUnitConfig(config, authSession) {
 }
 
 export async function receiveMaterialStock(payload, authSession) {
-  assertPhase5AStagingProject();
+  assertMaterialProject();
   const normalized = normalizeMaterialReceipt(payload);
   const error = validateMaterialReceipt(normalized);
   if (error) throw new Error(error);
@@ -206,13 +206,15 @@ function validateMaterialReceipt(payload) {
   return "";
 }
 
-export function isMaterialStaging() {
-  return getSupabaseConfig().url === `https://${PHASE_5A_STAGING_PROJECT_REF}.supabase.co`;
+export function isMaterialEnvironment() {
+  const { url } = getSupabaseConfig();
+  return url === `https://${PHASE_5A_STAGING_PROJECT_REF}.supabase.co` ||
+    (url === "https://wcgtwfctpnwgpglywvvx.supabase.co" && window.location?.origin === "https://admin.trryapparel.com");
 }
 
-function assertPhase5AStagingProject() {
-  if (!isMaterialStaging()) {
-    throw new Error("Phase 5A writes are locked to TRRY Admin Staging. Production writes are disabled.");
+function assertMaterialProject() {
+  if (!isMaterialEnvironment()) {
+    throw new Error("Material writes are locked outside the live Admin portal and staging.");
   }
 }
 
