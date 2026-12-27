@@ -374,7 +374,7 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
     const currentPage = Math.min(Math.max(Number(state.inquiry.page) || 1, 1), pageCount);
     state.inquiry.page = currentPage;
     const visibleRows = rows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-    return `<main class="mvp-page ops-board-page mvp-inquiries-page"><style>${INQUIRY_MOBILE_V2_CSS}${INQUIRY_GUIDED_CSS}</style>
+    return `<main class="mvp-page ops-board-page mvp-inquiries-page" aria-label="Inquiry Pipeline"><style>${INQUIRY_MOBILE_V2_CSS}${INQUIRY_GUIDED_CSS}</style>
       ${inquiryDashboardHeader(inquiries.length)}
       ${renderInquiryIntakePanel(renderIntake)}
       <p class="mvp-rule mvp-rule-hidden">NO QUOTATION / NO WORK</p>
