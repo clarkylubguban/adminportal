@@ -11,6 +11,27 @@ const QUOTE_STAGES = {
   lost: "LOST",
 };
 
+const REQUEST_FIRST_CSS = `#root .inquiry-reference-ui .ir-brief{font:400 14px/1.4 "Inter Labels",Inter,Arial,sans-serif}
+#root .inquiry-reference-ui .ir-brief .ir-kicker{font-size:12px;color:#505860;font-weight:500}
+#root .inquiry-reference-ui .ir-brief h3{margin:5px 0 12px!important;overflow-wrap:anywhere}
+#root .inquiry-reference-ui .ir-brief dl{margin:0}
+#root .inquiry-reference-ui .ir-brief dl>div{display:grid;grid-template-columns:38% minmax(0,1fr);gap:10px;padding:7px 0;border-top:1px solid #e4e6e7}
+#root .inquiry-reference-ui .ir-brief dt{color:#626970}
+#root .inquiry-reference-ui .ir-brief dd{margin:0;font-weight:500;text-align:right}
+#root .inquiry-reference-ui .ir-message{background:#f4f6f8;border-radius:8px;padding:10px 12px;margin-bottom:10px;white-space:pre-wrap;overflow-wrap:anywhere}
+#root .inquiry-reference-ui .ir-message small{display:block;color:#626970;margin-bottom:4px}
+#root .inquiry-reference-ui .ir-message>div{max-height:7em;overflow:auto}
+#root .inquiry-reference-ui .ir-warning{padding:10px 12px;background:#fff4d9;color:#774807;border-radius:8px;margin-top:10px;font-size:13px}
+#root .inquiry-reference-ui .ir-preview .mvp-artwork-access{padding:0!important;border:0!important;margin:0!important;display:block!important}
+#root .inquiry-reference-ui .ir-preview .mvp-artwork-access :is(h3,strong){display:none!important}
+#root .inquiry-reference-ui .ir-preview button,#root .inquiry-reference-ui .ir-complete button{width:100%;min-height:42px;background:#181c21;color:white;border:0;border-radius:8px;font:600 14px "Inter Labels",Arial,sans-serif;cursor:pointer}
+#root .inquiry-reference-ui .ir-complete{display:grid;gap:12px;min-width:0}
+#root .inquiry-reference-ui .ir-complete h3{margin:0;font-size:17px}
+#root .inquiry-reference-ui .ir-complete label{display:grid;gap:5px;font-size:13px;min-width:0}
+#root .inquiry-reference-ui .ir-complete input{box-sizing:border-box;width:100%;min-width:0;min-height:44px;font-size:16px;padding:8px;border-radius:8px;border:1px solid #ccd0d4}
+#root .inquiry-reference-ui .ir-complete [role=alert]{color:#ac3940;margin:0}
+`;
+
 const INQUIRY_QUEUES = [
   ["new", "NEW INQUIRY"],
   ["sent", "QUOTE SENT"],
@@ -139,7 +160,7 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
   };
 
   const product = (item) => item.productDesc || messageValue(item.message, ["Product", "Garment", "Item", "Inquiry / Product"]) || item.service || "Not set";
-  const hasProductAndQuantity = (item) => Boolean(product(item) && product(item) !== "Not set" && serviceDisplay(item) !== "-" && item.qty);
+  const hasProductAndQuantity = (item) => Boolean(product(item) && product(item) !== "Not set" && serviceDisplay(item) !== "-" && !requestBasics(item).missing.some(([k])=>k==="qty"));
   const hasQuoteApproval = (item) => key(item.quoteStatus) === "approved" && amount(item.quotedAmount || item.amountDue) > 0 && Boolean(item.quoteApprovedAt || key(item.status) === "approved");
   const hasArtworkApproval = (item) => key(item.artworkStatus) === "approved";
   const hasAgreedDueDate = (item) => Boolean(item.dueDate);
@@ -377,7 +398,7 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
     const currentPage = Math.min(Math.max(Number(state.inquiry.page) || 1, 1), pageCount);
     state.inquiry.page = currentPage;
     const visibleRows = rows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-    return `<main class="mvp-page ops-board-page mvp-inquiries-page inquiry-overview-v3 inquiry-reference-ui" aria-label="Inquiry Pipeline"><style>${INQUIRY_MOBILE_V2_CSS}${INQUIRY_OVERVIEW_CSS}</style>
+    return `<main class="mvp-page ops-board-page mvp-inquiries-page inquiry-overview-v3 inquiry-reference-ui" aria-label="Inquiry Pipeline"><style>${INQUIRY_MOBILE_V2_CSS}${INQUIRY_OVERVIEW_CSS}${REQUEST_FIRST_CSS}</style>
       ${inquiryDashboardHeader(inquiries.length)}
       ${renderInquiryIntakePanel(renderIntake)}
       <p class="mvp-rule mvp-rule-hidden">NO QUOTATION / NO WORK</p>
@@ -467,18 +488,18 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
     const editing = state.inquiryActionId === item.id;
     const activeTab = editing && action.kind === "quote" ? "quotation" : editing && action.kind === "response" ? "details" : editing && action.kind === "artwork" ? "artwork" : (state.inquiryTab || (action.kind === "artwork" ? "artwork" : null));
     const workflowPanel = editing && action.kind === "due_date" ? inquiryWorkflowPanel(item, action, renderQuote, renderOdoo) : "";
-    const footerAction = editing && ["quote","response","due_date"].includes(action.kind)
+    const footerAction = editing && ["quote","response","due_date","requirements"].includes(action.kind)
       ? { ...action, label: "Back to inquiry", hint: "", back: true }
-      : action.kind === "artwork" && editing
+      : action.kind === "artwork" && activeTab === "artwork"
         ? { ...action, label: "Record artwork approval", approval: true }
         : action;
     return drawer("inquiry locked", item, QUOTE_STAGES[stage], `
       <section class="mvp-inquiry-locked-shell iv3-shell">
         ${inquiryLockedHeader(item, stage)}
         <div class="iv3-content">
-          ${inquiryGuidedNext(item, action)}
+          ${editing && action.kind==="requirements" ? requestEditor(item) : ""}
           ${workflowPanel}
-          ${inquiryRequestSummary(item)}
+          ${inquiryRequestSummary(item, action, renderArtwork)}
           ${inquiryTabPanels(item, activeTab, renderQuote, renderArtwork)}
         </div>
       </section>
@@ -511,19 +532,63 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
     return `<section class="mvp-inquiry-next-panel"><div><span>NEXT ACTION</span><strong>${html(action.label)}</strong><small>${html(reason)}</small></div><b>${html(action.hint)}</b></section>`;
   }
 
-  function inquiryGuidedNext(item, action) {
-    const steps = [
-      ["Request", hasProductAndQuantity(item)],
-      ["Quotation", hasQuoteApproval(item)],
-      ["Artwork", hasArtworkApproval(item)],
-      ["Order", Boolean(nativeOrderReference(item) || item.nativeOrderId || hasExistingOrder(item))]
-    ];
-    const current = steps.findIndex(([,ok]) => !ok);
-    return `<section class="iv3-card iv3-next" aria-label="Next action"><div class="iv3-kicker"><i></i> Next action</div><h3>${html(action.label)}</h3>${action.hint && action.hint !== "Next step" ? `<p>${html(action.hint)}</p>` : ""}${item.orderCreationError?`<p class="mvp-inline-error" role="alert">${html(item.orderCreationError)}</p>`:""}<div class="iv3-journey" aria-label="Inquiry progress">${steps.map(([label,ok],i)=>`<div class="iv3-step ${ok?"done":i===current?"current":""}"><span></span><small>${html(label)}${ok?" ✓":""}</small></div>`).join("")}</div></section>`;
+  function requestValue(value) {
+    const text = String(value ?? "").trim();
+    return /^(?:[-–—]+|not set|unknown|n\/?a|none|not specified|tbd|select service type)$/i.test(text) ? "" : text;
   }
-  function inquiryRequestSummary(item) {
-    const tiles = [["Quantity",item.qty || item.sizeBreakdown || "Not set"],["Agreed deadline",item.dueDate ? shortDate(item.dueDate) : "Not set"],["Fulfillment",fulfillment(item)],["Quotation",quoteAmount(item)]];
-    return `<section class="iv3-card iv3-request"><h3>Customer request</h3><strong class="iv3-request-title">${html(itemDisplay(item))} · ${html(serviceDisplay(item))}</strong><div class="iv3-request-grid">${tiles.map(([label,value])=>`<div><small>${html(label)}</small><b>${html(value)}</b></div>`).join("")}</div>${customerNotes(item)?`<p>${html(customerNotes(item))}</p>`:""}</section>`;
+
+  function requestBasics(item) {
+    const productDesc = requestValue(item.productDesc) || requestValue(messageValue(item.message, ["Product","Garment","Item","Inquiry / Product"]));
+    const service = requestValue(serviceDisplay(item));
+    const qty = requestValue(item.qty);
+    const missing = [];
+    if (!productDesc && !/per met(?:er|re)/i.test(item.service || "")) missing.push(["productDesc","Item"]);
+    if (!service) missing.push(["service","Service"]);
+    if (!/^(?:\d+(?:,\d{3})*(?:\.\d+)?|\.\d+)(?:$|\s|[a-z(])/i.test(qty) || !(parseFloat(qty.replace(/,/g,"")) > 0)) missing.push(["qty","Quantity"]);
+    return { productDesc, service, qty, missing };
+  }
+
+  function requestEditor(item) {
+    const fields = requestBasics(item).missing;
+    return `<form class="iv3-card ir-complete" data-request-editor="${html(item.id)}"><h3>Complete requirements</h3>
+      ${fields.map(([key,label])=>`<label>${label}<input name="${key}" required maxlength="160" placeholder="${key==="qty"?"e.g. 12 pcs or 2.5 m":key==="service"?"e.g. Embroidery":"e.g. Polo shirt"}"></label>`).join("")}
+      <p role="alert" hidden></p><button type="submit">Save request</button></form>`;
+  }
+
+  function inquiryRequestSummary(item, action, renderArtwork) {
+    const {productDesc,service,missing} = requestBasics(item);
+    const message = String(item.message || "").trim();
+    const field = labels => requestValue(messageValue(message,labels));
+    const walkIn = sourceLabel(item) === "Walk-in";
+    const raw = message.match(/^Customer message:[ \t]*([\s\S]*)/im)?.[1]?.trim();
+    const summary = field(["Summary"]);
+    const note = customerNotes(item);
+    const body = raw || summary || (!walkIn ? message || note : note || message.replace(/^POS [–-].*$/im,"").split("\n").filter(line=>!/^(?:Design|Thread Colou?rs?|Artwork Size|Print Size|Placement|Print Placement|Product|Item|Garment|Notes|Service|Quantity|Needed by|Requested date):/i.test(line)).join("\n").trim());
+    const art = key(item.artworkStatus);
+    const canView = Boolean(item.artworkUrl) || ["submitted","under_review","approval_required","approved","revision_requested"].includes(art);
+    const artLabel = canView ? artworkApprovalLabel(item) : artworkState(item)==="ART LATER" ? "To follow" : "No file recorded";
+    const method = /per met(er|re)/i.test(item.service || "") ? item.service : service;
+    const title = [missing.some(([k])=>k==="qty")?"":quantityDisplay(item),productDesc?itemDisplay(item):"",method].filter((v,i,a)=>v && a.indexOf(v)===i).join(" · ");
+    const details = [
+      ["Item",itemSourceLabel(item)==="Customer-owned item"?"Customer supplied":field(["Item source"])],
+      ["Design",field(["Design","Design description"])],
+      ["Placement",field(["Placement","Print Placement"]) || item.placement],
+      ["Artwork size",field(["Artwork Size","Print Size"]) || item.artworkSize],
+      ["Thread color",field(["Thread Color","Thread Colour","Thread Colors"]) || item.threadColor],
+      ["Deadline",item.dueDate ? shortDate(item.dueDate) : field(["Needed by","Requested date"]) || "To confirm"],
+      ["Fulfillment",requestValue(fulfillment(item))],
+      ["Quotation",amount(item.quotedAmount || item.amountDue) ? quoteAmount(item) : ""],
+      ["Artwork",artLabel]
+    ].filter(([,value])=>value);
+    const warning = action.kind==="requirements" ? "Confirm " + missing.map(([,label])=>label.toLowerCase()).join(", ") + " before quoting." : action.disabled || action.kind==="response" || action.kind==="artwork" || action.kind==="due_date" ? action.hint : "";
+    return `<section class="iv3-card iv3-request ir-brief"><div class="ir-kicker">${html(sourceLabel(item))} · Customer request</div>
+      <h3>${html(title || "Request details needed")}</h3>
+      ${body?`<div class="ir-message"><small>${walkIn?"Walk-in notes":raw?"Customer message":summary?"Request summary":body===note?"Customer notes":"Customer message"}</small><div>${html(body)}</div></div>`:""}
+      <dl>${details.map(([label,value])=>`<div><dt>${html(label)}</dt><dd>${html(value)}</dd></div>`).join("")}</dl>
+      ${canView && typeof renderArtwork==="function" ? `<div class="ir-preview">${renderArtwork(item)}</div>`:""}
+      ${warning?`<div class="ir-warning">${html(warning)}</div>`:""}
+      ${item.orderCreationError?`<p role="alert" class="mvp-inline-error">${html(item.orderCreationError)}</p>`:""}
+    </section>`;
   }
 
   function inquiryTabs() { return ""; }
@@ -541,11 +606,11 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
   }
 
   function inquiryRequestTab(item) {
-    return `<div class="mvp-inquiry-core-content"><h3>CUSTOMER REQUEST</h3><div class="mvp-inquiry-detail-list">${inquiryDetailLine("Product", itemDisplay(item))}${inquiryDetailLine("Print Method", serviceDisplay(item))}${inquiryDetailLine("Quantity", item.sizeBreakdown || item.qty || "Not specified")}${inquiryDetailLine("Fulfillment", fulfillment(item))}${inquiryDetailLine("Customer requested date", requestDateLabel(item))}${inquiryDetailLine("Agreed due date", item.dueDate ? shortDate(item.dueDate) : "Not set")}</div><section class="mvp-inquiry-note-card"><span>CUSTOMER NOTES</span><p>${html(customerNotes(item) || "No customer notes.")}</p></section>${inquiryDetailLine("Reference Files", referenceFilesLabel(item))}</div>`;
+    return `<div class="mvp-inquiry-core-content"><h3>CUSTOMER REQUEST</h3><div class="mvp-inquiry-detail-list">${inquiryDetailLine("Product", itemDisplay(item))}${inquiryDetailLine("Print Method", serviceDisplay(item))}${inquiryDetailLine("Quantity", item.sizeBreakdown || item.qty || "Not specified")}${inquiryDetailLine("Fulfillment", fulfillment(item))}${inquiryDetailLine("Customer requested date", requestDateLabel(item))}${inquiryDetailLine("Agreed due date", item.dueDate ? shortDate(item.dueDate) : "Not set")}</div><section class="mvp-inquiry-note-card"><span>CUSTOMER NOTES</span><p>${html(customerNotes(item) || "No customer notes.")}</p></section>${inquiryDetailLine("Reference Files", referenceFilesLabel(item))}${item.message ? inquiryDetailLine("Original request", item.message, true) : ""}</div>`;
   }
 
   function inquiryArtworkTab(item, renderArtwork) {
-    return `<div class="mvp-inquiry-core-content"><h3>ARTWORK</h3>${artworkPreviewCard(item, renderArtwork)}<div class="mvp-inquiry-detail-list">${detailLine("Approval status", artworkApprovalLabel(item))}${serviceDisplay(item).toLowerCase().includes("embro") ? detailLine("Thread color", messageValue(item.message, ["Thread Color", "Thread Colour", "Thread Colors"]) || item.threadColor || "Not recorded") : ""}${detailLine("Artwork size / placement", messageValue(item.message, ["Artwork Size", "Print Size", "Placement"]) || item.artworkSize || "Not recorded")}</div><section class="mvp-inquiry-note-card"><span>Designer Notes</span><p>${html(item.designerNotes || "No designer notes.")}</p></section></div>`;
+    return `<div class="mvp-inquiry-core-content"><h3>Review artwork</h3>${artworkPreviewCard(item)}<div class="mvp-inquiry-detail-list">${detailLine("Approval status", artworkApprovalLabel(item))}${serviceDisplay(item).toLowerCase().includes("embro") ? detailLine("Thread color", messageValue(item.message, ["Thread Color", "Thread Colour", "Thread Colors"]) || item.threadColor || "Not recorded") : ""}${detailLine("Artwork size / placement", messageValue(item.message, ["Artwork Size", "Print Size", "Placement"]) || item.artworkSize || "Not recorded")}</div><section class="mvp-inquiry-note-card"><span>Designer Notes</span><p>${html(item.designerNotes || "No designer notes.")}</p></section></div>`;
   }
 
 function manualApprovalButton(item) {
@@ -790,7 +855,7 @@ function manualApprovalButton(item) {
       ? `data-mvp-route="${html(action.route)}"`
       : action.kind === "create_order"
         ? `data-mvp-create-order="${html(item.id)}"`
-        : action.kind === "artwork"
+        : action.kind === "artwork" && action.approval
           ? `data-ops-customer-action="approve_artwork" data-ops-customer-id="${html(item.id)}"`
         : `data-mvp-primary-action="${html(item.id)}"`;
     return `<div class="mvp-inquiry-action-bar"><button type="button" class="${action.back?"mvp-action-secondary":"mvp-action-primary"}" ${primaryHook} data-mvp-primary-kind="${html(action.kind || "")}" ${action.disabled ? "disabled" : ""}><span>${html(action.label)}</span><small>${html(action.hint)}</small></button></div>`;
@@ -813,10 +878,11 @@ function manualApprovalButton(item) {
     if (confirmed(item) || hasExistingOrder(item)) return { kind: "order", label: "View Order", hint: "Historical order", route: `/orders?order=${encodeURIComponent(orderReference(item) || item.id)}` };
     if (stage === "lost") return { kind: "closed", label: "Inquiry closed", hint: "No further actions", disabled: true };
     if (stage === "sent") return { kind: "response", label: isFollowUpDue(item) ? "Follow Up Customer" : "Review Customer Response", hint: "Record follow-up or customer approval" };
-    if (stage === "approved" && !hasArtworkApproval(item)) return { kind: "artwork", label: "Complete Artwork", hint: "Review the artwork before approving it for Order" };
-    if (stage === "approved" && !hasAgreedDueDate(item)) return { kind: "due_date", label: "Set Due Date", hint: "Save agreed due date before Order" };
+    if (stage === "approved" && !hasArtworkApproval(item)) return { kind: "artwork", label: "Complete Artwork", hint: "Review artwork and specifications before approving." };
+    if (stage === "approved" && !hasAgreedDueDate(item)) return { kind: "due_date", label: "Set Due Date", hint: "Confirm the deadline with the customer." };
     if (stage === "approved" && !readiness.ready) return { kind: "blocked", label: "Create Order Blocked", hint: readiness.missing.join(", "), disabled: true };
     if (stage === "approved") return { kind: "create_order", label: item.orderCreationState === "loading" ? "Creating Order" : "Create Order", hint: "Native TRRY Order", disabled: item.orderCreationState === "loading" };
+    if (stage === "new" && requestBasics(item).missing.length) return { kind:"requirements", label:"Complete Requirements", hint:"" };
     if (isQuoteDraft(item)) return { kind: "quote", label: "Edit Quotation", hint: "Send quote when ready" };
     if (stage === "new") return { kind: "quote", label: "Create Quotation", hint: "Next step" };
     return { kind: "quote", label: "Create Quotation", hint: "Next step" };
@@ -870,7 +936,7 @@ function manualApprovalButton(item) {
   }
 
   function requestDateLabel(item) {
-    return item.dueDate ? shortDate(item.dueDate) : "Not set";
+    return messageValue(item.message, ["Needed by","Requested date"]) || "Not recorded";
   }
 
   function referenceFilesLabel(item) {
@@ -896,12 +962,13 @@ function manualApprovalButton(item) {
   }
 
   function sourceLabel(item) {
-    const source = String(item.channel || item.source || "Website").trim();
+    const source = String(item.channel || item.source || "Source unknown").trim();
+    if (/^POS [–-] Walk[ -]?in/i.test(String(item.message || "")) || /^pos$/i.test(source)) return "Walk-in";
     if (/fb|facebook/i.test(source)) return "Facebook";
     if (/walk/i.test(source)) return "Walk-in";
     if (/phone/i.test(source)) return "Phone";
     if (/portal|website|web/i.test(source)) return "Website";
-    return source || "Website";
+    return source || "Source unknown";
   }
 
   function customerInitials(item) {
@@ -2429,8 +2496,35 @@ function manualApprovalButton(item) {
     return missing;
   }
 
-  function bind({ root = document, rerender, navigate, copy, createOrder, saveProduction, approveOrderArtwork, confirmPayment, saveFulfillment, saveInquiryFollowUp, handleInquiryFollowUpOutcome, linkCustomerIdentity }) {
+  function bind({ root = document, rerender, navigate, copy, createOrder, saveProduction, approveOrderArtwork, confirmPayment, saveFulfillment, saveInquiryRequirements, saveInquiryFollowUp, handleInquiryFollowUpOutcome, linkCustomerIdentity }) {
     bindInquiryMoreDismiss(root);
+    root.querySelectorAll("[data-request-editor]").forEach(form => form.addEventListener("submit", async event=>{
+      event.preventDefault();
+      const submit = form.querySelector("button"), error = form.querySelector("[role=alert]");
+      if (submit.disabled) return;
+      const fields = Object.fromEntries(new FormData(form));
+      const missing = requestBasics(fields).missing.filter(([k])=>Object.hasOwn(fields,k));
+      if (missing.length) {
+        error.hidden=false;
+        error.textContent="Enter a valid "+missing[0][1].toLowerCase()+".";
+        form.elements.namedItem(missing[0][0]).focus();
+        return;
+      }
+      submit.disabled=true;
+      error.hidden=true;
+      try {
+        const saved = await saveInquiryRequirements(form.dataset.requestEditor,fields);
+        if (!saved || requestBasics(saved).missing.length) throw new Error();
+        if (form.isConnected) {
+          state.inquiryActionId=null; state.inquiryActionKind=null; state.inquiryTab=null;
+          rerender();
+        }
+      } catch {
+        error.hidden=false;
+        error.textContent="Could not confirm the saved details. Check the inquiry and retry.";
+        submit.disabled=false;
+      }
+    }));
     root.querySelectorAll("[data-mvp-route]").forEach((button) => button.addEventListener("click", () => { closeInquiryMoreMenus(root); navigate(button.dataset.mvpRoute); rerender(); }));
     root.querySelectorAll("[data-mvp-new-inquiry]").forEach((button) => button.addEventListener("click", () => {
       state.inquiryIntakeOpen = !state.inquiryIntakeOpen;
@@ -2531,7 +2625,8 @@ function manualApprovalButton(item) {
       state.inquiryActionKind = opening ? kind : null;
       state.inquiryTab = opening ? ({quote:"quotation",response:"details",artwork:"artwork"}[kind] || null) : null;
       state.inquiryMoreOpen = false; rerender();
-      if(opening) requestAnimationFrame(()=>root.querySelector(kind==="due_date" ? "[data-mvp-agreed-due-date]" : `[data-inquiry-disclosure="${state.inquiryTab}"]`)?.scrollIntoView({block:"nearest"})); }));
+      if(opening && kind==="requirements") requestAnimationFrame(()=>root.querySelector("[data-request-editor] input")?.focus());
+      else if(opening) requestAnimationFrame(()=>root.querySelector(kind==="due_date" ? "[data-mvp-agreed-due-date]" : `[data-inquiry-disclosure="${state.inquiryTab}"]`)?.scrollIntoView({block:"nearest"})); }));
     root.querySelectorAll("[data-mvp-more-toggle]").forEach((button) => button.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
