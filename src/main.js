@@ -12523,6 +12523,10 @@ function bindWorkboardEvents() {
     loadWorkboardTasks();
   }));
 
+  // Preserve the draft through background refreshes while team data is loading.
+  const draftForm = document.querySelector("[data-workboard-draft-form]");
+  draftForm?.addEventListener("input", readWorkboardDraftForm);
+  draftForm?.addEventListener("change", readWorkboardDraftForm);
   document.querySelector("[data-workboard-draft-form]")?.addEventListener("submit", (event) => {
     event.preventDefault();
     saveWorkboardDraft();
