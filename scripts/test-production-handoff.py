@@ -13,7 +13,7 @@ with sync_playwright() as w:
   p.set_default_timeout(1800)
   p.add_style_tag(content='\n'.join(x for x in (root/'src/styles.css').read_text().splitlines() if not x.startswith('@import')))
   p.add_script_tag(content=mod+'\n'+handlers+"""
-    let adminAuthSession={access_token:'simulation'},taskWriteEpoch=0;
+    let hasLoadedOpsInquiries=true,adminAuthSession={access_token:'simulation'},taskWriteEpoch=0;
     const getCurrentRoute=()=>'My Tasks', loadOpsBoardInquiries=()=>{};
     const j={job:'123',ref:'TRY-1',code:'ORD-1',version:0,title:'ORD-1 · Caps × 50',status:'IN_PROGRESS',qty:50,pieces:0};
     const feed={jobs:[j],workers:[{id:'two',name:'Clark'}],linked:['old']};

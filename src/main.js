@@ -12598,6 +12598,7 @@ function bindMyTasksEvents() {
       await productionRpc({...payload,job:j.job,op,version:j.version});
       if(adminAuthSession?.access_token!==token)return;
       taskWriteEpoch++;
+      hasLoadedOpsInquiries=false;
       if(getCurrentRoute()==="My Tasks")await loadMyTasks();
       else {navigateTo("/my-tasks");render()}
       await loadOpsBoardInquiries();
