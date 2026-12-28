@@ -1,3 +1,4 @@
+import {mergeJobs, jobCard, handoverForm} from "./productionTasks.js";
 import { depositCents } from "./shared/nativeOrderStatus.js";
 import {mountEmployeeTeam} from "./employeeTeam.js";
 import {employeeRequest} from "./employeeAccess.js";
@@ -135,6 +136,7 @@ import {
 
 const mvpDashboard = createMvpDashboard({
   getAssignmentContext: () => ({
+    actorId: getAdminActorUserId(),
     users: assignmentUsers,
     loadState: assignmentLoadState,
     error: assignmentLoadError,
@@ -633,6 +635,10 @@ let assignmentUsers = [];
 let assignmentLoadState = "idle";
 let assignmentLoadError = "";
 let myTasks = [];
+let taskWriteEpoch=0;
+let jobFeed={},jobWarning="",taskRead=0,taskActor="",onTaskPage=false;
+const productionRpc=(p={})=>advanceRpc("my_production_v1",{p},adminAuthSession?.access_token);
+
 let myTasksLoadState = "idle";
 let myTasksLoadError = "";
 let myTasksFilter = "active";
@@ -857,11 +863,16 @@ function render() {
   }
 
   const currentRoute = getCurrentRoute();
+  if(currentRoute==="My Tasks" && (!onTaskPage||taskActor!==getAdminActorUserId())){
+    taskActor=getAdminActorUserId(); taskRead++; myTasks=[]; jobFeed={}; jobWarning=""; myTasksLoadState="idle";
+  }
+  if(onTaskPage && currentRoute!=="My Tasks") taskRead++;
+  onTaskPage=currentRoute==="My Tasks";
   const selectedOrder = orders.find((order) => order.id === selectedId);
   const selectedProduct = products.find((product) => product.code === selectedProductCode) ?? null;
   const filteredOrders = getFilteredOrders();
   const isAdminSaasRoute = currentRoute === "Catalog" || currentRoute === "Settings";
-  if (currentRoute === "My Tasks" && myTasksLoadState === "idle") window.setTimeout(loadMyTasks, 0);
+  if (currentRoute === "My Tasks" && canViewMyTasksRoute() && myTasksLoadState === "idle") window.setTimeout(loadMyTasks, 0);
   if (isTaskFeatureUiEnabled() && workboardEffectiveAccessLoadState === "idle") window.setTimeout(loadWorkboardEffectiveAccess, 0);
   if (currentRoute === "Workboard" && workboardLoadState === "idle") window.setTimeout(loadWorkboardTasks, 0);
   if (isTaskFeatureUiEnabled() && calendarEffectiveAccessLoadState === "idle") window.setTimeout(loadCalendarEffectiveAccess, 0);
@@ -1945,20 +1956,33 @@ async function loadMyTasks({ silent = false } = {}) {
     render();
   }
 
+  const epoch = taskWriteEpoch, read=++taskRead, actor=getAdminActorUserId();
   try {
-    const response = await getMyTasks(adminAuthSession, getMyTasksApiFilters());
-    myTasks = sortMyTasks(response.tasks || []);
+    const [response,feed] = await Promise.all([getMyTasks(adminAuthSession, getMyTasksApiFilters()),productionRpc().catch(()=>null)]);
+    if (read!==taskRead||actor!==getAdminActorUserId()||epoch !== taskWriteEpoch) return;
+    jobFeed=feed||{};
+    jobWarning=feed?"":"Production unavailable. Refresh to retry.";
+    myTasks = sortMyTasks(mergeJobs(response.tasks||[],jobFeed));
     myTasksLoadState = "ready";
     myTasksLoadError = "";
     syncMyTasksTimerTick();
   } catch (error) {
+    if (read!==taskRead||actor!==getAdminActorUserId()||epoch !== taskWriteEpoch) return;
     myTasksLoadState = error.code === "FEATURE_DISABLED" ? "feature-disabled" : error.code === "FORBIDDEN" ? "forbidden" : "error";
     myTasksLoadError = getTaskErrorMessage(error);
-    myTasks = [];
+    myTasks = [];jobFeed={};
     stopMyTasksTimerTick();
   }
   render();
 }
+
+// Reconcile a recipient returning to an open My Tasks tab without interrupting a form.
+function refreshActiveJobs(){
+  if(onTaskPage && document.visibilityState==="visible" && myTasksLoadState==="ready" && !document.querySelector("dialog[open],.my-task-drawer") &&
+     !document.activeElement?.matches("input,textarea,select")) loadMyTasks({silent:true});
+}
+window.addEventListener("focus",refreshActiveJobs);
+window.setInterval(refreshActiveJobs,60000);
 
 function getMyTasksApiFilters() {
   const statusByFilter = {
@@ -3310,6 +3334,9 @@ function renderMyTasksPage() {
         <label class="my-tasks-search">${renderIcon("search", "search-icon")}<input id="my-tasks-search" value="${escapeHtml(myTasksSearch)}" placeholder="Search task or code" type="search" /></label>
       </div>
       ${renderMyTasksStateNotice()}
+      <button type="button" class="mvp-secondary-action" id="refresh-jobs">Refresh tasks</button>
+      ${jobWarning?'<p role="alert">'+escapeHtml(jobWarning)+'</p>':""}
+      ${(jobFeed.jobs||[]).filter(j=>j.incoming).map(jobCard).join("")}
       ${runningTask ? renderRunningTaskPin(runningTask) : ""}
       ${renderMyTasksSnapshot()}
       ${renderMyTasksFilters()}
@@ -3393,6 +3420,7 @@ function renderMyTaskGroups(groups, visibleTasks) {
 }
 
 function renderMyTaskCard(task) {
+  if(task.production)return jobCard(task.production);
   const action = getPrimaryTaskAction(task);
   return `<article class="my-task-card ${task.openTimeEntry ? "running" : ""} ${isTaskOverdue(task) ? "overdue" : ""}">
     <button class="my-task-card-main" data-task-open="${escapeHtml(task.id)}" type="button">
@@ -3638,6 +3666,7 @@ function applyTaskCommandResponse(response) {
     timeEntries: response.timeEntries || selectedTaskDetail?.timeEntries || [],
     history: response.history || selectedTaskDetail?.history || [],
   };
+  taskWriteEpoch++;
   myTasks = sortMyTasks(upsertTaskRecord(myTasks, response.task));
   workboardTasks = sortWorkboardTasks(upsertTaskRecord(workboardTasks, response.task));
   taskFallbackOpen = false;
@@ -12532,6 +12561,38 @@ function bindWorkboardEvents() {
   document.querySelectorAll("[data-workboard-archive]").forEach((button) => button.addEventListener("click", () => runWorkboardCommand(button.dataset.workboardArchive, "archive")));
 }
 function bindMyTasksEvents() {
+  const refresh=document.getElementById("refresh-jobs");
+  if(refresh)refresh.onclick=()=>loadMyTasks();
+  for(const btn of document.querySelectorAll("[data-job-op]"))btn.onclick=async()=>{
+    if(btn.disabled)return;
+    const token=adminAuthSession?.access_token;
+    btn.disabled=true;
+    try {
+      const feed=await productionRpc();
+      if(adminAuthSession?.access_token!==token)return;
+      const j=feed.jobs?.find(x=>btn.dataset.jobId?x.job===btn.dataset.jobId:x.ref===btn.dataset.jobRef);
+      if(!j || (btn.dataset.version && Number(btn.dataset.version)!==j.version))throw Error("Refresh required");
+      const op=btn.dataset.jobOp;
+      let payload={};
+      if(op==="request"){
+        if(j.incoming||j.pending||j.status!=="IN_PROGRESS"||!j.qty||!feed.workers?.length){
+          alert("Check My Tasks for pending transfers, quantity or eligible staff.");return;
+        }
+        payload=await handoverForm(j,feed.workers);
+        if(!payload)return;
+      }
+      if(!token||adminAuthSession?.access_token!==token)return;
+      await productionRpc({...payload,job:j.job,op,version:j.version});
+      if(adminAuthSession?.access_token!==token)return;
+      taskWriteEpoch++;
+      if(getCurrentRoute()==="My Tasks")await loadMyTasks();
+      else {navigateTo("/my-tasks");render()}
+      await loadOpsBoardInquiries();
+    } catch {
+      alert("Check My Tasks before retrying. The assignment or access may have changed.");
+      if(getCurrentRoute()==="My Tasks")await loadMyTasks();
+    } finally {btn.disabled=false}
+  };
   document.getElementById("my-tasks-search")?.addEventListener("input", (event) => {
     myTasksSearch = event.target.value;
     loadMyTasks({ silent: true });

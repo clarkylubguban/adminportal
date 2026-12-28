@@ -2423,11 +2423,13 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
   }
 
   function productionInProgressFooter(item, activeTab, next, fieldsReady, gate) {
-    if (activeTab === "assignment") return `<button class="mvp-primary-action" type="button" data-mvp-save-production="${html(item.id)}" ${!fieldsReady ? "disabled" : ""}>Save Note</button><button class="mvp-secondary-action" type="button" disabled>More</button>`;
-    if (["fulfillment", "history"].includes(activeTab)) return `<button class="mvp-primary-action" type="button" data-mvp-route="/orders?order=${encodeURIComponent(orderReference(item))}">VIEW ORDER</button><button class="mvp-secondary-action" type="button" disabled>More</button>`;
+    const actor = getAssignmentContext().actorId;
+    const transfer = hasNativeOrderAuthority(item) && actor && item.assignedUserId === actor ? `<button class="mvp-secondary-action" type="button" data-job-op="request" data-job-ref="${html(item.id)}">Hand Over</button>` : "";
+    if (activeTab === "assignment") return `<button class="mvp-primary-action" type="button" data-mvp-save-production="${html(item.id)}" ${!fieldsReady ? "disabled" : ""}>Save Note</button>${transfer}`;
+    if (["fulfillment", "history"].includes(activeTab)) return `<button class="mvp-primary-action" type="button" data-mvp-route="/orders?order=${encodeURIComponent(orderReference(item))}">VIEW ORDER</button>${transfer}`;
     const disabled = !fieldsReady || gate.length || next !== "qc";
     const stage = displayProductionStage(item);
-    return `<div class="mvp-production-footer-state"><span>NOW: ${html(stageActionLabel(stage))}</span><strong>NEXT: ${html(stageActionLabel("qc"))}</strong></div><button class="mvp-primary-action" type="button" data-mvp-advance="${html(item.id)}" data-mvp-next="qc" ${disabled ? "disabled" : ""}>MOVE TO QUALITY CHECK</button><button class="mvp-secondary-action" type="button" disabled>More</button>${gate.length ? `<small>Resolve before advancing: ${html(gate.join(", "))}</small>` : ""}`;
+    return `<div class="mvp-production-footer-state"><span>NOW: ${html(stageActionLabel(stage))}</span><strong>NEXT: ${html(stageActionLabel("qc"))}</strong></div><button class="mvp-primary-action" type="button" data-mvp-advance="${html(item.id)}" data-mvp-next="qc" ${disabled ? "disabled" : ""}>MOVE TO QUALITY CHECK</button>${transfer}${gate.length ? `<small>Resolve before advancing: ${html(gate.join(", "))}</small>` : ""}`;
   }
 
   function productionFulfillmentPanel(item) {
