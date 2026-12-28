@@ -97,7 +97,7 @@ export function mountEmployeeTeam(root,{role,actor,session,rpc,canAssign}){
  const alive=()=>root.isConnected&&actor()===who;
  const access=p=>employeeRequest(p,session().access_token);
  root.innerHTML=`<div class="et-flex"><div><h1>Employees</h1><small data-date></small></div>
- <div><button data-shop-code aria-expanded="false">Shop QR</button> <button data-refresh>Refresh</button> ${owner?'<button class="et-primary" data-memos>Memos & PINs</button>':''}</div></div>
+ <div><button data-shop-code aria-expanded="false">Shop QR</button> <button data-refresh>Refresh</button> ${owner?'<button data-display>Shop PC</button> <button class="et-primary" data-memos>Memos & PINs</button>':''}</div></div>
  <div data-qr-panel hidden></div>
  <div class="et-bar"><div>${(owner?Object.keys(tabs):['today']).map(k=>`<button data-tab="${k}">${tabs[k]}</button>`).join('')}</div>
  <div data-range hidden><input type="month" aria-label="Payroll month"><select aria-label="Cutoff"><option value="01">1–15</option><option value="16">16–end</option></select></div></div>
@@ -106,6 +106,37 @@ export function mountEmployeeTeam(root,{role,actor,session,rpc,canAssign}){
  const display=shopDisplay(root,()=>rpc('employee_shop_qr_v1',{}));
  function onVisible(){if(!document.hidden&&tab==='today'&&!root.querySelector('dialog[open]'))reload(true)}
  document.addEventListener('visibilitychange',onVisible);
+ if(owner)find('[data-display]').onclick=()=>{
+  const panel=document.createElement('dialog');
+  panel.className='employee-shift memo-panel';
+  panel.innerHTML=`<header><b>Attendance display</b><button data-close>Close</button></header>
+   <article><section><p>On the shop PC, open POS → Attendance QR. Enter the code shown on that PC only.</p>
+   <form><label>Shop PC code<input name="pair" required autocomplete="off" maxlength="24" placeholder="XXXX XXXX XXXX XXXX"></label>
+   <button class="es-action">Authorize PC</button></form>
+   <p role="status">Checking…</p><button data-revoke hidden>Disconnect shop PC</button></section></article>`;
+  root.append(panel);panel.showModal();
+  panel.onclose=()=>panel.remove();
+  panel.querySelector('[data-close]').onclick=()=>panel.close();
+  const msg=panel.querySelector('[role=status]'),off=panel.querySelector('[data-revoke]'),form=panel.querySelector('form');
+  async function run(op,pairing){
+   form.inert=true;off.disabled=true;
+   try{
+    const {enabled}=await access({op,pairing});
+    off.hidden=!enabled;
+    msg.textContent=enabled?'One PC authorized. Open Attendance QR on that PC.':'No PC authorized.';
+    form.reset();
+   }catch(e){msg.textContent=e.message}
+   finally{form.inert=false;off.disabled=false}
+  }
+  off.onclick=()=>{if(confirm('Stop the current shop QR display?'))run('displayRevoke')};
+  form.onsubmit=e=>{
+   e.preventDefault();
+   const code=form.elements.pair.value.toLowerCase().replace(/[ -]/g,'');
+   if(!/^[a-f0-9]{16}$/.test(code)){msg.textContent='Enter the 16 characters on the shop screen.';return}
+   if(off.hidden||confirm('Replace the authorized PC? The previous display will stop.'))run('displayApprove',code);
+  };
+  run('displayStatus');
+ };
  if(owner)bindMemos(root,access,true,()=>reload());
  const observer=new MutationObserver(()=>{
    if(!alive()){observer.disconnect();display.dispose();document.removeEventListener('visibilitychange',onVisible);clearTimeout(timer);seq++;root.querySelectorAll('dialog').forEach(d=>d.close())}

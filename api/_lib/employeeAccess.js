@@ -13,8 +13,24 @@ export function employeeHandler({owner,rpc,secret,local=false}){
   const cookie=local?'shop_test':'__Host-trry-shop';
   const device=req.headers.cookie?.split(/; */).find(x=>x.startsWith(cookie+'='))?.slice(cookie.length+1);
   try{
-   const {op,pin,target,title,body,id,action,start,session,passive,qr,invite}=await readJsonBody(req);
+   const {op,pin,target,title,body,id,action,start,session,passive,qr,invite,pairing}=await readJsonBody(req);
    const p={op,device:device?mac('device',device):null};
+   if(op==='displayRead'){
+    const name=local?'display_test':'__Host-trry-display';
+    const existing=req.headers.cookie?.split(/; */).find(x=>x.startsWith(name+'='))?.slice(name.length+1);
+    const key=/^[a-f0-9]{64}$/.test(existing||'')?existing:nonce();
+    const display={op,device:mac('display',key),pairing:mac('pair',key).slice(0,16)};
+    const data=await rpc(display);
+    if(!data.code&&data.paired!==false)return fail(503,'configuration');
+    res.setHeader('Set-Cookie',name+'='+key+'; Path=/; HttpOnly; SameSite=Strict; Max-Age=33696000'+(local?'':'; Secure'));
+    return sendJson(res,200,data.code?{code:data.code,ms:data.ms}:{pairing:display.pairing});
+   }
+   if(['displayApprove','displayRevoke','displayStatus'].includes(op)){
+    const actor=await owner(getBearerToken(req));
+    if(!actor)return fail(403,'denied');
+    if(op==='displayApprove'&&(typeof pairing!=='string'||!/^[a-f0-9]{16}$/.test(pairing)))return fail(400,'invalidInput');
+    return sendJson(res,200,await rpc({op,actor,pairing}));
+   }
    let token,newDevice,link;
    if(['invite','manage','pin','revoke','register','disable','post'].includes(op)){
     p.actor=await owner(getBearerToken(req));

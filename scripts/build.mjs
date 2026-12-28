@@ -53,3 +53,9 @@ async function readLocalEnv() {
     return {};
   }
 }
+
+for(const size of [192,512]){
+ const icon='dist/src/attendance/icon-'+size;
+ await writeFile(icon+'.png',Buffer.from(await readFile(icon+'.b64','utf8'),'base64'));
+ await rm(icon+'.b64');
+}

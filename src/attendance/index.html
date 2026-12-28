@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#131514">
+<meta name="referrer" content="no-referrer">
+<link rel="manifest" href="./app.webmanifest">
+<link rel="icon" href="./icon.svg">
+<title>TRRY Attendance</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#131514;color:white;font:16px system-ui;min-height:100dvh;display:flex;flex-direction:column}
+header,footer,nav{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header,footer{padding:18px 4vw}strong{font-size:21px;letter-spacing:-1px}b{color:#c6ff56}
+button,a{border:1px solid #49504b;border-radius:9px;color:white;font:600 14px system-ui;background:none;padding:11px 15px;text-decoration:none;cursor:pointer}
+button:hover,a:hover{background:#323734}
+main{text-align:center;margin:auto;padding:10px;width:min(100%,680px)}h1{font-size:clamp(24px,4vw,42px);letter-spacing:-.04em;margin:0 0 12px}
+p,time,footer{color:#c3c9c5}p{margin:10px 0 18px;line-height:1.5}
+img{display:block;width:min(78vw,54dvh,520px);margin:0 auto;border-radius:14px;image-rendering:pixelated}
+code{display:block;font:bold clamp(19px,5vw,41px) monospace;color:#141414;background:#c6ff56;padding:22px 8px;border-radius:12px}
+#status{color:#c6ff56;font-size:14px;font-weight:600}footer{font-size:13px}#help{font-size:14px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><strong>TRRY<b>.</b> &nbsp; Attendance</strong><time></time></header>
+<main>
+<h1>Attendance QR</h1><p id="intro">Checking this shop PC…</p>
+<div id="screen"></div>
+<p id="status" role="status"></p>
+<button id="retry" hidden>Check again</button>
+<p id="help" hidden>In Chrome or Edge, open the browser menu and choose Install TRRY Attendance or Create shortcut. Use this same browser profile.</p>
+</main>
+<footer><a href="https://trry-pos.vercel.app/" id="back">← Back to POS</a>
+<nav><button id="install">Desktop shortcut</button><button id="full">Full screen</button></nav></footer>
+<script type="module" src="./display.js"></script>
+</body></html>
