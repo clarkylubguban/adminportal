@@ -3,6 +3,7 @@ import { depositCents } from "./shared/nativeOrderStatus.js";
 import {mountEmployeeTeam} from "./employeeTeam.js";
 import {employeeRequest} from "./employeeAccess.js";
 import { openShift } from "./employeeShift.js";
+import {mountOnlineOrders} from "./onlineOrders.js";
 import {approvals} from "./approvals.js";
 import { mountCashAdvance } from "./cashAdvance.js";
 import { executeSupabaseRpcWithAuth as advanceRpc } from "./lib/supabaseClient.js";
@@ -733,6 +734,7 @@ const routes = {
   "/customers": "Customers",
   "/expenses": "Expenses",
   "/opex": "OPEX",
+  "/online-orders": "Online Orders",
   "/approvals":"Approval Center",
   "/cash-advance": "Cash Advance",
   "/catalog": "Catalog",
@@ -918,6 +920,8 @@ function render() {
                 ? renderMvpInquiriesPage()
                 : currentRoute === "Production"
                   ? renderMvpProductionPage()
+                  : currentRoute==="Online Orders" && canViewOnlineOrders()
+                    ? '<main id="online-orders"></main>'
                   : currentRoute==="Approval Center" && canViewExpenses()
                     ? '<main id="cash-advance"></main>'
                   : currentRoute === "Cash Advance" && canViewExpenses()
@@ -970,6 +974,11 @@ function render() {
     if(currentRoute==="Approval Center")approvals(document.querySelector("#cash-advance"),queue);
     else if(document.querySelector(".approval-count"))queue("count",{}).then(n=>document.querySelectorAll(".approval-count").forEach(el=>el.textContent=n||"")).catch(()=>{});
   }
+  if(currentRoute==="Online Orders" && canViewOnlineOrders()) mountOnlineOrders(document.getElementById("online-orders"), async (p) => {
+    const session = await getFreshCatalogAuthSession({});
+    if (!session?.access_token) throw Error("Admin session required");
+    return advanceRpc("admin_web_retail_v2", {p}, session.access_token);
+  });
   if(currentRoute==="Cash Advance" && canViewExpenses()){
     mountCashAdvance(document.getElementById("cash-advance"),{admin:true,
       rpc:(op,payload)=>advanceRpc("pos_cash_advance_v1",{op,payload},adminAuthSession?.access_token)});
@@ -11445,6 +11454,8 @@ async function saveCustomerIdentity() {
   } catch (error) { customerSaveState = "idle"; customerSaveError = error?.message || "Unable to save customer."; render(); }
 }
 
+function canViewOnlineOrders(){ return ["owner","admin"].includes(adminUser?.role); }
+
 function renderSidebar(currentRoute) {
   const routePath = getRoutePath();
   const isMasterCatalogRoute = MASTER_CATALOG_PATHS.includes(routePath);
@@ -11534,6 +11545,7 @@ function renderSidebar(currentRoute) {
         <div class="rail-wordmark"><strong>TRRY<span>.</span></strong>Admin Portal</div>
         <div class="rail-heading">Main</div>
         ${topNavItems.map(renderNavItem).join("")}
+        ${canViewOnlineOrders()?'<div class="rail-heading">Retail</div>'+renderNavItem({label:"Online Orders",path:"/online-orders",icon:"shopping-cart"}):""}
         ${expenseItems.length || productionItems.length || masterCatalogItems.length || supplyInventoryItems.length ? '<div class="rail-heading">Operations</div>' : ""}
         ${productionItems.map(renderNavItem).join("")}
         ${renderGroup({
@@ -11642,6 +11654,7 @@ function renderMobileTopBar() {
 function renderMobileBottomNav(currentRoute) {
   const navItems = [
     { label: "Overview", path: "/overview" },
+    ...(canViewOnlineOrders()?[{label:"Online Orders",path:"/online-orders",icon:"shopping-cart"}]:[]),
     ...(canViewInquiriesRoute() ? [{ label: "Inquiries", path: "/inquiries", icon: "clipboard-list" }] : []),
     ...(canViewOrdersRoute() ? [{ label: "Orders", path: "/orders", icon: "package" }] : []),
     { label: "Customers", path: "/customers", icon: "users" },
@@ -14618,6 +14631,7 @@ function getCurrentRoute() {
 function getRoutePath() {
   const path = window.location.pathname.replace(/\/+$/, "") || "/";
   if (path === legacyOrderDashboardPath) return activeOrdersPath;
+  if (path === "/online-orders" && !canViewOnlineOrders()) return defaultRoutePath;
   if (["/expenses","/opex","/cash-advance","/approvals"].includes(path) && !canViewExpenses()) return defaultRoutePath;
   if (path === "/orders" && !canViewOrdersRoute()) return defaultRoutePath;
   if (path === "/inquiries" && !canViewInquiriesRoute()) return defaultRoutePath;
@@ -14647,6 +14661,7 @@ function normalizeRoutePath(path) {
   if (["/forgot-password", "/reset-password", "/set-password", "/login"].includes(routePath)) {
     return `${routePath}${url.search}${url.hash}`;
   }
+  if (routePath === "/online-orders" && !canViewOnlineOrders()) return defaultRoutePath;
   if (["/expenses","/opex","/cash-advance","/approvals"].includes(routePath) && !canViewExpenses()) return defaultRoutePath;
   if (routePath === "/orders" && !canViewOrdersRoute()) return defaultRoutePath;
   if (routePath === "/inquiries" && !canViewInquiriesRoute()) return defaultRoutePath;
