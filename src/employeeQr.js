@@ -40,11 +40,13 @@ export function shopDisplay(container,request){
  return {hide,dispose(){hide();document.removeEventListener('visibilitychange',visible)}};
 }
 
-export function scanShopQr(parent,action,onCode){
+export function scanShopQr(parent,action,onCode,onCancel=()=>{}){
  if(parent.querySelector('dialog[open]'))return;
  const panel=document.createElement('dialog');
  panel.className='employee-scan';
- panel.innerHTML=`<h2>Scan to time ${action==='clock_in'?'in':'out'}</h2>
+ const pairing=action==='pair';
+ panel.innerHTML=pairing?`<h2>Connect this phone</h2><p>Scan the Shop QR to sign in. This won’t clock you in or out.</p>`:`<h2>Scan to time ${action==='clock_in'?'in':'out'}</h2>`;
+ panel.innerHTML+=`
   <video autoplay muted playsinline></video><p role="status">Starting camera…</p>
   <button type="button" data-retry hidden>Retry camera</button>
   <button type="button" data-dismiss>Cancel</button>`;
@@ -52,16 +54,17 @@ export function scanShopQr(parent,action,onCode){
  const video=panel.querySelector('video'),msg=panel.querySelector('p'),retry=panel.querySelector('[data-retry]');
  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
  let stream,timeout,done=false;
- const active=()=>!done&&parent.open&&panel.open&&panel.isConnected&&!document.hidden;
+ const active=()=>!done&&(pairing||parent.open)&&panel.open&&panel.isConnected&&!document.hidden;
  function stop(){
   clearTimeout(timeout);
   stream?.getTracks().forEach(track=>track.stop());
   stream=null;video.srcObject=null;
  }
- function close(){
+ function close(success=false){
   if(done)return;
   done=true;stop();panel.close();panel.remove();
   document.removeEventListener('visibilitychange',close);parent.removeEventListener('close',close);
+  if(success!==true)onCancel();
  }
  async function start(){
   retry.hidden=true;
@@ -73,7 +76,7 @@ export function scanShopQr(parent,action,onCode){
    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
    if(!active()){stop();return}
    video.srcObject=stream;await video.play();
-   msg.textContent='Point the camera at the Shop QR on the admin screen.';
+   msg.textContent='Point the camera at the Shop QR on the shop screen.';
    function tick(){
     if(!active()){close();return}
     if(video.readyState>=2&&video.videoWidth){
@@ -83,7 +86,7 @@ export function scanShopQr(parent,action,onCode){
      const pixels=ctx.getImageData(0,0,canvas.width,canvas.height);
      const code=window.jsQR(pixels.data,canvas.width,canvas.height,{inversionAttempts:'dontInvert'});
      if(code){
-      if(format.test(code.data)){close();onCode(code.data);return}
+      if(format.test(code.data)){close(true);onCode(code.data);return}
       msg.textContent='Wrong QR. Scan the current TRRY Shop QR.';
      }
     }
@@ -100,5 +103,5 @@ export function scanShopQr(parent,action,onCode){
  panel.addEventListener('close',close,{once:true});
  parent.addEventListener('close',close);
  document.addEventListener('visibilitychange',close);
- panel.showModal();start();
+ panel.showModal();start();return close;
 }

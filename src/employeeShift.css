@@ -59,3 +59,7 @@ dialog.employee-scan{width:min(92vw,390px);border:0;border-radius:16px;padding:2
 .employee-scan video{display:block;width:100%;aspect-ratio:1;max-height:52dvh;object-fit:cover;border-radius:12px;background:#121922}
 .employee-shift .employee-scan p{min-height:40px;margin:12px 0;color:#334657}
 .employee-scan [data-retry]{background:#c1fa52}
+
+.shop-pin>dialog.employee-scan{box-sizing:border-box;max-height:94dvh;overflow:auto;border-radius:8px}
+.shop-pin>dialog.employee-scan h2{margin:0}
+.shop-pin>dialog.employee-scan button{min-height:44px;padding:8px 18px;margin:4px;border:1px solid #101216;border-radius:5px;font:700 15px system-ui}

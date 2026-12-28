@@ -9,7 +9,7 @@ const config={
   return caller?.role==='owner'?caller.userId:null;
  },
  async rpc(p){
-  const {data,error}=await createServerSupabaseClient().rpc(p.op.startsWith('display')?'attendance_display_v1':p.qr?'employee_pin_scan_v1':'employee_access_v1',{p});
+  const {data,error}=await createServerSupabaseClient().rpc(p.op==='pair'?'employee_pair_phone_v1':p.op.startsWith('display')?'attendance_display_v1':p.qr?'employee_pin_scan_v1':'employee_access_v1',{p});
   if(error)throw error;
   return data;
  }

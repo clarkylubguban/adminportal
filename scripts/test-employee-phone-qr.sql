@@ -1,0 +1,61 @@
+begin;
+set local plpgsql.check_asserts=on;
+do $test$
+declare o uuid:=gen_random_uuid(); s uuid:=gen_random_uuid(); a uuid:=gen_random_uuid(); r jsonb; c text; k uuid; role_name text; m jsonb; req jsonb; pc jsonb:=jsonb_build_object('op','displayRead','pairing','abcd1234abcd1234','device',repeat('b',64));
+begin
+ foreach k in array array[o,s,a] loop
+ role_name:=case k when o then 'owner' when s then 'staff' else 'admin' end;
+ insert into auth.users(id,email) values(k,k::text||'@example.invalid');
+ insert into public.admin_users(user_id,email,role,is_active,display_name) values(k,k::text||'@example.invalid',role_name,true,'QA rollback '||role_name);
+ end loop;
+ perform set_config('request.jwt.claim.sub',o::text,true);
+ m:=jsonb_build_object('actor',o,'target',s);
+ perform public.employee_access_v1(m||'{"op":"pin","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}');
+ perform public.employee_access_v1(m||'{"op":"post","title":"QA","body":"QA"}');
+ perform public.employee_team_v1('{"tab":"access"}');
+ perform public.employee_shift_v2(jsonb_build_object('p_employee',s,'p_action','rate','p_rate',600,'p_basis','daily','p_effective',current_date));
+ perform set_config('request.jwt.claim.sub',a::text,true);
+ if has_function_privilege('authenticated','public.attendance_display_v1(jsonb)','execute') or has_function_privilege('anon','public.attendance_display_v1(jsonb)','execute') then raise exception 'unsafe grants';end if;
+ begin
+ perform public.attendance_display_v1(pc||jsonb_build_object('op','displayApprove','actor',a));
+ raise exception 'admin unauthorized';
+ exception when others then if sqlerrm<>'Owner required' then raise;end if;end;
+ perform public.attendance_display_v1(pc||jsonb_build_object('op','displayApprove','actor',o));
+ c:=public.attendance_display_v1(pc)->>'code';
+ if c is null or public.attendance_display_v1(pc)->>'code' is distinct from c then raise exception 'invalid code';end if;
+ if public.attendance_display_v1(pc||jsonb_build_object('device',repeat('a',64))) ? 'code' then raise exception 'unbound PC';end if;
+ if has_function_privilege('anon','public.employee_pair_phone_v1(jsonb)','execute') or has_function_privilege('authenticated','public.employee_pair_phone_v1(jsonb)','execute') then raise exception 'privilege';end if;
+ req:=jsonb_build_object('op','pair','qr',c,'digest',repeat('a',64),'session',repeat('e',64),'newDevice',repeat('d',64));
+ assert public.employee_pair_phone_v1(req||'{"qr":"invalid"}')->>'error'='qrInvalid';
+ insert into private.employee_shop_codes(issuer,expires) values(o,now()-interval '1 minute') returning token into k;
+ assert public.employee_pair_phone_v1(req||jsonb_build_object('qr','TRRY1:'||k))->>'error'='qrInvalid';
+ assert public.employee_pair_phone_v1(req||jsonb_build_object('digest',repeat('b',64)))->>'error'='invalid';
+ assert not exists(select from private.employee_devices where token=repeat('d',64));
+ assert public.employee_pair_phone_v1(req)->>'ok'='true';
+ assert public.employee_pair_phone_v1(req)->>'error'='pairUsed';
+ assert not exists(select from public.admin_employee_attendance where user_id=s);
+ assert exists(select from private.employee_devices where linked_employee=s and token=repeat('d',64) and not pending);
+ assert public.employee_access_v1(jsonb_build_object('op','login','digest',repeat('a',64),'session',repeat('e',64),'device',repeat('d',64)))->>'ok'='true';
+ r:=public.employee_pin_scan_v1(jsonb_build_object('op','shift','action','clock_in','session',repeat('e',64),'device',repeat('d',64),'qr',c));
+ if r#>>'{shift,in}' is null then raise exception 'in failed'; end if;
+ perform set_config('request.jwt.claim.sub',a::text,true);
+ perform public.employee_team_v1('{"tab":"today"}');
+ update private.attendance_displays set issued_at=now()-interval '31 seconds';
+ if public.attendance_display_v1(pc)->>'code'=c then raise exception 'rotation';end if;
+ if exists(select from private.employee_shop_codes where 'TRRY1:'||token::text=c) then raise exception 'old QR';end if;
+ c:=public.attendance_display_v1(pc)->>'code';
+ r:=public.employee_pin_scan_v1(jsonb_build_object('op','shift','action','clock_out','session',repeat('e',64),'device',repeat('d',64),'qr',c));
+ if r#>>'{shift,out}' is null then raise exception 'out failed';end if;
+ perform set_config('request.jwt.claim.sub',o::text,true);
+ r:=public.employee_shift_v2(jsonb_build_object('p_employee',s));
+ if r->'payroll' is null then raise exception 'payroll failed';end if;
+for i in 1..4 loop perform public.employee_pair_phone_v1(req||jsonb_build_object('qr',c,'digest',repeat('c',64)));end loop;
+ assert public.employee_pair_phone_v1(req||jsonb_build_object('qr',c))->>'error'='wait';
+ perform public.employee_access_v1(m||'{"op":"revoke"}');
+ assert not exists(select from private.employee_devices where token=repeat('d',64));
+ perform public.attendance_display_v1(jsonb_build_object('op','displayRevoke','actor',o));
+ if public.attendance_display_v1(pc) ? 'code' or exists(select from private.employee_shop_codes where 'TRRY1:'||token::text=c) then raise exception 'revoke';end if;
+end $test$;
+select 'OK' as rollback_smoke;
+
+rollback;

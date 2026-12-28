@@ -4,7 +4,9 @@ const errors={
  qrState:"Attendance changed. Refresh your shift before scanning again.",
  qrDenied:"Attendance needs manager review. No punch recorded.",
  invalid:"Incorrect PIN.",wait:"Too many attempts. Wait five minutes.",
- noPin:"Set a PIN first.",device:"Open a new personal setup link from your manager or use the shop PC.",
+ noPin:"Set a PIN first.",device:"Enter your PIN and scan the Shop QR to connect this phone.",
+ alreadyLinked:"This browser is already connected. Enter your PIN again.",
+ pairUsed:"This QR was already used for setup. Wait for the next Shop QR.",
  expired:"Session ended. Enter your PIN again.",conflict:"Already in use. Try another value.",
  configuration:"Employee access is not configured.",denied:"Access denied."
 };
@@ -41,9 +43,7 @@ export function bindMemos(modal,request,owner,onDismiss){
    <form data-op="pin"><label>Employee<select required name="target">${options}</select></label>
    <label>New PIN<input type="password" inputmode="numeric" autocomplete="new-password" name="pin" pattern="[0-9]{4}" maxlength="4" required></label>
    <button>Save PIN</button><button value="revoke" formnovalidate>Revoke PIN</button></form>
-   <button type="button" data-invite>Create phone link for selected employee</button>
-   <div data-phone hidden><p>Private, one use within 15 minutes. Send the PIN separately. Resetting the PIN disconnects all phones.</p>
-   <input aria-label="Phone link" readonly></div>
+   <p>On a new phone, enter the PIN and scan the Shop QR. Resetting a PIN disconnects that employee’s phones.</p>
    <button data-device="${d.enabled?'disable':'register'}">${d.enabled?'Disable this browser':'Enable this browser for 30 days'}</button>
    <p>Use a shop browser only. Sign out of the owner account before sharing the PC.</p>
    <a href="/src/employee.html">Employee PIN screen</a></details></section>`:'';
@@ -55,24 +55,6 @@ export function bindMemos(modal,request,owner,onDismiss){
     <div role="alert"></div><article>${controls}${cards||'<p>No memos yet.</p>'}</article>`;
   panel.querySelector('[data-dismiss]').onclick=close;
   panel.querySelectorAll('[data-ack]').forEach(b=>b.onclick=()=>run({op:'ack',id:b.dataset.ack},popup));
-  const invite=panel.querySelector('[data-invite]');
-  if(invite){
-   const select=panel.querySelector('[data-op=pin] select'),box=panel.querySelector('[data-phone]');
-   select.onchange=()=>{box.hidden=true;box.querySelector('input').value=''};
-   invite.onclick=async()=>{
-    if(busy||!select.value)return;
-    busy=true;panel.inert=true;select.onchange();
-    const alert=panel.querySelector('[role=alert]');
-    alert.textContent='';
-    try{
-     const {link}=await request({op:'invite',target:select.value});
-     const input=box.querySelector('input');
-     input.value=location.origin+'/src/employee.html#setup='+link;
-     input.onclick=()=>input.select();box.hidden=false;
-    }catch(e){alert.textContent=e.message}
-    finally{busy=false;panel.inert=false}
-   };
-  }
   const device=panel.querySelector('[data-device]');
   if(device)device.onclick=()=>run({op:device.dataset.device});
   panel.onsubmit=e=>{

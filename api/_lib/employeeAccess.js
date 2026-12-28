@@ -44,6 +44,10 @@ export function employeeHandler({owner,rpc,secret,local=false}){
      p.title=title.trim();p.body=body.trim();
     }
     if(['pin','revoke','post'].includes(op))p.target=target||null;
+   }else if(op==='pair'){
+    if(typeof qr!=='string'||!/^TRRY1:[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(qr))return fail(400,'qrInvalid');
+    newDevice=nonce();p.newDevice=mac('device',newDevice);
+    token=nonce();p.session=mac('session',token);p.qr=qr;
    }else if(op==='login'){
     if(invite!==undefined){
      if(typeof invite!=='string'||!/^[0-9a-f]{64}$/.test(invite))return fail(401,'device');
@@ -61,12 +65,13 @@ export function employeeHandler({owner,rpc,secret,local=false}){
     }
     if(op==='shift'){p.action=action;p.start=start;p.passive=passive===true&&!action}
    }else return fail(400,'denied');
-   if(op==='login'||op==='pin'){
+   if(op==='login'||op==='pin'||op==='pair'){
     if(typeof pin!=='string'||!/^\d{4}$/.test(pin))return fail(400,'invalid');
     p.digest=mac('pin',pin);
    }
    const result=await rpc(p);
    if(result.error)return fail(result.error==='wait'?429:401,result.error);
+   if(op==='pair'&&result.ok!==true)return fail(400,'failed');
    if(link)return sendJson(res,200,{link});
    if(newDevice||op==='disable'){
     res.setHeader('Set-Cookie',cookie+'='+(newDevice||'')+'; Path=/; HttpOnly; SameSite=Strict; Max-Age='+(newDevice?2592000:0)+(local?'':'; Secure'));
