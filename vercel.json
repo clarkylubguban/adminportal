@@ -3,7 +3,8 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "redirects": [
-    {"source": "/:path*", "has": [{"type": "host", "value": "employee.trryapparel.com"}], "destination": "https://admin.trryapparel.com/src/employee.html", "permanent": false}
+    {"source": "/", "has": [{"type": "host", "value": "employee.trryapparel.com"}], "destination": "https://admin.trryapparel.com/src/employee.html", "permanent": false},
+    {"source": "/:path+", "has": [{"type": "host", "value": "employee.trryapparel.com"}], "destination": "https://admin.trryapparel.com/src/employee.html", "permanent": false}
   ],
   "rewrites": [
     { "source": "/api/employee-access", "destination": "/api/assignment-users?_publicRoute=employee-access" },
