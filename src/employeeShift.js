@@ -170,6 +170,8 @@ export function openShift({rpc,actor,mine,board,access,kiosk=false,focus="",scan
       <section class="es-today"><small>${esc(selection.name)} · ${d.today} PH</small>
       <h2>${state}</h2>
       <p>In ${time(a.in)} &nbsp; / &nbsp; Out ${time(a.out)} ${a.late?` · ${a.late} min late`:""}</p>
+      ${kiosk&&d.self&&a.in&&!a.out&&d.canOpenPos&&!confirmOut?'<button type="button" class="es-action" data-pos>Open POS</button> ':''}
+      ${kiosk&&d.canOpenPos&&confirmOut?'<p>Close your cash drawer shift first. Time Out ends POS access.</p>':''}
       ${d.self&&!a.out?confirmOut?`<p role="status">${left.length?`${left.length} unfinished. Review below or leave pending and time out.`:"Ready to end your shift?"}</p>
       <button data-clock="clock_out">${scan?"Scan to time out":"Confirm time out"}</button> <button data-cancel>Cancel</button>`:
       `<button class="es-action" data-clock="${a.in?"review":"clock_in"}">${scan?(a.in?"Review time out":"Scan to time in"):(a.in?"Time out":"Time in")}</button>`:""}</section>
@@ -200,6 +202,15 @@ export function openShift({rpc,actor,mine,board,access,kiosk=false,focus="",scan
   content.onchange=e=>{if(e.target.matches("[data-person]")) load({p_employee:e.target.value})};
   content.onclick=e=>{
     const b=e.target.dataset;
+    if('pos' in b && kiosk && data?.canOpenPos && !busy){
+      busy=true;content.inert=true;
+      access({op:'posLaunch'}).then(({tab})=>{
+        if(!modal.open||actor()!==user||!/^[a-f0-9]{64}$/.test(tab))return;
+        location.assign('https://pos.trryapparel.com/#cashier='+tab);
+      }).catch(()=>{alert.textContent='Unable to open POS. Refresh and check your Time In and cashier assignment.'})
+        .finally(()=>{busy=false;content.inert=false});
+      return;
+    }
     if("print" in b && data.payroll?.confirmed) {
       const paper=content.querySelector(".es-paper").cloneNode(true);
       const frame=document.createElement("iframe");
