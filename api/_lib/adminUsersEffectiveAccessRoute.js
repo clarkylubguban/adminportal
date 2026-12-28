@@ -1,4 +1,4 @@
-import { createClient } from "@supabase/supabase-js";
+import { createTaskAuthClient } from "./taskSupabase.js";
 import { getAuthorizedAdmin, getBearerToken, sendJson } from "./adminAccess.js";
 import {
   EFFECTIVE_ACCESS_MODULES,
@@ -19,7 +19,8 @@ export default async function handler(request, response) {
     }
 
     const token = getBearerToken(request);
-    const supabase = createAdminSupabaseClient();
+    if (!token) return sendJson(response, 401, { ok: false, error: "admin session required" });
+    const supabase = createTaskAuthClient(token);
     const caller = await getAuthorizedAdmin(supabase, token);
     if (!caller) return sendJson(response, 401, { ok: false, error: "admin session required" });
 
@@ -29,11 +30,4 @@ export default async function handler(request, response) {
     console.error("Effective access request failed.", { message: error?.message });
     return sendJson(response, 500, { ok: false, error: "effective access request failed" });
   }
-}
-
-function createAdminSupabaseClient() {
-  const url = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) throw new Error("Supabase admin environment is not configured.");
-  return createClient(url, key, { auth: { persistSession: false } });
 }

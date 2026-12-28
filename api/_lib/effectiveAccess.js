@@ -1,3 +1,4 @@
+import { isTaskCallerClient } from "./taskSupabase.js";
 import { cleanText, normalizeRole } from "./adminAccess.js";
 import { isGrantActive } from "./employeeTemporaryAccess.js";
 import { TaskApiError } from "./taskApi.js";
@@ -34,6 +35,14 @@ export async function getEffectiveModuleAccess(supabase, actor, moduleCode, now 
 
   if (normalizeRole(actor?.role) !== "staff" || !actor?.id) {
     return { module, allowed: false, source: "none", expiresAt: null };
+  }
+
+  // The authenticated role cannot read the grants table. Ask the existing
+  // auth.uid()-scoped RPC about this caller only. Recheck on every request.
+  if (isTaskCallerClient(supabase)) {
+    const { data, error } = await supabase.rpc("has_active_employee_temporary_access", { p_module_code: module });
+    if (error) throw error;
+    return { module, allowed: data === true, source: data === true ? "temporary" : "none", expiresAt: null };
   }
 
   const { data, error } = await supabase

@@ -123,6 +123,7 @@ async function taskRequest(path, { method = "GET", body, session, idempotencyKey
 
   const response = await fetch(path, {
     method,
+    cache: "no-store",
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   });

@@ -52,7 +52,10 @@ export async function authenticateTaskRequest(request, dependencies = {}) {
   const token = getBearerToken(request);
   if (!token) throw new TaskApiError("AUTH_REQUIRED", 401, "Authentication required.");
 
-  const authClient = dependencies.authClient || createTaskAuthClient();
+  // A signed-in caller can verify their own profile under RLS. Never use a
+  // privileged client to run task commands, even if one is available.
+  const callerClient = dependencies.callerClient || createTaskCallerClient(token);
+  const authClient = dependencies.authClient || createTaskAuthClient(token, callerClient);
   const { data: userData, error: userError } = await authClient.auth.getUser(token);
   if (userError || !userData?.user?.id) {
     throw new TaskApiError("AUTH_REQUIRED", 401, "Authentication required.");
@@ -60,19 +63,20 @@ export async function authenticateTaskRequest(request, dependencies = {}) {
 
   const { data: account, error: accountError } = await authClient
     .from("admin_users")
-    .select("id,user_id,role,is_active")
+    .select("id,user_id,role,is_active,is_test")
     .eq("user_id", userData.user.id)
     .maybeSingle();
   if (accountError) throw accountError;
   if (!account) throw new TaskApiError("FORBIDDEN", 403, "Task access is not permitted.");
-  if (account.is_active === false) throw new TaskApiError("ACCOUNT_INACTIVE", 403, "Portal account is inactive.");
+  if (account.is_test === true) throw new TaskApiError("FORBIDDEN", 403, "Test accounts cannot use Workboard.");
+  if (account.is_active !== true) throw new TaskApiError("ACCOUNT_INACTIVE", 403, "Portal account is inactive.");
 
   const role = String(account.role || "").trim().toLowerCase();
   if (!ACTIVE_ROLES.has(role)) throw new TaskApiError("FORBIDDEN", 403, "Task access is not permitted.");
   return {
     actor: { id: account.id, userId: account.user_id, role, isActive: true },
     authClient,
-    callerClient: dependencies.callerClient || createTaskCallerClient(token),
+    callerClient,
   };
 }
 

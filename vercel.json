@@ -3,6 +3,7 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "rewrites": [
+    { "source": "/api/employee-access", "destination": "/api/assignment-users?_publicRoute=employee-access" },
     {
       "source": "/api/stlolab-catalog",
       "destination": "/api/assignment-users?_publicRoute=stlolab-catalog"

@@ -1,3 +1,6 @@
+import {mountEmployeeTeam} from "./employeeTeam.js";
+import {employeeRequest} from "./employeeAccess.js";
+import { openShift } from "./employeeShift.js";
 import {approvals} from "./approvals.js";
 import { mountCashAdvance } from "./cashAdvance.js";
 import { executeSupabaseRpcWithAuth as advanceRpc } from "./lib/supabaseClient.js";
@@ -731,6 +734,7 @@ const routes = {
   "/catalog/suppliers": "Catalog",
   "/my-tasks": "My Tasks",
   "/calendar": "Calendar",
+  "/employees": "Employees",
   "/workboard": "Workboard",
   "/settings": "Settings",
   "/settings/people-access": "Settings",
@@ -787,11 +791,11 @@ let isSupplyInventoryNavExpanded = false;
 // dialogs) when only the surrounding Admin shell is being redrawn.
 const expenseViewOwners = new WeakMap();
 function updateAdminShell(root, markup, ownerKey) {
-  const previous = ownerKey && root.querySelector("#store-expenses");
+  const previous = ownerKey && root.querySelector("#store-expenses, #employee-team");
   if (previous && expenseViewOwners.get(previous) === ownerKey) {
     const template = document.createElement("template");
     template.innerHTML = markup;
-    const next = template.content.querySelector("#store-expenses");
+    const next = template.content.querySelector("#store-expenses, #employee-team");
     if (next && previous.parentElement.matches(".workspace") &&
         next.parentElement.matches(".workspace") &&
         previous.parentElement.parentElement.matches(".app-shell") &&
@@ -803,7 +807,7 @@ function updateAdminShell(root, markup, ownerKey) {
     }
   }
   root.innerHTML = markup;
-  const mounted = ownerKey && root.querySelector("#store-expenses");
+  const mounted = ownerKey && root.querySelector("#store-expenses, #employee-team");
   if (mounted) expenseViewOwners.set(mounted, ownerKey);
   return false;
 }
@@ -910,6 +914,8 @@ function render() {
                     ? '<main id="store-expenses"></main>'
                   : currentRoute === "Customers"
                     ? renderCustomersPage()
+                  : currentRoute === "Employees" && canManageWorkboardTasks()
+                    ? '<main id="employee-team"></main>'
                   : currentRoute === "My Tasks"
                     ? renderMyTasksPage()
                     : currentRoute === "Calendar"
@@ -928,10 +934,24 @@ function render() {
     </div>
   `;
 
-  const actorId = ["Expenses", "OPEX"].includes(currentRoute) && canViewExpenses() && getAdminActorUserId();
+  const actorId = (currentRoute==="Employees" ? canManageWorkboardTasks() : ["Expenses", "OPEX"].includes(currentRoute) && canViewExpenses()) && getAdminActorUserId();
   const expenseOwner = actorId ? JSON.stringify([actorId, adminUser.role, currentRoute, location.search]) : null;
   const keptExpenses = updateAdminShell(document.getElementById("root"), shellMarkup, expenseOwner);
   bindEvents();
+  document.querySelectorAll(".shift-launch").forEach(button => {
+    button.onclick = () => openShift({
+      access: p => employeeRequest(p,adminAuthSession?.access_token),
+      rpc: body => advanceRpc("employee_shift_v2", {p:body}, adminAuthSession?.access_token),
+      scan: adminUser?.role==="staff", actor: getAdminActorUserId, mine: canViewMyTasksRoute(), board: canViewWorkboardRoute()
+    });
+  });
+  if(!keptExpenses && currentRoute==="Employees" && canManageWorkboardTasks()){
+    mountEmployeeTeam(document.getElementById("employee-team"),{
+      actor:getAdminActorUserId, role:adminUser.role, session:()=>adminAuthSession,
+      canAssign:canViewWorkboardRoute(),
+      rpc:(name,p)=>advanceRpc(name,{p},adminAuthSession?.access_token)
+    });
+  }
   resetSettingsMobileNavPosition(currentRoute);
   if(canViewExpenses()){
     const queue=(op,p)=>advanceRpc("pos_approvals_v1",{op,p},adminAuthSession?.access_token);
@@ -1024,6 +1044,7 @@ function renderAdminLoginScreen() {
           <h1>Welcome back</h1>
           <span>Sign in to manage TRRY operations.</span>
         </div>
+        <a href="/src/employee.html">Employee PIN</a>
         <form class="admin-access-form" id="admin-login-form">
           <label for="admin-login-email">EMAIL</label>
           <input id="admin-login-email" value="${escapeHtml(adminLoginEmail)}" type="email" autocomplete="email" inputmode="email" aria-invalid="${adminLoginError ? "true" : "false"}" ${isSigningIn ? "disabled" : ""} />
@@ -1528,6 +1549,7 @@ function renderAdminAccessGate() {
           <h1>TRRY ADMIN ACCESS</h1>
           <span>Internal beta dashboard. Enter access code to continue.</span>
         </div>
+        <a href="/src/employee.html">Employee PIN</a>
         <form class="admin-access-form" id="admin-access-form">
           <label for="admin-access-code">ADMIN ACCESS CODE</label>
           <input
@@ -11431,6 +11453,7 @@ function renderSidebar(currentRoute) {
   ];
 
   const workflowNavItems = [
+    ...(canManageWorkboardTasks() ? [{ label: "Employees", path: "/employees", icon: "users" }] : []),
     ...(canViewWorkboardRoute() ? [{ label: "Workboard", path: "/workboard", icon: "clipboard-list" }] : []),
     ...(canViewCalendarRoute() ? [{ label: "Calendar", path: "/calendar", icon: "calendar-check" }] : []),
     ...(canViewMyTasksRoute() ? [{ label: "My Tasks", path: "/my-tasks", icon: "clipboard-list" }] : []),
@@ -11560,7 +11583,7 @@ function renderTopHeader() {
         ${renderGlobalSearchHint()}
       </div>
       <div class="header-actions">
-        ${renderAccountMenu("desktop")}
+        <button type="button" class="shift-launch">Shift</button>${renderAccountMenu("desktop")}
       </div>
     </header>
   `;
@@ -11574,7 +11597,7 @@ function renderMobileTopBar() {
       </button>
       <strong>TRRY APPAREL</strong>
       <div class="mobile-top-actions">
-        ${renderAccountMenu("mobile")}
+        <button type="button" class="shift-launch">Shift</button>${renderAccountMenu("mobile")}
       </div>
     </header>
   `;
@@ -11589,6 +11612,7 @@ function renderMobileBottomNav(currentRoute) {
     ...(canViewExpenses() ? [{label:"Expenses", path:"/expenses", icon:"wallet"},{label:"OPEX",path:"/opex",icon:"analytics-bars"},{label:"Cash Advance",path:"/cash-advance",icon:"banknote"}] : []),
     ...(canViewProductionRoute() ? [{ label: "Production", path: "/production", icon: "factory" }] : []),
     ...(canViewMasterCatalogRoute() ? [{ label: "Catalog", path: "/catalog", icon: "package" }] : []),
+    ...(canManageWorkboardTasks() ? [{ label: "Employees", path: "/employees", icon: "users" }] : []),
     ...(canViewWorkboardRoute() ? [{ label: "Workboard", path: "/workboard", icon: "clipboard-list" }] : []),
     ...(canViewCalendarRoute() ? [{ label: "Calendar", path: "/calendar", icon: "calendar-check" }] : []),
     ...(canViewMyTasksRoute() ? [{ label: "My Tasks", path: "/my-tasks", icon: "clipboard-list" }] : []),
@@ -14535,6 +14559,7 @@ function getRoutePath() {
   if (path === "/catalog/barcodes" && !canViewMasterCatalogRoute()) return defaultRoutePath;
   if (path === "/catalog/inventory" && !canViewInventoryRoute()) return defaultRoutePath;
   if ((path === "/catalog/purchasing" || path === "/catalog/suppliers") && !canViewPurchasingSuppliersRoute()) return defaultRoutePath;
+  if (path === "/employees" && !canManageWorkboardTasks()) return defaultRoutePath;
   if (path === "/workboard" && !canViewWorkboardRoute()) return defaultRoutePath;
   if (path === "/calendar" && !canViewCalendarRoute()) return defaultRoutePath;
   if ((path === "/settings" || path === "/settings/people-access") && !canViewSettingsRoute()) return defaultRoutePath;
@@ -14563,6 +14588,7 @@ function normalizeRoutePath(path) {
   if (routePath === "/catalog/barcodes" && !canViewMasterCatalogRoute()) return defaultRoutePath;
   if (routePath === "/catalog/inventory" && !canViewInventoryRoute()) return defaultRoutePath;
   if ((routePath === "/catalog/purchasing" || routePath === "/catalog/suppliers") && !canViewPurchasingSuppliersRoute()) return defaultRoutePath;
+  if (routePath === "/employees" && !canManageWorkboardTasks()) return defaultRoutePath;
   if (routePath === "/workboard" && !canViewWorkboardRoute()) return defaultRoutePath;
   if (routePath === "/calendar" && !canViewCalendarRoute()) return defaultRoutePath;
   if ((routePath === "/settings" || routePath === "/settings/people-access") && !canViewSettingsRoute()) return defaultRoutePath;

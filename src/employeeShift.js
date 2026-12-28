@@ -1,0 +1,256 @@
+import {scanShopQr} from './employeeQr.js';
+import {bindMemos} from "./employeeAccess.js";
+const esc = s => String(s ?? "").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
+const money = n => n.toLocaleString("en-PH",{style:"currency",currency:"PHP"});
+const time = t => t ? new Date(t).toLocaleTimeString("en-PH",{timeZone:"Asia/Manila",hour:"numeric",minute:"2-digit"}) : "—";
+const pending = t => ["IN_PROGRESS","TO_DO","NEEDS_REVISION"].includes(t.status);
+
+export function estimate(days, rates) {
+  const ordered = [...rates].sort((a,b)=>b.effective.localeCompare(a.effective));
+  let cents=0, count=0, hours=0, missing=0, open=0, review=0;
+  for (const d of days) {
+    if (!d.in) continue;
+    const duration=(Date.parse(d.out)-Date.parse(d.in))/3600000;
+    if (!(duration>0)) { open++; continue; }
+    count++;
+    hours+=duration;
+    if (d.approved != null) { cents+=Math.round(100*d.approved); continue; }
+    if (!d.fullDay) { review++; continue; }
+    const rate=ordered.find(r=>r.effective<=d.date);
+    if (!rate) { missing++; continue; }
+    cents+=Math.round(100*rate.amount);
+  }
+  return {amount:cents/100,count,hours,missing,open,review};
+}
+
+function schedulePanel(d) {
+  const s=d.schedule||{};
+  const field=(name,label,required="")=>`<label>${label}<input type="time" name="${name}" value="${esc(s[name])}" ${required}></label>`;
+  return `<p>Default shift · ${s.start?esc(s.start)+" – "+esc(s.end):"Not set"}${s.breakStart?" · Break "+esc(s.breakStart)+" – "+esc(s.breakEnd):""}</p>
+    ${d.owner?`<details><summary>Set schedule</summary>
+      <p>Manila time, same day. Applies from the next time in. Leave both break fields empty for no break.</p>
+      <form data-schedule>${field("start","Time in","required")}${field("end","Time out","required")}
+      ${field("breakStart","Break starts")}${field("breakEnd","Break ends")}<button>Save schedule</button></form></details>`:""}`;
+}
+
+function overtime(d) {
+  if(!d.canPay || d.payroll?.confirmed) return "";
+  return (d.days||[]).filter(a=>a.ot>0).map(a=>`
+    <details ${a.otPay==null?"open":""}><summary>${a.date} · ${a.ot} min OT · ${a.otPay==null?"Pending":a.otApproved? a.otApproved+" min approved · "+money(a.otPay):"Declined"}</summary>
+      ${d.owner?`<form data-ot>
+      <input type="hidden" name="key" value="${esc(a.reviewKey)}"><input type="hidden" name="date" value="${a.date}">
+      <label>Approved minutes<input name="minutes" type="number" min="1" max="${a.ot}" value="${a.otApproved||a.ot}" required></label>
+      <label>OT pay (PHP)<input name="amount" type="number" min="0.01" max="9999999" step="0.01" required></label>
+      <button>Approve OT</button><button value="decline" formnovalidate>Decline OT</button></form>`:""}
+    </details>`).join("");
+}
+
+function payslip(p) {
+  if (!p?.confirmed) return "";
+  return `<details class="es-slip"><summary>View payslip</summary>
+    <div class="es-paper">
+    <small>TRRY APPAREL · PAYSLIP</small><h2>${esc(p.name)}</h2>
+    <p>${esc(p.start)} to ${esc(p.end)} · ${p.days} paid shifts</p>
+    <p>Confirmed ${esc(new Date(p.confirmedAt).toLocaleString("en-PH",{timeZone:"Asia/Manila"}))} PH</p>
+    <div class="es-row"><span>Base pay</span><b>${money(p.base??p.gross)}</b></div>
+    <div class="es-row"><span>Approved overtime</span><b>${money(p.overtime||0)}</b></div>
+    <div class="es-row"><span>Gross pay</span><b>${money(p.gross)}</b></div>
+    ${p.lines.map(l=>`<div class="es-row"><span>Cash advance · ${esc(l.ref)}</span><b>− ${money(l.amount)}</b></div>`).join("")}
+    <div class="es-row"><strong>After CA</strong><h2>${money(p.net)}</h2></div>
+    <p>CA carried forward · ${money(p.remaining)}</p>
+    ${p.records?`<p>Late ${p.late} min · Undertime ${p.early} min</p>`:""}
+    <p>Other deductions and premiums are excluded.</p>
+    </div><button data-print type="button">Print / Save PDF</button></details>`;
+}
+
+function paySummary(d) {
+  const p=d.payroll;
+  if (!p) return "<p>Salary unavailable. Refresh to retry.</p>";
+  const eligible=p.days>0 && !p.pending && p.end<=d.today;
+  return `<div class="es-pay">
+    <small>${p.confirmed?"Confirmed payroll":"Estimated pay"}</small>
+    <div class="es-row"><span>Base pay</span><b>${money(p.base??p.gross)}</b></div>
+    <div class="es-row"><span>Approved OT</span><b>${money(p.overtime||0)}</b></div>
+    ${p.otPending?`<p>${p.otPending} overtime decisions pending</p>`:""}
+    <div class="es-row"><span>Cash advance</span><b>− ${money(p.deduction)}</b></div>
+    ${p.lines.map(line=>`<p>${esc(line.ref)} · ${money(line.amount)}</p>`).join("")}
+    <div class="es-row"><strong>After CA</strong><h2>${money(p.net)}</h2></div>
+    ${p.remaining?`<p>CA balance carried forward · ${money(p.remaining)}</p>`:""}
+    ${p.confirmed?"<p>Payroll release recorded. CA already applied.</p>":
+      p.pending?`<p>${p.pending} items pending review.</p>`:
+      !p.days?"<p>No payable shifts yet.</p>":
+      !eligible?`<p>Estimate only until ${esc(p.end)}.</p>`:
+      d.owner?'<button class="es-action" data-release>Confirm payroll release</button>':"<p>Awaiting owner confirmation.</p>"}
+  </div>`;
+}
+
+function salary(d) {
+  const rates=d.rates||[], days=(d.payroll?.confirmed && d.payroll.records)||d.days||[];
+  const s=estimate(days,rates);
+  const current=rates.filter(r=>r.effective<=d.today).sort((a,b)=>b.effective.localeCompare(a.effective))[0];
+  return `<section><h3>Attendance ${d.canPay?"& salary":""}</h3>
+    ${schedulePanel(d)}<form data-range><label>Month<input required type="month" name="month" value="${d.start.slice(0,7)}"></label>
+    <label>Cutoff<select name="half"><option value="01">1–15</option><option value="16" ${d.start.endsWith("16")?"selected":""}>16–end</option></select></label><button>View</button></form>
+    <p>${d.start} to ${d.end}</p>
+    <p>${s.count} closed shifts · ${(days.reduce((n,a)=>n+(a.worked||0),0)/60).toFixed(2)} h after breaks${s.open?` · ${s.open} excluded for review`:""}</p>
+    ${d.canPay?`${paySummary(d)}${payslip(d.payroll)}${overtime(d)}
+    <p>${current?`Current rate · ${money(current.amount)} ${current.basis}`:"No current rate"}${s.missing?` · ${s.missing} shifts missing rates`:""}</p>
+    <p>Full scheduled shifts use the daily rate. Short or unscheduled days need owner review. OT requires owner approval. Only CA is deducted automatically.</p>
+    ${s.review?`<strong>${s.review} pending owner review</strong>`:""}
+    ${days.filter(a=>a.in && Date.parse(a.out)>Date.parse(a.in) && (!a.fullDay || a.approved!=null)).map(a=>`
+      <details ${a.approved==null?"open":""}><summary>${a.date} · ${a.approved==null?"Pending":money(a.approved)+" reviewed"}</summary>
+      <p>${time(a.in)} – ${time(a.out)} · ${((Date.parse(a.out)-Date.parse(a.in))/3600000).toFixed(2)} hours</p>
+      ${d.owner&&!d.payroll?.confirmed?`<form data-review><input type="hidden" name="date" value="${a.date}"><input type="hidden" name="basis" value="${esc(a.reviewKey)}">
+      <label>Base pay for this day (PHP)<input type="number" name="amount" min="0" max="9999999" step="0.01" required></label>
+      <button>Confirm amount</button></form>`:""}</details>`).join("")}
+    ${d.owner?`<details><summary>Set pay rate</summary>
+      <form data-rate><label>PHP<input type="number" min="0.01" max="9999999" step="0.01" required name="amount"></label>
+      <input type="hidden" name="basis" value="daily">
+      <label>Effective<input type="date" required value="${d.today}" name="date"></label>
+      <button>Save rate</button></form>
+      ${rates.map(r=>`<p>${r.effective} · ${money(r.amount)} ${r.basis}</p>`).join("")}</details>`:""}`:""}
+    <details><summary>Time records (${days.length})</summary>
+    ${days.map(a=>`<div class="es-row"><span>${a.date}<br><small>${esc(a.status)} · ${a.late||0} min late<br>${a.early||0} min short · ${a.ot||0} min OT</small></span><b>${time(a.in)} – ${time(a.out)}</b></div>`).join("")}</details></section>`;
+}
+
+export function openShift({rpc,actor,mine,board,access,kiosk=false,focus="",scan=kiosk}) {
+  const user=actor();
+  const modal=document.createElement("dialog");
+  modal.className="employee-shift";
+  modal.setAttribute("aria-label","Employee shift");
+  document.body.append(modal);
+  modal.innerHTML='<header><b>TRRY / Shift</b><button type="button" data-close>Close</button></header><div role="alert"></div><article>Loading shift…</article>';
+  const content=modal.querySelector("article"), alert=modal.querySelector("[role=alert]");
+  const observer=new MutationObserver(()=>{
+    if(actor()!==user || (!kiosk&&!document.querySelector(".shift-launch"))) modal.close();
+  });
+  observer.observe(document.getElementById("root"),{childList:true,subtree:true});
+  modal.onclose=()=>{observer.disconnect();modal.remove()};
+  modal.querySelector("[data-close]").onclick=()=>modal.close();
+  modal.showModal();
+  if(kiosk)modal.querySelector("[data-close]").textContent="Lock";
+  let data,busy=false,polling=false;
+  if(kiosk){
+    const idle=()=>modal.open&&!busy&&!document.hidden&&actor()===user&&!modal.querySelector("dialog[open],details[open],[data-cancel],input:focus,select:focus");
+    const timer=setInterval(async()=>{
+      if(!data||polling||!idle())return;
+      polling=true;
+      const before=data;
+      try{
+        const next=await rpc({p_from:before.start,passive:true});
+        if(before===data&&idle()&&JSON.stringify(next)!==JSON.stringify(before)){
+          data=next;draw(data);
+        }
+      }catch(e){if(idle())alert.textContent="Updates paused. Refresh to retry."}
+      finally{polling=false}
+    },15000);
+    modal.addEventListener("close",()=>clearInterval(timer),{once:true});
+  }
+  function attachAccess(d){
+    if(!access||(!kiosk&&!d.owner)||modal.querySelector("[data-memos]"))return;
+    const button=document.createElement("button");
+    button.dataset.memos="";
+    button.textContent=kiosk?"Memos":"Memos & PINs";
+    modal.querySelector("[data-close]").before(button);
+    bindMemos(modal,access,!kiosk);
+  }
+  function draw(d,confirmOut=false) {
+    const a=d.shift||{}, tasks=d.tasks||[], left=tasks.filter(pending);
+    const selection=d.people.find(p=>p.id===d.employee);
+    const state=a.out?"Shift ended":a.in?"On shift":"Off shift";
+    if(focus){
+      const body=focus==="payroll"?salary(d):`<section>${schedulePanel(d)}</section>`;
+      content.innerHTML=`<h2>${esc(selection.name)}</h2>${body}<button data-refresh>Refresh</button>`;
+      if(focus==="access")content.querySelector("details")?.setAttribute("open","");
+      modal.querySelector("header b").textContent=focus==="payroll"?"Payroll":"Schedule";
+      return;
+    }
+    content.innerHTML=`${d.people.length>1?`<label>Team today · attendance / pending
+      <select data-person>${d.people.map(p=>`<option value="${p.id}" ${p.id===d.employee?"selected":""}>${esc(p.name)} · ${esc(p.state)} · ${p.pending} pending</option>`).join("")}</select></label>`:""}
+      <section class="es-today"><small>${esc(selection.name)} · ${d.today} PH</small>
+      <h2>${state}</h2>
+      <p>In ${time(a.in)} &nbsp; / &nbsp; Out ${time(a.out)} ${a.late?` · ${a.late} min late`:""}</p>
+      ${d.self&&!a.out?confirmOut?`<p role="status">${left.length?`${left.length} unfinished. Review below or leave pending and time out.`:"Ready to end your shift?"}</p>
+      <button data-clock="clock_out">${scan?"Scan to time out":"Confirm time out"}</button> <button data-cancel>Cancel</button>`:
+      `<button class="es-action" data-clock="${a.in?"review":"clock_in"}">${scan?(a.in?"Review time out":"Scan to time in"):(a.in?"Time out":"Time in")}</button>`:""}</section>
+      <section><div class="es-row"><h3>Tasks · ${left.length} pending</h3>
+      ${d.self&&mine?'<a href="/my-tasks">My Tasks ↗</a>':board?'<a href="/workboard">Workboard ↗</a>':""}</div>
+      ${tasks.map(t=>`<div class="es-row"><span>${esc(t.title)}</span><small>${esc(t.status.replaceAll("_"," "))}</small></div>`).join("")||"<p>No tasks due today.</p>"}
+      ${d.self&&board&&mine?'<a href="/workboard">Assign in Workboard ↗</a>':""}</section>
+      ${salary(d)}<button data-refresh>Refresh</button>`;
+  }
+  async function load(changes={},review=false) {
+    if(busy||actor()!==user) return;
+    busy=true;
+    alert.textContent="";
+    content.inert=true;
+    try {
+      const result=await rpc({...(data?{p_employee:data.employee,p_from:data.start,p_to:data.end}:{}),...changes});
+      if(actor()!==user||!modal.open) return;
+      data=result;
+      attachAccess(data);
+      draw(data,review&&data.shift?.in&&!data.shift.out);
+      if(changes.p_action) alert.textContent=changes.p_action==="schedule"?"Schedule saved.":changes.p_action==="ot"?"Overtime reviewed.":changes.p_action==="release_payroll"?"Payroll confirmed.":changes.p_action==="rate"?"Rate saved.":changes.p_action==="review"?"Day reviewed.":"Attendance recorded.";
+    } catch(e) {
+      alert.textContent=e.message||"Unable to load shift.";
+      if(!data) content.innerHTML='<button data-refresh>Retry</button>';
+      else if(changes.p_employee) draw(data);
+    } finally { busy=false; content.inert=false; }
+  }
+  content.onchange=e=>{if(e.target.matches("[data-person]")) load({p_employee:e.target.value})};
+  content.onclick=e=>{
+    const b=e.target.dataset;
+    if("print" in b && data.payroll?.confirmed) {
+      const paper=content.querySelector(".es-paper").cloneNode(true);
+      const frame=document.createElement("iframe");
+      frame.style.cssText="position:fixed;width:1px;height:1px;left:-10000px;border:0";
+      document.body.append(frame);
+      const doc=frame.contentDocument;
+      doc.title="TRRY-payslip-"+data.start;
+      const style=doc.createElement("style");
+      style.textContent="body{font:15px system-ui;color:#151c24;margin:32px}.es-row{display:flex;justify-content:space-between;align-items:center;border-top:1px solid #ddd;padding:12px 0}h2{margin:8px 0}";
+      doc.head.append(style);
+      doc.body.append(paper);
+      frame.contentWindow.onafterprint=()=>frame.remove();
+      modal.addEventListener("close",()=>frame.remove(),{once:true});
+      frame.contentWindow.print();
+      return;
+    }
+    if("release" in b && data.owner && !data.payroll.confirmed) {
+      const p=data.payroll;
+      const name=data.people.find(person=>person.id===data.employee).name;
+      if(confirm(`Record payroll release for ${name} (${p.start} to ${p.end})? Deduct ${money(p.deduction)} from CA and record ${money(p.net)} after CA. This locks the cutoff. No cash is transferred or added to the drawer.`))
+        load({p_action:"release_payroll",snapshot:p});
+      return;
+    }
+    if("refresh" in b) load();
+    if("cancel" in b) draw(data);
+    if(b.clock==="review") load({},true);
+    else if(b.clock&&scan&&!busy){
+      scanShopQr(modal,b.clock,qr=>{if(modal.open&&user===actor())load({p_action:b.clock,qr})});
+    }else if(b.clock) load({p_action:b.clock});
+  };
+  content.onsubmit=e=>{
+    e.preventDefault();
+    const f=Object.fromEntries(new FormData(e.target));
+    if(e.target.matches("[data-schedule]")) {
+      if(f.start>=f.end || !!f.breakStart!==!!f.breakEnd || (f.breakStart && !(f.start<f.breakStart && f.breakStart<f.breakEnd && f.breakEnd<f.end))){
+        alert.textContent="Use a same-day shift and a complete break inside it.";return;
+      }
+      load({p_action:"schedule",...f});
+    } else if(e.target.matches("[data-ot]")) {
+      const decline=e.submitter?.value==="decline";
+      const minutes=decline?0:Number(f.minutes), amount=decline?0:Number(f.amount);
+      if(confirm(`${decline?"Decline OT":"Approve "+minutes+" min OT at "+money(amount)} for ${data.people.find(p=>p.id===data.employee).name} on ${f.date}?`))
+        load({p_action:"ot",date:f.date,key:f.key,minutes,amount});
+    } else if(f.month) load({p_from:f.month+"-"+f.half,p_to:null});
+    else if(e.target.matches("[data-review]")) {
+      if(confirm(`Confirm ${money(Number(f.amount))} for ${data.people.find(p=>p.id===data.employee).name} on ${f.date}?`))
+        load({p_action:"review",p_rate:Number(f.amount),p_basis:f.basis,p_effective:f.date});
+    }
+    else if(confirm(`Save ${money(Number(f.amount))} ${f.basis} for ${data.people.find(p=>p.id===data.employee).name} from ${f.date}?`))
+      load({p_action:"rate",p_rate:Number(f.amount),p_basis:f.basis,p_effective:f.date});
+  };
+  load();
+  return modal;
+}
