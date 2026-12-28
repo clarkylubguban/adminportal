@@ -1,3 +1,4 @@
+import { depositCents } from "../../../src/shared/nativeOrderStatus.js";
 import { getEffectiveModuleAccess, requireEffectiveModuleAccess } from "../../_lib/effectiveAccess.js";
 import { createServerSupabaseClient } from "../../_lib/supabaseServer.js";
 
@@ -661,7 +662,7 @@ export function getConfirmedPaymentState(inquiry, amount) {
   if (!Number.isFinite(total) || total <= 0) return { ok: false, error: "valid quote total required" };
   const roundedAmount = roundMoney(amount);
   const fullAmount = roundMoney(total);
-  const downAmount = roundMoney(total * 0.5);
+  const downAmount = depositCents(total) / 100;
   const paymentType = String(inquiry.payment_type || "").trim().toLowerCase();
   const selectedAmount = Number(inquiry.payment_selected_amount);
   const hasSelectedAmount = Number.isFinite(selectedAmount) && selectedAmount > 0;
@@ -669,7 +670,7 @@ export function getConfirmedPaymentState(inquiry, amount) {
   if (amountsMatch(roundedAmount, fullAmount)) {
     return { ok: true, status: "paid", paymentType: "full", remainingBalance: 0 };
   }
-  if (total >= 1000 && amountsMatch(roundedAmount, downAmount)) {
+  if (amountsMatch(roundedAmount, downAmount)) {
     if (paymentType && !["down_payment", "shop"].includes(paymentType)) {
       return { ok: false, error: "confirmed amount must match the selected payment type" };
     }
@@ -683,7 +684,7 @@ export function getConfirmedPaymentState(inquiry, amount) {
       remainingBalance: roundMoney(fullAmount - downAmount),
     };
   }
-  return { ok: false, error: total >= 1000 ? "confirmed amount must match the 50% down payment or full quote total" : "confirmed amount must match the full quote total" };
+  return { ok: false, error: "confirmed amount must match the 70% down payment or full quote total" };
 }
 
 function roundMoney(value) {

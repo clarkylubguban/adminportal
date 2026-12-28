@@ -32159,3 +32159,6 @@ pre,
   #root button[data-record-consent],#manualConsent button{transition:none}
   #root button[data-record-consent]:active,#manualConsent button:enabled:active{transform:none}
 }
+
+.mvp-amount-presets { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0 }
+.mvp-amount-presets button { flex:1 1 140px; min-height:42px; border:1px solid #ddd; border-radius:8px; color:inherit; background:white; font:inherit; cursor:pointer }

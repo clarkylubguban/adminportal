@@ -54,9 +54,29 @@ export function nativeOrderReleaseRequirementsMissing(facts = {}) {
   if (!first(facts, ["due_date", "dueDate"])) missing.push("due date");
   if (key(first(facts, ["artwork_status", "artworkStatus"])) !== "approved") missing.push("artwork approval");
   if (!cleanText(first(facts, ["assigned_staff", "assignedStaff"]), 120)) missing.push("assigned staff");
-  if (Number(first(facts, ["quoted_amount", "quotedAmount", "amount_due", "amountDue"])) > 0 && !nativeOrderPaymentFullyConfirmed(facts)) missing.push("confirmed payment");
+  if (Number(first(facts, ["quoted_amount", "quotedAmount", "amount_due", "amountDue"])) > 0 && !productionDepositMet(facts)) missing.push("confirmed payment");
   if (cleanText(first(facts, ["blocked_reason", "blockedReason"]), 500)) missing.push("blocked reason");
   return missing;
+}
+
+// Monetary gates always use the approved quote, never the remaining balance.
+export function depositCents(total) {
+  const cents = Math.round(Number(total) * 100);
+  return Number.isSafeInteger(cents * 7) && cents > 0 ? Math.ceil(cents * 7 / 10) : 0;
+}
+
+export function productionDepositMet(facts = {}) {
+  const total = number(first(facts, ["quoted_amount", "quotedAmount"]));
+  const required = depositCents(total);
+  const status = key(first(facts, ["payment_status", "paymentStatus"]));
+  const amounts = [first(facts, ["payment_verified_amount", "paymentVerifiedAmount"]),
+    first(facts, ["payment_confirmed_amount", "paymentConfirmedAmount"])]
+    .filter(x => x !== "").map(x => Math.round(number(x) * 100));
+  const paid = amounts[0];
+  if (!required || !amounts.length || amounts.some(x => x !== paid)) return false;
+  if (PAID_PAYMENT_STATUSES.has(status)) return paid === Math.round(total * 100);
+  return ["partially_paid", "down_payment_confirmed"].includes(status)
+    && paid >= required && paid < Math.round(total * 100);
 }
 
 export function nativeOrderPaymentFullyConfirmed(facts = {}) {

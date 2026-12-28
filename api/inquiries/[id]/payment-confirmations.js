@@ -32,6 +32,7 @@ const PAYMENT_CONFIRMATION_SELECT = [
   "assigned_staff",
   "production_stage",
   "tracking_substatus",
+  "updated_at",
   "blocked_reason",
 ].join(",");
 
@@ -66,12 +67,13 @@ export default async function handler(request, response) {
       return sendJson(response, 200, { ok: true, inquiry: toClientInquiry(inquiry), order, idempotent: true });
     }
 
-    const { data: updated, error: updateError } = await supabase
+    let write = supabase
       .from("ops_inquiries")
       .update({ ...result.updates, updated_at: now })
-      .eq("id", inquiryReference)
-      .select(PAYMENT_CONFIRMATION_SELECT)
-      .single();
+      .eq("id", inquiryReference);
+    write = inquiry.updated_at ? write.eq("updated_at", inquiry.updated_at) : write.is("updated_at", null);
+    const { data: updated, error: updateError } = await write.select(PAYMENT_CONFIRMATION_SELECT).maybeSingle();
+    if (!updateError && !updated) return sendJson(response, 409, { ok:false, error:"Payment changed. Refresh the order before confirming." });
     if (updateError) throw updateError;
 
     const order = await reconcileNativeOrderStatusForInquiry(supabase, inquiryReference, updated, { now });

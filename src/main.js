@@ -1,3 +1,4 @@
+import { depositCents } from "./shared/nativeOrderStatus.js";
 import {mountEmployeeTeam} from "./employeeTeam.js";
 import {employeeRequest} from "./employeeAccess.js";
 import { openShift } from "./employeeShift.js";
@@ -4143,7 +4144,7 @@ function isOpsPaymentConfirmed(value) {
 
 function getOpsPaymentTypeLabel(value) {
   const key = String(value || "").trim().toLowerCase();
-  if (key === "down_payment") return "50% Down Payment";
+  if (key === "down_payment") return "Down Payment";
   if (key === "full") return "Full Payment";
   if (key === "shop") return "Pay at Shop";
   return "Not selected";
@@ -4253,7 +4254,8 @@ function canEditOpsCustomerTracking(item) {
 
 function getOpsTrackingOptions(item) {
   const method = String(item.fulfillmentMethod || "").trim().toLowerCase();
-  return Object.entries(opsTrackingSubstatus).filter(([, config]) => config.methods.includes(method));
+  return Object.entries(opsTrackingSubstatus).filter(([value, config]) =>
+    config.methods.includes(method) && (method !== "pickup" || value !== "completed" || item.trackingSubstatus === "completed"));
 }
 
 function formatOpsTrackingDate(value) {
@@ -4552,7 +4554,7 @@ function renderOpsPaymentStage(item) {
   const status = item.paymentStatus || "not_required";
   let body = renderOpsQuoteHiddenFields(item);
   const paymentTotal = Number(item.quotedAmount) > 0 ? Number(item.quotedAmount) : 0;
-  const paymentPaid = Number(item.paymentConfirmedAmount) > 0 ? Number(item.paymentConfirmedAmount) : 0;
+  const paymentPaid = Number(item.paymentConfirmedAmount ?? item.paymentVerifiedAmount) || 0;
   const paymentBalance = Math.max(paymentTotal - paymentPaid, 0);
   body += `<div class="ops-stage-mini-grid"><div><span>Total amount</span><strong>${formatOpsValue(paymentTotal)}</strong></div><div><span>Amount paid</span><strong>${formatOpsValue(paymentPaid)}</strong></div><div><span>Balance</span><strong>${formatOpsValue(paymentBalance)}</strong></div></div>`;
 
@@ -4599,6 +4601,11 @@ function renderMvpPaymentConfirmation(item) {
     return `<section class="mvp-drawer-section mvp-payment-confirmation"><h3>Payment Confirmation</h3><p class="mvp-inline-note">No outstanding balance is available for payment confirmation.</p></section>`;
   }
 
+  const shortfall = (depositCents(total) - Math.round(paid * 100)) / 100;
+  const presets = shortfall > 0 && shortfall < balance
+    ? `<div class="mvp-amount-presets"><button type="button" data-payment-preset="${shortfall}" ${isLoading?"disabled":""}>${paid?"Top up to 70%":"70% DP"} · ₱${shortfall.toFixed(2)}</button>
+       <button type="button" data-payment-preset="${balance}" ${isLoading?"disabled":""}>Full balance · ₱${balance.toFixed(2)}</button></div>`
+    : "";
   const title = isOnline && !isShop ? "REVIEW & CONFIRM ONLINE PAYMENT" : "RECORD PAYMENT RECEIVED";
   const warning = isShop
     ? "Confirm only after staff receives payment at the shop."
@@ -4611,7 +4618,7 @@ function renderMvpPaymentConfirmation(item) {
       ? `<p class="mvp-payment-message" data-mvp-payment-message>${escapeHtml(request.message || "Payment confirmation saved.")}</p>`
       : `<p class="mvp-payment-message" data-mvp-payment-message>${escapeHtml(warning)}</p>`;
 
-  return `<section class="mvp-drawer-section mvp-payment-confirmation" data-mvp-payment-confirmation="${escapeHtml(item.id)}"><h3>${title}</h3><div class="mvp-payment-warning"><strong>FINANCIAL ACTION</strong><span>${escapeHtml(warning)}</span></div><div class="mvp-payment-form"><label><span>Amount received</span><input data-mvp-payment-field="amountReceived" min="0.01" max="${escapeHtml(String(balance))}" step="0.01" type="number" value="${escapeHtml(balance || total || "")}" ${isLoading ? "disabled" : ""} /></label><label><span>Payment source</span><select data-mvp-payment-field="paymentSource" ${isLoading ? "disabled" : ""}><option value="cash">Cash</option><option value="gcash">GCash</option><option value="card">Card</option><option value="bank_transfer">Bank Transfer</option></select></label><label><span>Reference number <small>(optional for Cash)</small></span><input data-mvp-payment-field="referenceNumber" type="text" value="${escapeHtml(item.paymentReference || "")}" ${isLoading ? "disabled" : ""} /></label><label class="wide"><span>Internal note</span><textarea data-mvp-payment-field="internalNote" rows="2" ${isLoading ? "disabled" : ""}>${escapeHtml(item.paymentInternalNote || "")}</textarea></label></div>${message}<button class="mvp-primary-action" type="button" data-mvp-confirm-payment="${escapeHtml(item.id)}" ${isLoading || balance <= 0 ? "disabled" : ""}>${isLoading ? "CONFIRMING..." : `CONFIRM ${escapeHtml(formatOpsValue(balance || total))} PAYMENT`}</button></section>`;
+  return `<section class="mvp-drawer-section mvp-payment-confirmation" data-mvp-payment-confirmation="${escapeHtml(item.id)}"><h3>${title}</h3><div class="mvp-payment-warning"><strong>FINANCIAL ACTION</strong><span>${escapeHtml(warning)}</span></div>${presets}<div class="mvp-payment-form"><label><span>Amount received</span><input data-mvp-payment-field="amountReceived" min="0.01" max="${escapeHtml(String(balance))}" step="0.01" type="number" value="${escapeHtml(shortfall > 0 ? shortfall : balance)}" ${isLoading ? "disabled" : ""} /></label><label><span>Payment source</span><select data-mvp-payment-field="paymentSource" ${isLoading ? "disabled" : ""}><option value="cash">Cash</option><option value="gcash">GCash</option><option value="card">Card</option><option value="bank_transfer">Bank Transfer</option></select></label><label><span>Reference number <small>(optional for Cash)</small></span><input data-mvp-payment-field="referenceNumber" type="text" value="${escapeHtml(item.paymentReference || "")}" ${isLoading ? "disabled" : ""} /></label><label class="wide"><span>Internal note</span><textarea data-mvp-payment-field="internalNote" rows="2" ${isLoading ? "disabled" : ""}>${escapeHtml(item.paymentInternalNote || "")}</textarea></label></div>${message}<button class="mvp-primary-action" type="button" data-mvp-confirm-payment="${escapeHtml(item.id)}" ${isLoading || balance <= 0 ? "disabled" : ""}>${isLoading ? "CONFIRMING..." : `CONFIRM ${escapeHtml(formatOpsValue(balance || total))} PAYMENT`}</button></section>`;
 }
 
 function renderOpsProductionStage(item) {

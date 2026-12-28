@@ -1,5 +1,5 @@
 import {
-  nativeOrderPaymentFullyConfirmed,
+  productionDepositMet,
   nativeOrderReleaseRequirementsMissing,
 } from "../../src/shared/nativeOrderStatus.js";
 
@@ -38,6 +38,7 @@ export function buildOpsWorkflowUpdates(action, body, inquiry, now = new Date().
     }
     if (currentStage !== "queued" && !ACTIVE_STAGES.has(currentStage)) return failure("production must be released before it can start");
     if (cleanText(inquiry.blocked_reason, 500)) return failure("blocked production cannot start");
+    if (Number(inquiry.quoted_amount) > 0 && !productionDepositMet(inquiry)) return failure("70% confirmed payment required");
     return success({
       ...(currentStage === "queued" ? { production_stage: stationFor(inquiry) } : {}),
       production_started_at: now,
@@ -153,7 +154,7 @@ function productionGate(inquiry) {
 }
 
 export function paymentSatisfiesProductionGate(inquiry) {
-  return nativeOrderPaymentFullyConfirmed(inquiry);
+  return productionDepositMet(inquiry);
 }
 function productionFields(body, now) {
   const updates = { production_updated_at: now };

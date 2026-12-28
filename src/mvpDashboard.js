@@ -1,3 +1,4 @@
+import { productionDepositMet, depositCents } from "./shared/nativeOrderStatus.js";
 const INQUIRY_MOBILE_V2_CSS = '\n/* TRRY Inquiries Mobile V2. Existing desktop styling and action hooks remain authoritative. */\n.mvp-inquiries-page .mvp-quote-card-editor{display:none}\n@media (max-width:640px){\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked{width:100vw;max-width:100vw;height:100vh;height:100dvh;max-height:100dvh}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked .mvp-inquiry-locked-header{min-height:0;padding:calc(10px + env(safe-area-inset-top,0px)) 56px 10px 14px;gap:5px}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked .mvp-locked-close{top:calc(5px + env(safe-area-inset-top,0px));right:8px;width:44px;height:44px}\n  .mvp-inquiries-page .mvp-inquiry-number-row h2{font-size:19px;overflow-wrap:anywhere;min-width:0}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked .mvp-inquiry-number-row .mvp-copy{min-height:36px;padding:0 8px}\n  .mvp-inquiries-page .mvp-inquiry-customer{font-size:15px;overflow-wrap:anywhere}\n  .mvp-inquiries-page .mvp-inquiry-meta{gap:4px;flex-wrap:wrap;overflow-wrap:anywhere;font-size:11px}\n  .mvp-inquiries-page .mvp-inquiry-tabs{height:44px;margin:0 12px}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked .mvp-inquiry-tabs button{min-height:44px;font-size:11px;padding:0 1px}\n  .mvp-inquiries-page .mvp-inquiry-tab-panels{min-width:0;padding:10px 12px 14px;overflow-x:hidden;overscroll-behavior:contain}\n  .mvp-inquiries-page .mvp-inquiry-tab-panel,.mvp-inquiries-page .mvp-quotation-create-card,.mvp-inquiries-page .mvp-workflow-panel{min-width:0;max-width:100%;box-sizing:border-box}\n  .mvp-inquiries-page .mvp-quotation-create-grid{grid-template-columns:minmax(0,1fr);gap:10px}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked :is(input,select,textarea):not([type=checkbox]):not([type=radio]){box-sizing:border-box;width:100%;min-width:0;max-width:100%;font-size:16px;min-height:44px}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked input[type=date]{display:block;appearance:none;-webkit-appearance:none;text-align:left}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked input[type=date]::-webkit-date-and-time-value{text-align:left;min-width:0;margin:0}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked input[type=date]::-webkit-datetime-edit{padding:0;min-width:0}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked .mvp-inquiry-action-bar{display:grid;grid-template-columns:minmax(0,1fr);min-height:0;padding:8px 12px calc(8px + env(safe-area-inset-bottom,0px));gap:5px}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked .mvp-inquiry-action-bar .mvp-action-primary{min-height:44px;min-width:0;width:100%;white-space:normal;line-height:1.25;padding:8px 10px}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked .mvp-quotation-create-actions{gap:8px;padding-top:10px}\n  .mvp-inquiries-page .mvp-quotation-create-actions button{min-height:44px;white-space:normal}\n  .mvp-inquiries-page .mvp-quote-card-editor,.mvp-inquiries-page [data-quote-lines]{display:grid;gap:8px}\n  .mvp-inquiries-page .mvp-quote-card-editor[hidden],.mvp-inquiries-page [data-quote-card-mode="on"] [data-quote-raw]{display:none!important}\n  .mvp-inquiries-page .mvp-quote-card{display:grid;gap:8px;border:1px solid var(--trry-border,#dbe0e8);border-radius:8px;padding:10px;background:#fff;min-width:0}\n  .mvp-inquiries-page .mvp-quote-card label{display:grid;gap:4px;min-width:0;font-size:12px}\n  .mvp-inquiries-page .mvp-quote-card input,.mvp-inquiries-page .mvp-quote-card select{border:1px solid #dbe0e8;border-radius:6px;padding:8px;background:white;color:inherit;font-family:inherit}\n  .mvp-inquiries-page .mvp-quote-card-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}\n  .mvp-inquiries-page .mvp-quote-card-row>label:last-child{grid-column:1/-1}\n  .mvp-inquiries-page .mvp-quote-card-top,.mvp-inquiries-page .mvp-quote-card-subtotal{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0}\n  .mvp-inquiries-page .mvp-quote-card-subtotal{padding-top:8px;border-top:1px solid #e7e9ec}\n  .mvp-inquiries-page .mvp-quote-card-editor button{min-height:44px;white-space:normal}\n  .mvp-inquiries-page .mvp-quote-card-remove{min-width:44px;color:var(--trry-text-secondary);border:0;background:transparent}\n  .mvp-inquiries-page .mvp-quote-card-tools{display:flex;gap:6px;flex-wrap:wrap}\n  .mvp-inquiries-page .mvp-quote-card-tools button{flex:1 1 auto}\n  .mvp-inquiries-page .mvp-quote-card-error{font-size:12px;color:var(--trry-destructive,#d92d20);margin:0;overflow-wrap:anywhere}\n  .mvp-inquiries-page .mvp-quotation-head{display:none}\n  .mvp-inquiries-page .mvp-quotation-row{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;overflow-wrap:anywhere;border:1px solid var(--trry-border,#dbe0e8);border-radius:8px;padding:10px;margin:0 0 8px}\n  .mvp-inquiries-page .mvp-quotation-row>div{grid-column:1/-1}\n  .mvp-inquiries-page .mvp-quotation-row>span{min-width:0;text-align:left}\n  .mvp-inquiries-page .mvp-quotation-row>[data-quote-col]::before{content:attr(data-quote-col);display:block;color:var(--trry-text-secondary);font-size:10px;font-weight:500;margin-bottom:4px}\n  .mvp-inquiries-page .mvp-internal-controls{min-width:0;grid-template-columns:minmax(0,1fr)}\n  .mvp-inquiries-page .mvp-internal-controls button,.mvp-inquiries-page .mvp-record-follow button{min-height:44px}\n  .mvp-inquiries-page .mvp-inquiry-followup-disclosure summary{cursor:pointer;min-height:44px;padding:10px 0;font-weight:600}\n  #manualConsent input[type=date]{width:100%;min-width:0;max-width:100%;box-sizing:border-box;appearance:none;-webkit-appearance:none;font-size:16px}\n}\n';
 
 const INQUIRY_GUIDED_CSS = '\n.mvp-inquiries-page .mvp-guided-next{margin:0 14px 10px;padding:10px 12px;border:1px solid var(--trry-border,#deded6);border-radius:7px;background:#fff;min-width:0;overflow-wrap:anywhere}\n.mvp-inquiries-page .mvp-guided-next>p{margin:0 0 7px;font-size:12px;color:var(--trry-text-secondary,#68706b)}\n.mvp-inquiries-page .mvp-guided-next>div{display:grid;gap:2px;padding:8px 10px;background:#f4f7e9;border-radius:5px}\n.mvp-inquiries-page .mvp-guided-next small{font-size:10px;color:var(--trry-text-secondary,#68706b);font-weight:600}\n.mvp-inquiries-page .mvp-guided-next strong{font-size:14px}.mvp-inquiries-page .mvp-guided-next span{font-size:11px;color:var(--trry-text-secondary,#68706b)}\n.mvp-inquiries-page .mvp-guided-sections{display:none}.mvp-inquiries-page .mvp-guided-card-action{display:flex;justify-content:space-between;align-items:center;font-size:12px;gap:6px;padding:9px 0 0;border-top:1px solid var(--trry-border,#deded6);margin-top:8px}\n.mvp-inquiries-page .mvp-guided-quote-link{width:100%;margin-top:10px;min-height:44px}\n@media(max-width:640px){.mvp-inquiries-page .mvp-drawer.inquiry.locked .mvp-inquiry-tabs{display:none!important}.mvp-inquiries-page .mvp-guided-sections{display:grid;gap:4px;margin:0 12px 7px;font-size:11px;font-weight:600;min-width:0}.mvp-inquiries-page .mvp-guided-sections select{border:1px solid var(--trry-border,#deded6);background:#fff;border-radius:6px;padding:7px 10px;color:inherit}.mvp-inquiries-page .mvp-guided-next{margin:0 12px 8px;padding:8px}.mvp-inquiries-page .mvp-guided-next>div{padding:7px 8px}.mvp-inquiries-page .mvp-guided-next>p{margin-bottom:5px}.mvp-inquiries-page .mvp-guided-next strong{font-size:13px}.mvp-inquiries-page .mvp-guided-next span{font-size:11px}.mvp-inquiries-page .mvp-drawer.inquiry.locked .mvp-inquiry-action-bar small{display:none}.mvp-inquiries-page .mvp-drawer.inquiry.locked .mvp-inquiry-action-bar .mvp-action-primary{min-height:44px}}\n';
@@ -1303,7 +1304,7 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
     if (payment.key === "awaiting") return "Balance due";
     if (payment.key === "verification") return "For verification";
     if (payment.key === "paid") return "Verified";
-    if (payment.key === "partial") return `${money(Math.max(amount(item.amountDue || item.quotedAmount) - amount(item.paymentVerifiedAmount || item.paymentConfirmedAmount), 0))} balance`;
+    if (payment.key === "partial") return `${money(Math.max(amount(item.quotedAmount || item.amountDue) - amount(item.paymentVerifiedAmount || item.paymentConfirmedAmount), 0))} balance`;
     if (payment.key === "shop") return "Pay at shop";
     return toTitleCase(payment.label.replace(/_/g, " "));
   }
@@ -1336,7 +1337,7 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
     const payment = paymentState(item);
     if (productionBlocker(item)) return "RESOLVE BLOCKER";
     if (payment.key === "verification") return "REVIEW PAYMENT";
-    if (payment.key !== "paid") return "AWAITING PAYMENT";
+    if (!paymentSatisfiesProductionGate(item)) return "AWAITING PAYMENT";
     if (readyForProduction(item)) return "READY TO RELEASE";
     if (ACTIVE_STAGES.includes(productionStage(item)) || productionStage(item) === "qc") return "UPDATE PRODUCTION";
     if (["ready", "completed"].includes(productionStage(item))) return "FULFILLMENT";
@@ -1480,7 +1481,7 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
       { key: "due_date", label: "Agreed due date inherited", ok: Boolean(item.dueDate), mapsTo: "dueDate" },
       { key: "artwork", label: "Artwork approval inherited", ok: orderArtworkKey(item) === "approved", mapsTo: "artworkStatus" },
       { key: "staff", label: "Assigned production staff", ok: hasAssignedStaff(item), mapsTo: "assignedUserId/assignedStaff", action: "ASSIGN STAFF" },
-      { label: "Payment requirement", ok: paymentSatisfiesProductionGate(item), mapsTo: "paymentStatus + verified/confirmed amount" },
+      { label: "Payment requirement · 70% minimum", ok: paymentSatisfiesProductionGate(item), mapsTo: "paymentStatus + verified/confirmed amount" },
       { label: "No revision or explicit blocker", ok: key(item.artworkStatus) !== "revision_requested" && !productionBlocker(item), mapsTo: "artworkStatus + blockedReason" },
     ].map((row) => ({ ...row, blocking: gate.some((entry) => row.mapsTo.toLowerCase().includes(String(entry).split(" ")[0])) || (!row.ok && row.label === "Payment requirement") || (!row.ok && productionBlocker(item)) }));
   }
@@ -1510,7 +1511,8 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
       ${detailLine("Payment Type", paymentTypeLabel(item.paymentType))}
       ${detailLine("Quote Total", money(amount(item.quotedAmount)))}
       ${detailLine("Confirmed Amount", money(amount(item.paymentVerifiedAmount || item.paymentConfirmedAmount)))}
-      ${detailLine("Amount Due", money(amount(item.amountDue || item.quotedAmount)))}
+      ${detailLine("70% minimum", money(depositCents(item.quotedAmount) / 100))}
+      ${detailLine("Balance due", money(orderPaymentBalance(item)))}
       ${detailLine("Balance", money(orderPaymentBalance(item)))}
       ${detailLine("Reference", item.paymentReference || "Not set")}
       ${detailLine("Verified Date", dateTime(item.paymentVerifiedAt || item.paymentConfirmedAt))}
@@ -1526,7 +1528,7 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
       ${detailLine("Address", item.deliveryAddress || item.address || messageValue(item.message, ["Delivery Address", "Address"]) || "Not set")}
       ${detailLine("Sub-status", tracking(item))}
       ${detailLine("Customer Note", item.trackingNote || customerNotes(item) || "Not set")}
-    </div><p class="mvp-inline-note">Order-owned customer fulfillment data only. Production packing/QC handoff remains in Production.</p></section>${trackingForm ? `<section class="mvp-order-panel readonly"><h3>TRACKING CONTRACT</h3><p class="mvp-inline-note">Customer tracking writes remain on the existing inquiry bridge outside this drawer phase.</p></section>` : ""}`;
+    </div><p class="mvp-inline-note">${key(item.fulfillmentMethod)==="pickup" ? "Collect the remaining balance and release the order in POS → Orders &amp; Invoices." : "Production packing/QC handoff remains in Production."}</p></section>${trackingForm ? `<section class="mvp-order-panel readonly"><h3>TRACKING CONTRACT</h3><p class="mvp-inline-note">Customer tracking writes remain on the existing inquiry bridge outside this drawer phase.</p></section>` : ""}`;
   }
 
   function orderDrawerHistory(item) {
@@ -1568,7 +1570,7 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
     if (productionBlocker(item)) return { key: "blocked", label: "BLOCKED", tone: "overdue" };
     if (releasedNativeOrder(item) && stage === "queued") return { key: "released", label: "QUEUED FOR PRODUCTION", tone: "ready" };
     if (payment.key === "verification") return { key: "payment_review", label: "PAYMENT REVIEW", tone: "payment" };
-    if (payment.key !== "paid") return { key: "awaiting_payment", label: "AWAITING PAYMENT", tone: "payment" };
+    if (!paymentSatisfiesProductionGate(item)) return { key: "awaiting_payment", label: "AWAITING PAYMENT", tone: "payment" };
     if (stage === "queued" && readyForProduction(item)) return { key: "ready_to_release", label: "READY TO RELEASE", tone: "ready" };
     if (stage === "queued") return { key: "not_ready", label: "NOT READY", tone: "queued" };
     if (["ready", "completed"].includes(stage)) return { key: "released", label: productionDisplay(item).label, tone: "completed" };
@@ -1643,11 +1645,7 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
   }
 
   function paymentSatisfiesProductionGate(item) {
-    const value = key(item.paymentStatus);
-    const total = amount(item.quotedAmount || item.amountDue);
-    const verified = amount(item.paymentVerifiedAmount || item.paymentConfirmedAmount);
-    if (["confirmed", "paid", "full_payment_confirmed"].includes(value)) return total > 0 && verified >= total;
-    return false;
+    return productionDepositMet(item);
   }
   function isReleasedToProduction(item) {
     if (!confirmed(item) || !hasNativeOrderAuthority(item)) return false;
@@ -1735,7 +1733,7 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
   function orderActionRequired(item) {
     if (isOrderClosed(item)) return false;
     const dueState = due(item);
-    return Boolean(blockedReason(item) || dueState.key === "today" || dueState.key === "overdue" || orderArtworkKey(item) !== "approved" || paymentState(item).key !== "paid");
+    return Boolean(blockedReason(item) || dueState.key === "today" || dueState.key === "overdue" || orderArtworkKey(item) !== "approved" || !paymentSatisfiesProductionGate(item));
   }
 
   function readyForProduction(item) {
@@ -2855,6 +2853,10 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
       await saveProduction(id, changes);
       rerender();
     }));
+    root.querySelectorAll("[data-payment-preset]").forEach(button => button.addEventListener("click", () => {
+      const input = button.closest("[data-mvp-payment-confirmation]")?.querySelector('[data-mvp-payment-field="amountReceived"]');
+      if (input && !input.disabled) input.value = button.dataset.paymentPreset;
+    }));
     root.querySelectorAll("[data-mvp-confirm-payment]").forEach((button) => button.addEventListener("click", async () => {
       if (button.disabled) return;
       const id = button.dataset.mvpConfirmPayment;
@@ -3179,7 +3181,7 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
   function fulfillment(item) { const value = key(item.fulfillmentMethod); return value === "pickup" ? "Pickup" : value === "delivery" ? "Delivery" : "Not set"; }
   function tracking(item) { const labels = { ready_for_pickup: "Ready for Pickup", out_for_delivery: "Out for Delivery", delivered: "Delivered", completed: "Completed" }; return labels[key(item.trackingSubstatus)] || "Not set"; }
   function paymentSummary(item) { const total = amount(item.quotedAmount); const selected = amount(item.paymentSelectedAmount); const paid = amount(item.paymentVerifiedAmount || item.paymentConfirmedAmount); const balance = Math.max(total - paid, 0); return detailSection("Payment", [["Status", paymentLabel(item)], ["Method", paymentMethodLabel(item.paymentMethod)], ["Type", paymentTypeLabel(item.paymentType)], ["Selected Amount", selected ? money(selected) : "Not selected"], ["Reference", item.paymentReference || "Not set"], ["Customer Note", item.paymentCustomerNote || "Not set"], ["Total Amount", money(total)], ["Amount Verified", money(paid)], ["Balance", money(balance)]]); }
-  function paymentTypeLabel(value) { const text = key(value); if (text === "down_payment") return "50% Down Payment"; if (text === "full") return "Full Payment"; if (text === "shop") return "Pay at Shop"; return "Not selected"; }
+  function paymentTypeLabel(value) { const text = key(value); if (text === "down_payment") return "Down Payment"; if (text === "full") return "Full Payment"; if (text === "shop") return "Pay at Shop"; return "Not selected"; }
   function paymentMethodLabel(value) { const text = key(value); if (text === "online") return "Pay Online"; if (text === "cash") return "Cash at Shop"; if (text === "gcash") return "GCash"; if (text === "bank_transfer") return "Bank Transfer"; if (text === "card") return "Card"; if (text === "other") return "Other"; return "Not selected"; }
   function amount(value) { const number = Number(value); return Number.isFinite(number) && number > 0 ? number : 0; }
   function messageValue(message, labels) { for (const label of labels) { const match = String(message || "").match(new RegExp(`^${label}:\\s*(.+)$`, "im")); if (match?.[1]?.trim()) return match[1].trim(); } return ""; }
