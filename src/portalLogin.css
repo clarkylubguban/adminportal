@@ -1,0 +1,32 @@
+/* Match the counter without inheriting dashboard or shift styles. */
+main.portal-entry{--ink:#101216;--lime:#baff16;min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:24px;background:linear-gradient(90deg,#0000000b 1px,transparent 1px),linear-gradient(#0000000b 1px,transparent 1px),#f7f6f1;background-size:28px 28px;color:var(--ink);font:16px Geist,"Segoe UI",Arial,sans-serif;letter-spacing:0}
+.portal-entry,.portal-entry *{box-sizing:border-box}
+main.portal-entry section.portal-box{display:grid;gap:22px;width:min(100%,430px);min-width:0;padding:28px;background:white;border:1px solid var(--ink);border-radius:8px;text-align:left}
+.portal-entry .portal-logo{display:grid;gap:2px;width:max-content;line-height:1;color:white;padding:12px;background:var(--ink);border-radius:6px}
+.portal-entry .portal-logo span{color:var(--lime);font-size:24px;font-weight:900}
+.portal-entry .portal-logo strong{font-size:22px}
+.portal-entry .portal-logo small{margin-top:4px;color:#aaa;font-size:10px;font-weight:800}
+.portal-entry .portal-title h1{font:700 30px/1.15 Geist,"Segoe UI",Arial,sans-serif;letter-spacing:-.9px;margin:0;color:var(--ink)}
+.portal-entry .portal-title span{display:block;margin-top:6px;font-size:15px;line-height:1.4;color:#5f6673}
+.portal-fields{display:grid;gap:14px;min-width:0}
+.portal-fields label{font-size:13px;font-weight:800;margin-bottom:-7px}
+.portal-fields input{width:100%;min-width:0;min-height:44px;padding:10px 12px;background:white;border:1px solid var(--ink);border-radius:4px;font:inherit;color:var(--ink)}
+.portal-password{position:relative}
+.portal-password input{padding-right:70px}
+.portal-entry button{font:inherit;cursor:pointer;color:var(--ink);background:white;border:none;padding:0}
+.portal-entry .portal-toggle{position:absolute;right:5px;top:5px;height:34px;padding:0 10px;font-size:11px;font-weight:800}
+.portal-entry .portal-reset{justify-self:start;font-size:13px;font-weight:600;min-height:32px;text-decoration:underline}
+.portal-fields button[type=submit]{min-height:42px;font-weight:900;border:1px solid var(--ink);border-radius:5px;background:var(--lime)}
+.portal-fields button[type=submit]:hover{background:#a4d900}
+.portal-entry :is(input,button):focus-visible{outline:3px solid #3d68ff;outline-offset:2px}
+.portal-entry button:disabled{opacity:.65}
+.shop-pin .portal-entry #dots{margin:0;text-align:center;line-height:1;font-size:26px}
+.shop-pin .portal-entry #keys{gap:9px}
+.shop-pin .portal-entry #keys button{font:700 22px Arial,sans-serif;border-radius:5px;background:white;color:var(--ink);border:1px solid var(--ink);padding:0;height:56px}
+.shop-pin .portal-entry #keys button:nth-child(10){font-size:13px;text-transform:uppercase}
+.shop-pin .portal-entry #keys button:is(:last-child,:active,:hover){background:var(--lime)}
+.shop-pin .portal-entry [role=alert]{margin:0;font-size:14px}
+.shop-pin .portal-entry [role=alert]:empty{display:none}
+@media(max-width:500px){main.portal-entry{padding:16px}main.portal-entry section.portal-box{padding:22px;gap:18px}}
+.portal-entry .portal-toggle{min-height:0;top:50%;transform:translateY(-50%);background:transparent}
+.portal-fields button[type=submit]::before{content:"";display:inline-block;width:18px;height:18px;vertical-align:-4px;margin-right:8px;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23101216' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='7' r='4'/%3E%3Cpath d='M4 21a8 7 0 0 1 16 0'/%3E%3C/svg%3E")}

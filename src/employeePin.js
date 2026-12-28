@@ -58,7 +58,7 @@ function key(k){
 }
 for(const k of [...'123456789','Clear','0','Backspace']){
  const b=document.createElement('button');b.textContent=k==='Backspace'?'⌫':k;
- b.onclick=()=>key(k);keys.append(b);
+ b.setAttribute('aria-label',k);b.onclick=()=>key(k);keys.append(b);
 }
 document.addEventListener('keydown',e=>{
  if(session){touch();return}

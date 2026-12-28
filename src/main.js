@@ -1042,11 +1042,11 @@ function renderAdminAuthLoading() {
       : "Checking admin session...";
 
   document.getElementById("root").innerHTML = `
-    <main class="admin-access-page">
-      <section class="admin-access-card admin-login-card" aria-label="TRRY Admin loading">
-        <div class="admin-access-brand"><strong>TRRY</strong><span>ADMIN PORTAL</span></div>
-        <div class="admin-access-heading">
-          <h1>Welcome back</h1>
+    <main class="portal-entry">
+      <section class="portal-box" aria-label="TRRY Admin loading">
+        <div class="portal-logo"><span>TRRY</span><strong>ADMIN</strong><small>OWNER ACCESS</small></div>
+        <div class="portal-title">
+          <h1>Owner sign in</h1>
           <span>${escapeHtml(message)}</span>
         </div>
         <div class="admin-auth-loader" aria-hidden="true"><span></span></div>
@@ -1058,28 +1058,28 @@ function renderAdminAuthLoading() {
 function renderAdminLoginScreen() {
   const isSigningIn = adminAuthStatus === "signing-in";
   document.getElementById("root").innerHTML = `
-    <main class="admin-access-page">
-      <section class="admin-access-card admin-login-card" aria-label="TRRY Admin login">
-        <div class="admin-access-brand"><strong>TRRY</strong><span>ADMIN PORTAL</span></div>
-        <div class="admin-access-heading">
-          <h1>Welcome back</h1>
-          <span>Sign in to manage TRRY operations.</span>
+    <main class="portal-entry">
+      <section class="portal-box" aria-label="TRRY Admin login">
+        <div class="portal-logo"><span>TRRY</span><strong>ADMIN</strong><small>OWNER ACCESS</small></div>
+        <div class="portal-title">
+          <h1>Owner sign in</h1>
+          <span>Manage your TRRY operations.</span>
         </div>
-        <a href="/src/employee.html">Employee PIN</a>
-        <form class="admin-access-form" id="admin-login-form">
+        <form class="portal-fields" id="admin-login-form">
           <label for="admin-login-email">EMAIL</label>
           <input id="admin-login-email" value="${escapeHtml(adminLoginEmail)}" type="email" autocomplete="email" inputmode="email" aria-invalid="${adminLoginError ? "true" : "false"}" ${isSigningIn ? "disabled" : ""} />
           <label for="admin-login-password">PASSWORD</label>
-          <div class="admin-password-field">
+          <div class="portal-password">
             <input id="admin-login-password" value="${escapeHtml(adminLoginPassword)}" type="${adminLoginPasswordVisible ? "text" : "password"}" autocomplete="current-password" aria-invalid="${adminLoginError ? "true" : "false"}" ${isSigningIn ? "disabled" : ""} />
-            <button id="admin-password-toggle" class="admin-password-toggle" type="button" aria-controls="admin-login-password" aria-pressed="${adminLoginPasswordVisible ? "true" : "false"}" ${isSigningIn ? "disabled" : ""}>${adminLoginPasswordVisible ? "HIDE" : "SHOW"}</button>
+            <button id="admin-password-toggle" class="portal-toggle" type="button" aria-controls="admin-login-password" aria-pressed="${adminLoginPasswordVisible ? "true" : "false"}" ${isSigningIn ? "disabled" : ""}>${adminLoginPasswordVisible ? "HIDE" : "SHOW"}</button>
           </div>
           ${getAdminLoginNotice() ? `<p class="admin-access-success" role="status">${escapeHtml(getAdminLoginNotice())}</p>` : ""}
           ${adminLoginError ? `<p class="admin-access-error" role="alert">${escapeHtml(adminLoginError)}</p>` : ""}
+          <button class="portal-reset" data-forgot-password type="button" ${isSigningIn ? "disabled" : ""}>Forgot password?</button>
           <button type="submit" ${isSigningIn ? "disabled" : ""}>${isSigningIn ? "SIGNING IN..." : "SIGN IN"}</button>
         </form>
-        <button class="admin-auth-link" data-forgot-password type="button" ${isSigningIn ? "disabled" : ""}>Forgot Password?</button>
-        <p class="admin-login-note">Authorized staff only.</p>
+
+
       </section>
     </main>
   `;
@@ -1570,7 +1570,6 @@ function renderAdminAccessGate() {
           <h1>TRRY ADMIN ACCESS</h1>
           <span>Internal beta dashboard. Enter access code to continue.</span>
         </div>
-        <a href="/src/employee.html">Employee PIN</a>
         <form class="admin-access-form" id="admin-access-form">
           <label for="admin-access-code">ADMIN ACCESS CODE</label>
           <input
