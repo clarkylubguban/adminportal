@@ -1,3 +1,4 @@
+import { adminCapabilities } from "./adminUsers.js";
 import {
   executeSupabaseRpcWithAuth,
   getCurrentAdminAuthSession,
@@ -49,6 +50,7 @@ async function recentSales(token, first = dayKeys(30)[29], last = manilaDateKey(
 }
 
 async function historyFor(token, first, last) {
+  if (!(await adminCapabilities(token)).pos) throw Error("An active POS manager profile is required.");
   const rows = await executeSupabaseRpcWithAuth("pos_retail_history_v1", {}, token);
   if (!Array.isArray(rows)) throw Error("Invalid retail history");
   // Each RPC row already contains the extended amount, including all units.
@@ -59,6 +61,7 @@ async function historyFor(token, first, last) {
 }
 
 async function collectionsFor(token, first, last) {
+  if (!(await adminCapabilities(token)).pos) throw Error("An active POS manager profile is required.");
   const rows = await executeSupabaseRpcWithAuth("admin_collections_v1", {
     p_start: first, p_end: last,
   }, token);
