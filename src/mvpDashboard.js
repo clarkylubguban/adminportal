@@ -629,7 +629,8 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
     const body = raw || summary || (!walkIn ? message || note : note || message.replace(/^POS [–-].*$/im,"").split("\n").filter(line=>!/^(?:Design|Thread Colou?rs?|Artwork Size|Print Size|Placement|Print Placement|Product|Item|Garment|Notes|Service|Quantity|Needed by|Requested date):/i.test(line)).join("\n").trim());
     const art = key(item.artworkStatus);
     const canView = Boolean(item.artworkUrl) || ["submitted","under_review","approval_required","approved","revision_requested"].includes(art);
-    const artLabel = canView ? artworkApprovalLabel(item) : artworkState(item)==="ART LATER" ? "To follow" : "No file recorded";
+    const intakeArt = walkIn && /^TRY-POS-/.test(item.id) ? [...message.matchAll(/^Artwork — (Artwork link|Send later|Needs layout)(?: · |$)/gm)].map(m=>m[1]) : [];
+    const artLabel = canView ? artworkApprovalLabel(item) : intakeArt.length ? [...new Set(intakeArt)].join(" · ") : artworkState(item)==="ART LATER" ? "To follow" : "No file recorded";
     const method = /per met(er|re)/i.test(item.service || "") ? item.service : service;
     const title = [missing.some(([k])=>k==="qty")?"":quantityDisplay(item),productDesc?itemDisplay(item):"",method].filter((v,i,a)=>v && a.indexOf(v)===i).join(" · ");
     const details = [
@@ -3082,6 +3083,10 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
     const value = String(item.service || "").trim();
     const normalized = value.toLowerCase();
     if (!value || normalized.startsWith("customer-supplied")) return "-";
+    if (/^TRY-POS-/.test(item.id) && value.includes(" + ")) {
+      const methods = value.split(" + ");
+      if (methods.every(x=>["Embroidery","DTF print","Screen print"].includes(x))) return methods.join(" + ");
+    }
     if (normalized.includes("embro")) return "Embroidery";
     if (normalized.includes("screen")) return "Screen Printing";
     if (normalized.includes("dtf")) return "DTF";
