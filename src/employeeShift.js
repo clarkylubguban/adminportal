@@ -129,7 +129,8 @@ export function openShift({rpc,actor,mine,board,access,kiosk=false,focus="",scan
   modal.querySelector("[data-close]").onclick=()=>modal.close();
   modal.showModal();
   if(kiosk)modal.querySelector("[data-close]").textContent="Lock";
-  let data,busy=false,polling=false;
+  let data,busy=false,polling=false,activeTab="attendance";
+  if(kiosk) modal.classList.add("es-mobile");
   if(kiosk){
     const idle=()=>modal.open&&!busy&&!document.hidden&&actor()===user&&!modal.querySelector("dialog[open],details[open],[data-cancel],input:focus,select:focus");
     const timer=setInterval(async()=>{
@@ -155,6 +156,8 @@ export function openShift({rpc,actor,mine,board,access,kiosk=false,focus="",scan
     bindMemos(modal,access,!kiosk);
   }
   function draw(d,confirmOut=false) {
+    if(kiosk&&confirmOut)activeTab="attendance";
+
     const a=d.shift||{}, tasks=d.tasks||[], left=tasks.filter(pending);
     const selection=d.people.find(p=>p.id===d.employee);
     const state=a.out?"Shift ended":a.in?"On shift":"Off shift";
@@ -180,6 +183,51 @@ export function openShift({rpc,actor,mine,board,access,kiosk=false,focus="",scan
       ${tasks.map(t=>`<div class="es-row"><span>${esc(t.title)}</span><small>${esc(t.status.replaceAll("_"," "))}</small></div>`).join("")||"<p>No tasks due today.</p>"}
       ${d.self&&board&&mine?'<a href="/workboard">Assign in Workboard ↗</a>':""}</section>
       ${salary(d)}<button data-refresh>Refresh</button>`;
+    if(kiosk) mobileLayout(d,left,confirmOut);
+  }
+  function mobileLayout(d,left,confirmOut){
+    const today=content.querySelector(".es-today"), tasks=today.nextElementSibling, pay=tasks.nextElementSibling;
+    const records=pay.querySelector("details:last-child");
+    const range=pay.querySelector("[data-range]");
+    const p=d.payroll, days=d.days||[], allTasks=d.tasks||[];
+    const selection=d.people.find(person=>person.id===d.employee);
+    const name=(selection?.name||"Employee").split(/\s+/)[0];
+    const displayDate=new Date(d.today+"T12:00:00+08:00").toLocaleDateString("en-PH",{weekday:"long",month:"long",day:"numeric",timeZone:"Asia/Manila"});
+    modal.querySelector("header b").textContent="TRRY / Employee";
+    const intro=document.createElement("div");intro.className="es-intro";intro.innerHTML=`<p>${esc(displayDate)}</p><h2>Hi, ${esc(name)}!</h2>`;
+    content.prepend(intro);
+    const taskHeading=tasks.querySelector("h3");taskHeading.textContent="Today's tasks · "+left.length+" pending";
+    const taskRows=Array.from(tasks.querySelectorAll(".es-row")).slice(1);
+    taskRows.forEach(row=>row.classList.add("es-task-row"));
+    const dateRange=`${esc(d.start)} to ${esc(d.end)}`;
+    const attendance=document.createElement("div");attendance.className="es-screen";attendance.dataset.screen="attendance";
+    today.before(attendance);attendance.append(today);
+    const quick=document.createElement("section");quick.className="es-quick";
+    quick.innerHTML=`<button data-tab="tasks"><span>Today's tasks</span><strong>${left.length} pending ›</strong></button>${d.canPay&&p?`<button data-tab="salary"><span>${p.confirmed?"Confirmed pay":"Estimated pay after CA"}</span><strong>${money(p.net)} ›</strong><small>${dateRange}</small></button>`:""}`;
+    attendance.append(quick);
+    const history=document.createElement("section");history.innerHTML=`<h3>Attendance history</h3><p>${dateRange}</p>`;
+    if(records)history.append(records);attendance.append(history);
+    if(confirmOut)attendance.append(tasks.cloneNode(true));
+    tasks.dataset.screen="tasks";tasks.classList.add("es-screen");
+    pay.dataset.screen="salary";pay.classList.add("es-screen");pay.querySelector("h3").textContent="Salary";
+    if(range)range.classList.add("es-cutoff");
+    const ca=document.createElement("section");ca.dataset.screen="ca";ca.innerHTML=`<h3>Cash advance</h3>${p&&d.canPay?`<div class="es-highlight"><small>CA ${p.confirmed?"carried forward":"balance after estimated deduction"}</small><h2>${money(p.remaining||0)}</h2></div><div class="es-row"><span>${p.confirmed?"Deducted":"Estimated deduction"}</span><b>${money(p.deduction||0)}</b></div><p>${dateRange}</p>${(p.lines||[]).map(line=>`<div class="es-row"><span>${esc(line.ref)}</span><b>${money(line.amount)}</b></div>`).join("")}<p>Contact your manager to request a cash advance.</p>`:"<p>Cash advance details unavailable.</p>"}`;
+    const kpi=document.createElement("section");kpi.dataset.screen="kpi";
+    const attended=days.filter(a=>a.in), late=attended.filter(a=>Number(a.late)>0).length, done=allTasks.filter(t=>t.status==="DONE").length;
+    kpi.innerHTML=`<h3>My performance</h3><p>${dateRange}</p><div class="es-metrics"><div><span>Recorded days</span><strong>${attended.length}</strong></div><div><span>Late arrivals</span><strong>${late}</strong></div></div><h3>Today's tasks</h3><div class="es-metrics"><div><span>Completed</span><strong>${done}</strong></div><div><span>Pending</span><strong>${left.length}</strong></div></div><p>Based on recorded attendance and current task statuses.</p>`;
+    pay.after(ca,kpi);
+    const nav=document.createElement("nav");nav.className="es-nav";nav.setAttribute("aria-label","Employee sections");
+    const icons={attendance:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',salary:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M21 10h-6v4h6"/>',tasks:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2M9 10h6m-6 4h6m-6 4h4"/>',ca:'<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="3"/>',kpi:'<path d="M4 20V10m8 10V4m8 16v-7"/>'};
+    nav.innerHTML=Object.entries({attendance:"Attendance",salary:"Salary",tasks:"Tasks",ca:"CA",kpi:"KPI"}).map(([id,label])=>`<button data-tab="${id}" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[id]}</svg><span>${label}</span></button>`).join("");
+    content.append(nav);showTab(activeTab);
+  }
+  function showTab(tab){
+    if(!kiosk||!content.querySelector(`[data-screen="${tab}"]`))return;
+    activeTab=tab;
+    content.querySelectorAll("[data-screen]").forEach(el=>{el.hidden=el.dataset.screen!==tab});
+    content.querySelectorAll(".es-nav button").forEach(el=>el.setAttribute("aria-current",el.dataset.tab===tab?"page":"false"));
+    modal.scrollTop=0;
+
   }
   async function load(changes={},review=false) {
     if(busy||actor()!==user) return;
@@ -201,6 +249,8 @@ export function openShift({rpc,actor,mine,board,access,kiosk=false,focus="",scan
   }
   content.onchange=e=>{if(e.target.matches("[data-person]")) load({p_employee:e.target.value})};
   content.onclick=e=>{
+    const tabButton=e.target.closest("[data-tab]");
+    if(kiosk&&tabButton){showTab(tabButton.dataset.tab);return;}
     const b=e.target.dataset;
     if('pos' in b && kiosk && data?.canOpenPos && !busy){
       busy=true;content.inert=true;
@@ -265,3 +315,4 @@ export function openShift({rpc,actor,mine,board,access,kiosk=false,focus="",scan
   load();
   return modal;
 }
+
