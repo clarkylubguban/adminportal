@@ -136,6 +136,17 @@ import {
 } from "./lib/supabaseClient.js";
 
 const mvpDashboard = createMvpDashboard({
+  costing: {
+    actor: () => ["admin","owner"].includes(adminUser?.role) && adminAuthSession?.access_token ? getAdminActorUserId() : "",
+    save: async (item, body) => {
+      const validation = getOpsQuoteValidationMessage(body.action,body);
+      if (validation) throw Error(validation);
+      const {inquiry} = await requestOpsCustomerAction(item.id,body);
+      if (inquiry?.id !== item.id) throw Error("Reload to verify this draft.");
+      opsInquiries = opsInquiries.map(row=>row.id===item.id?{...row,...inquiry}:row);
+      return inquiry;
+    },
+  },
   getAssignmentContext: () => ({
     actorId: getAdminActorUserId(),
     users: assignmentUsers,

@@ -160,6 +160,16 @@ export default async function handler(request, response) {
     }
 
     const now = new Date().toISOString();
+    if (action === "save_quote_draft" && Object.hasOwn(body,"expectedBreakdown")) {
+      if (inquiry.quote_published_at || inquiry.quote_sent_at || inquiry.quote_approved_at ||
+          !["","pending","draft"].includes(inquiry.quote_status || "") ||
+          (inquiry.quote_breakdown || "") !== body.expectedBreakdown ||
+          Number(inquiry.quoted_amount || 0) !== body.expectedAmount ||
+          (inquiry.quote_notes || "") !== (body.quoteNotes || "") ||
+          (inquiry.quote_valid_until || "") !== (body.quoteValidUntil || "")) {
+        return sendJson(response,409,{ok:false,error:"Quote changed. Refresh before editing."});
+      }
+    }
     const updates = buildUpdates(action, body, inquiry, now, adminUser);
 
     if (updates?.error) {

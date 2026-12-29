@@ -1,3 +1,4 @@
+import { placementRecord, openCosting } from "./placementCosting.js";
 import { productionDepositMet, depositCents } from "./shared/nativeOrderStatus.js";
 const INQUIRY_MOBILE_V2_CSS = '\n/* TRRY Inquiries Mobile V2. Existing desktop styling and action hooks remain authoritative. */\n.mvp-inquiries-page .mvp-quote-card-editor{display:none}\n@media (max-width:640px){\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked{width:100vw;max-width:100vw;height:100vh;height:100dvh;max-height:100dvh}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked .mvp-inquiry-locked-header{min-height:0;padding:calc(10px + env(safe-area-inset-top,0px)) 56px 10px 14px;gap:5px}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked .mvp-locked-close{top:calc(5px + env(safe-area-inset-top,0px));right:8px;width:44px;height:44px}\n  .mvp-inquiries-page .mvp-inquiry-number-row h2{font-size:19px;overflow-wrap:anywhere;min-width:0}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked .mvp-inquiry-number-row .mvp-copy{min-height:36px;padding:0 8px}\n  .mvp-inquiries-page .mvp-inquiry-customer{font-size:15px;overflow-wrap:anywhere}\n  .mvp-inquiries-page .mvp-inquiry-meta{gap:4px;flex-wrap:wrap;overflow-wrap:anywhere;font-size:11px}\n  .mvp-inquiries-page .mvp-inquiry-tabs{height:44px;margin:0 12px}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked .mvp-inquiry-tabs button{min-height:44px;font-size:11px;padding:0 1px}\n  .mvp-inquiries-page .mvp-inquiry-tab-panels{min-width:0;padding:10px 12px 14px;overflow-x:hidden;overscroll-behavior:contain}\n  .mvp-inquiries-page .mvp-inquiry-tab-panel,.mvp-inquiries-page .mvp-quotation-create-card,.mvp-inquiries-page .mvp-workflow-panel{min-width:0;max-width:100%;box-sizing:border-box}\n  .mvp-inquiries-page .mvp-quotation-create-grid{grid-template-columns:minmax(0,1fr);gap:10px}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked :is(input,select,textarea):not([type=checkbox]):not([type=radio]){box-sizing:border-box;width:100%;min-width:0;max-width:100%;font-size:16px;min-height:44px}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked input[type=date]{display:block;appearance:none;-webkit-appearance:none;text-align:left}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked input[type=date]::-webkit-date-and-time-value{text-align:left;min-width:0;margin:0}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked input[type=date]::-webkit-datetime-edit{padding:0;min-width:0}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked .mvp-inquiry-action-bar{display:grid;grid-template-columns:minmax(0,1fr);min-height:0;padding:8px 12px calc(8px + env(safe-area-inset-bottom,0px));gap:5px}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked .mvp-inquiry-action-bar .mvp-action-primary{min-height:44px;min-width:0;width:100%;white-space:normal;line-height:1.25;padding:8px 10px}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked .mvp-quotation-create-actions{gap:8px;padding-top:10px}\n  .mvp-inquiries-page .mvp-quotation-create-actions button{min-height:44px;white-space:normal}\n  .mvp-inquiries-page .mvp-quote-card-editor,.mvp-inquiries-page [data-quote-lines]{display:grid;gap:8px}\n  .mvp-inquiries-page .mvp-quote-card-editor[hidden],.mvp-inquiries-page [data-quote-card-mode="on"] [data-quote-raw]{display:none!important}\n  .mvp-inquiries-page .mvp-quote-card{display:grid;gap:8px;border:1px solid var(--trry-border,#dbe0e8);border-radius:8px;padding:10px;background:#fff;min-width:0}\n  .mvp-inquiries-page .mvp-quote-card label{display:grid;gap:4px;min-width:0;font-size:12px}\n  .mvp-inquiries-page .mvp-quote-card input,.mvp-inquiries-page .mvp-quote-card select{border:1px solid #dbe0e8;border-radius:6px;padding:8px;background:white;color:inherit;font-family:inherit}\n  .mvp-inquiries-page .mvp-quote-card-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}\n  .mvp-inquiries-page .mvp-quote-card-row>label:last-child{grid-column:1/-1}\n  .mvp-inquiries-page .mvp-quote-card-top,.mvp-inquiries-page .mvp-quote-card-subtotal{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0}\n  .mvp-inquiries-page .mvp-quote-card-subtotal{padding-top:8px;border-top:1px solid #e7e9ec}\n  .mvp-inquiries-page .mvp-quote-card-editor button{min-height:44px;white-space:normal}\n  .mvp-inquiries-page .mvp-quote-card-remove{min-width:44px;color:var(--trry-text-secondary);border:0;background:transparent}\n  .mvp-inquiries-page .mvp-quote-card-tools{display:flex;gap:6px;flex-wrap:wrap}\n  .mvp-inquiries-page .mvp-quote-card-tools button{flex:1 1 auto}\n  .mvp-inquiries-page .mvp-quote-card-error{font-size:12px;color:var(--trry-destructive,#d92d20);margin:0;overflow-wrap:anywhere}\n  .mvp-inquiries-page .mvp-quotation-head{display:none}\n  .mvp-inquiries-page .mvp-quotation-row{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;overflow-wrap:anywhere;border:1px solid var(--trry-border,#dbe0e8);border-radius:8px;padding:10px;margin:0 0 8px}\n  .mvp-inquiries-page .mvp-quotation-row>div{grid-column:1/-1}\n  .mvp-inquiries-page .mvp-quotation-row>span{min-width:0;text-align:left}\n  .mvp-inquiries-page .mvp-quotation-row>[data-quote-col]::before{content:attr(data-quote-col);display:block;color:var(--trry-text-secondary);font-size:10px;font-weight:500;margin-bottom:4px}\n  .mvp-inquiries-page .mvp-internal-controls{min-width:0;grid-template-columns:minmax(0,1fr)}\n  .mvp-inquiries-page .mvp-internal-controls button,.mvp-inquiries-page .mvp-record-follow button{min-height:44px}\n  .mvp-inquiries-page .mvp-inquiry-followup-disclosure summary{cursor:pointer;min-height:44px;padding:10px 0;font-weight:600}\n  #manualConsent input[type=date]{width:100%;min-width:0;max-width:100%;box-sizing:border-box;appearance:none;-webkit-appearance:none;font-size:16px}\n}\n';
 
@@ -127,7 +128,7 @@ const PRODUCTION_STAGES = [
 const ACTIVE_STAGES = ["printing", "embroidery", "screen_printing", "qc"];
 const FIRST_PRODUCTION_STATIONS = ["printing", "embroidery", "screen_printing"];
 
-export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], loadState: "idle", error: "" }) } = {}) {
+export function createMvpDashboard({ costing, getAssignmentContext = () => ({ users: [], loadState: "idle", error: "" }) } = {}) {
   const state = {
     inquiryId: null,
     orderId: null,
@@ -448,7 +449,9 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
   function moduleEntry(label, count, detail, route) {
     return `<button type="button" class="mvp-module-link" data-mvp-route="${html(route)}"><span><strong>${html(label)}</strong><small>${html(detail)}</small></span><b>${count}</b></button>`;
   }
+  let placements = [];
   return { state, renderOverview, renderInquiries, renderOrders, renderProduction, bind, helpers: { confirmed, productionStage, stageLabel, findOrderByIdentity, matchesOrderIdentity } };
+
   function renderInquiries({ items, notices = "", renderQuote, renderOdoo, renderArtwork, renderIntake }) {
     const inquiries = items.filter((item) => !confirmed(item));
     const stageFilter = query("stage") || state.inquiry.stage;
@@ -464,6 +467,8 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
       return !search || [item.id, item.customer, item.contact, item.service, product(item)].join(" ").toLowerCase().includes(search);
     });
     const selected = inquiries.find((item) => item.id === (state.inquiryId || query("inquiry")));
+    placements = costing?.actor() ? rows.filter(item => quoteStage(item)==="new" && !hasExistingOrder(item) && !item.quoteSentAt)
+      .map(item => placementRecord(item, mobileQuoteRows(item))).filter(Boolean) : [];
     const pageSize = 5;
     const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
     const currentPage = Math.min(Math.max(Number(state.inquiry.page) || 1, 1), pageCount);
@@ -536,7 +541,7 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
     const desktopRows = items.map((item) => {
       const stage = quoteStage(item);
       return row("inquiry", item.id, [
-        `<div class="ir-list-customer">${strong(item.customer || "Unnamed customer")}</div>`,
+        `<div class="ir-list-customer">${strong(item.customer || "Unnamed customer")}${placements.some(r=>r.item.id===item.id)?'<small>Costing &amp; Quotation ↗</small>':""}</div>`,
         `<div class="ir-list-request">${strong(itemDisplay(item))}${inquiryListService(item) ? `<small title="${html(inquiryListService(item))}">${html(inquiryListService(item))}</small>` : ""}</div>`,
         `<strong class="iv3-amount">${html(quoteAmount(item))}</strong>`,
         status(QUOTE_STAGES[stage], stage),
@@ -2664,8 +2669,17 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
       rerender();
     }));
     root.querySelectorAll("[data-mvp-open]").forEach((element) => {
-      const open = () => { state.returnFocus = { type: element.dataset.mvpOpen, id: element.dataset.mvpId }; state[`${element.dataset.mvpOpen}Id`] = element.dataset.mvpId; if (element.dataset.mvpOpen === "order") { state.orderTab = "overview"; state.orderReadinessAction = null; state.orderReadinessError = ""; } if (element.dataset.mvpOpen === "production") state.productionTab = "overview"; if (element.dataset.mvpOpen === "inquiry") { state.inquiryMoreOpen = false; } rerender(); requestAnimationFrame(() => root.querySelector(".mvp-drawer [data-mvp-close]")?.focus()); };
-      element.addEventListener("click", (event) => { if (event.target.closest("[data-mvp-copy],[data-mvp-route]")) return; event.stopPropagation(); open(); });
+      const open = (details=false) => {
+        const at = element.dataset.mvpOpen==="inquiry" ? placements.findIndex(r=>r.item.id===element.dataset.mvpId) : -1;
+        if(!details && at>=0 && costing?.actor()){
+          openCosting(placements, at, costing, id=>{
+            if(id){state.inquiryId=id;state.inquiryMoreOpen=false;}
+            rerender();
+          });
+          return;
+        }
+        state.returnFocus = { type: element.dataset.mvpOpen, id: element.dataset.mvpId }; state[`${element.dataset.mvpOpen}Id`] = element.dataset.mvpId; if (element.dataset.mvpOpen === "order") { state.orderTab = "overview"; state.orderReadinessAction = null; state.orderReadinessError = ""; } if (element.dataset.mvpOpen === "production") state.productionTab = "overview"; if (element.dataset.mvpOpen === "inquiry") { state.inquiryMoreOpen = false; } rerender(); requestAnimationFrame(() => root.querySelector(".mvp-drawer [data-mvp-close]")?.focus()); };
+      element.addEventListener("click", (event) => { if (event.target.closest("[data-mvp-copy],[data-mvp-route]")) return; event.stopPropagation(); open(!!event.target.closest("button,a,select,input")); });
       element.addEventListener("keydown", (event) => { if (event.target===element && ["Enter", " "].includes(event.key)) { event.preventDefault(); open(); } });
     });
     root.querySelectorAll("[data-mvp-close]").forEach((button) => button.addEventListener("click", () => { const restore = state.returnFocus; state.inquiryId = null; state.orderId = null; state.productionId = null; state.returnFocus = null; state.orderReadinessAction = null; state.orderReadinessError = ""; clearQuery(); rerender(); requestAnimationFrame(() => { if (restore) root.querySelector(`[data-mvp-open="${restore.type}"][data-mvp-id="${CSS.escape(restore.id)}"]`)?.focus(); }); }));
