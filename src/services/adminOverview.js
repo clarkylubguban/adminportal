@@ -1,3 +1,4 @@
+import {dailyInsights,shift} from "../retailInsights.js";
 import {
   executeSupabaseRpcWithAuth,
   getCurrentAdminAuthSession,
@@ -23,7 +24,7 @@ async function readPages(table, params, token) {
   }
 }
 
-async function recentSales(token, first = dayKeys(30)[29], last = manilaDateKey(new Date()), costed = false) {
+async function recentSales(token, first = dayKeys(30)[29], last = manilaDateKey(new Date()), costed = false, products = false) {
   const start = first + "T00:00:00+08:00";
   const end = last + "T23:59:59.999999+08:00";
   // Include refunds processed in this window even when the sale predates it.
@@ -31,7 +32,7 @@ async function recentSales(token, first = dayKeys(30)[29], last = manilaDateKey(
   return Promise.all([
     readPages("sales", {
       select: "id,total,status,created_at,completed_at" +
-        (costed ? ",sale_lines(quantity,product_name_snapshot,product_variants(unit_cost))" : ""),
+        (costed ? ",sale_lines(quantity,product_name_snapshot,product_variants(unit_cost))" : products ? ",sale_lines(quantity,product_name_snapshot,line_total)" : ""),
       archived_at: "is.null",
       or: `(and(completed_at.gte.${start},completed_at.lte.${end}),and(completed_at.is.null,created_at.gte.${start},created_at.lte.${end}))`,
       order: "completed_at.desc.nullslast,id.desc",
@@ -95,14 +96,18 @@ export async function getOverviewMonth(month) {
   const last = keys.at(-1);
   const token = (await getCurrentAdminAuthSession())?.access_token;
   if (!token) throw Error("Missing session");
+  const start=month==="2026-12"?first:shift(first,-7);
   const [[sales, refunds], history, collections] = await Promise.all([
-    recentSales(token, first, last), historyFor(token, first, last),
+    recentSales(token, start, last, false, true), historyFor(token, start, last),
     collectionsFor(token, first, last).catch(() => null),
   ]);
   const completed = sales.filter(s => key(s.status) === "completed");
-  const retail = sumSalesByDate(salesEvents(completed, refunds).concat(history));
+  const events=salesEvents(completed,refunds).concat(history);
+  const retail=sumSalesByDate(events);
+  const range=start===first?keys:[...Array.from({length:7},(_,i)=>shift(start,i)),...keys];
+  const insights=dailyInsights(range,events);
   return {
-    rows: keys.map(d => ({day:d.slice(5).replace("-","/"), value:retail.get(d)?.total ?? 0})),
+    rows: keys.map(d => ({insight:insights.get(d),day:d.slice(5).replace("-","/"), value:retail.get(d)?.total ?? 0})),
     summary: periodSummary(keys, retail, true, collections),
   };
 }
