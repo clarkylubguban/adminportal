@@ -2887,8 +2887,23 @@ export function createMvpDashboard({ costing, getAssignmentContext = () => ({ us
     }));
     root.querySelectorAll("[data-payment-preset]").forEach(button => button.addEventListener("click", () => {
       const input = button.closest("[data-mvp-payment-confirmation]")?.querySelector('[data-mvp-payment-field="amountReceived"]');
-      if (input && !input.disabled) input.value = button.dataset.paymentPreset;
+      if (input && !input.disabled) {
+        input.value = button.dataset.paymentPreset;
+        input.dispatchEvent(new Event("input", {bubbles:true}));
+      }
     }));
+    root.querySelectorAll('[data-mvp-payment-field="amountReceived"]').forEach(input => {
+      const updateLabel = () => {
+        const button = input.closest("[data-mvp-payment-confirmation]")?.querySelector("[data-mvp-confirm-payment]");
+        if (!button || input.disabled) return;
+        const amount = Number(input.value);
+        const valid = input.value !== "" && Number.isFinite(amount) && amount > 0 && amount <= Number(input.max) && input.validity.valid;
+        button.disabled = !valid;
+        button.textContent = valid ? `CONFIRM ₱${amount.toLocaleString("en-US", {minimumFractionDigits:2,maximumFractionDigits:2})} PAYMENT` : "ENTER VALID PAYMENT AMOUNT";
+      };
+      input.addEventListener("input", updateLabel);
+      updateLabel();
+    });
     root.querySelectorAll("[data-mvp-confirm-payment]").forEach((button) => button.addEventListener("click", async () => {
       if (button.disabled) return;
       const id = button.dataset.mvpConfirmPayment;
@@ -3220,7 +3235,7 @@ export function createMvpDashboard({ costing, getAssignmentContext = () => ({ us
   function paymentTypeLabel(value) { const text = key(value); if (text === "down_payment") return "Down Payment"; if (text === "full") return "Full Payment"; if (text === "shop") return "Pay at Shop"; return "Not selected"; }
   function paymentMethodLabel(value) { const text = key(value); if (text === "online") return "Pay Online"; if (text === "cash") return "Cash at Shop"; if (text === "gcash") return "GCash"; if (text === "bank_transfer") return "Bank Transfer"; if (text === "card") return "Card"; if (text === "other") return "Other"; return "Not selected"; }
   function amount(value) { const number = Number(value); return Number.isFinite(number) && number > 0 ? number : 0; }
-  function messageValue(message, labels) { for (const label of labels) { const match = String(message || "").match(new RegExp(`^${label}:\\s*(.+)$`, "im")); if (match?.[1]?.trim()) return match[1].trim(); } return ""; }
+  function messageValue(message, labels) { for (const label of labels) { const match = String(message || "").match(new RegExp(`^${label}\\s*(?::|—|–)\\s*(.+)$`, "im")); if (match?.[1]?.trim()) return match[1].trim(); } return ""; }
   function customerNotes(item) {
     const direct = String(item.notes || item.customerNotes || "").trim();
     if (direct) return direct;
