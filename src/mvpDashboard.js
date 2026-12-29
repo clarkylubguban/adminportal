@@ -451,6 +451,7 @@ export function createMvpDashboard({ costing, getAssignmentContext = () => ({ us
     return `<button type="button" class="mvp-module-link" data-mvp-route="${html(route)}"><span><strong>${html(label)}</strong><small>${html(detail)}</small></span><b>${count}</b></button>`;
   }
   let placements = [];
+  let currentJobSlip=null;
   return { state, renderOverview, renderInquiries, renderOrders, renderProduction, bind, helpers: { confirmed, productionStage, stageLabel, findOrderByIdentity, matchesOrderIdentity } };
 
   function renderInquiries({ items, notices = "", renderQuote, renderOdoo, renderArtwork, renderIntake }) {
@@ -1801,11 +1802,10 @@ export function createMvpDashboard({ costing, getAssignmentContext = () => ({ us
     const date = new Date(`${item.dueDate}T00:00:00`);
     return Number.isNaN(date.getTime()) ? "NO DATE" : date.toLocaleDateString("en-US", { month: "short", day: "numeric" }).toUpperCase();
   }
-  let currentJobSlip=null;
   function productionSlipActions(item){
     const inquiryRef=sourceInquiryReference(item);
     if(!/^TRY-POS-/.test(inquiryRef))return '';
-    currentJobSlip=buildProductionSlip(item,{released:releasedNativeOrder(item),gateClear:productionGate(item).length===0,ref:jobReference(item),inquiryRef,assigned:assigned(item)});
+    currentJobSlip=buildProductionSlip(item,{released:releasedNativeOrder(item),gateClear:productionGate(item).length===0&&paymentSatisfiesProductionGate(item),ref:jobReference(item),inquiryRef,assigned:assigned(item)});
     return currentJobSlip?`<button class="mvp-secondary-action" type="button" data-mvp-thermal-job>Print Job Sheet / PDF</button>`:`<small>Job sheet unavailable: verify released order and complete approved placement specifications.</small>`;
   }
   function renderProduction({ items, notices = "", schemaNotice = "" }) {
