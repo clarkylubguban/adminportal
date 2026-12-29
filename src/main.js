@@ -637,6 +637,17 @@ let assignmentLoadState = "idle";
 let assignmentLoadError = "";
 let myTasks = [];
 let taskWriteEpoch=0;
+let approvalRead;
+function refreshApprovalCount(queue) {
+  const actor=getAdminActorUserId();
+  if (approvalRead?.actor===actor) return;
+  const job={actor};
+  approvalRead=job;
+  queue("count",{}).then(n=>{
+    if(actor===getAdminActorUserId())document.querySelectorAll(".approval-count").forEach(el=>el.textContent=n||"");
+  }).catch(()=>{}).finally(()=>{if(approvalRead===job)approvalRead=null});
+}
+
 let jobFeed={},jobWarning="",taskRead=0,taskActor="",onTaskPage=false;
 const productionRpc=(p={})=>advanceRpc("my_production_v1",{p},adminAuthSession?.access_token);
 
@@ -964,15 +975,18 @@ function render() {
   if(!keptExpenses && currentRoute==="Employees" && canManageWorkboardTasks()){
     mountEmployeeTeam(document.getElementById("employee-team"),{
       actor:getAdminActorUserId, role:adminUser.role, session:()=>adminAuthSession,
-      canAssign:canViewWorkboardRoute(),
+      canAssign:!adminUser.isTest && canViewWorkboardRoute(),
       rpc:(name,p)=>advanceRpc(name,{p},adminAuthSession?.access_token)
     });
   }
   resetSettingsMobileNavPosition(currentRoute);
-  if(canViewExpenses()){
+  if(canViewExpenses() && adminUser.posManager){
     const queue=(op,p)=>advanceRpc("pos_approvals_v1",{op,p},adminAuthSession?.access_token);
     if(currentRoute==="Approval Center")approvals(document.querySelector("#cash-advance"),queue);
-    else if(document.querySelector(".approval-count"))queue("count",{}).then(n=>document.querySelectorAll(".approval-count").forEach(el=>el.textContent=n||"")).catch(()=>{});
+    else if(document.querySelector(".approval-count"))refreshApprovalCount(queue);
+  } else if (currentRoute==="Approval Center" && canViewExpenses()) {
+    const panel=document.querySelector("#cash-advance");
+    if(panel)panel.textContent="Approval Center requires an active POS manager profile.";
   }
   if(currentRoute==="Online Orders" && canViewOnlineOrders()) mountOnlineOrders(document.getElementById("online-orders"), async (p) => {
     const session = await getFreshCatalogAuthSession({});
@@ -1944,6 +1958,7 @@ function createLocalTaskQaUser() {
   };
 }
 function isTaskFeatureUiEnabled() {
+  if (adminUser?.isTest) return false;
   const value = String(window.TRRY_ADMIN_ENV?.VITE_ENABLE_TASK_DOMAIN ?? window.TRRY_ADMIN_ENV?.VITE_TASK_DOMAIN_ENABLED ?? "false").trim().toLowerCase();
   return ["1", "true", "yes", "on"].includes(value) && (isSupabaseReady() || isLocalTaskQaMode());
 }
