@@ -70,8 +70,9 @@ a{color:inherit;font-weight:600}#profit .row b{flex-shrink:0}
 
 function chart(el,month,current,rows,total,goal,selected) {
   const a=rows.map(r=>r.value);
-  const high=Math.max(goal||0,...a);
-  const low=Math.min(0,...a),span=Math.max(1,high-low);
+  const averages=rows.map(r=>r.insight.avg).filter(Number.isFinite);
+  const high=Math.max(goal||0,...a,...averages);
+  const low=Math.min(0,...a,...averages),span=Math.max(1,high-low);
   const magnitude=10**Math.floor(Math.log10(span/4));
   const step=Math.max(1,Math.ceil(span/4/magnitude)*magnitude);
   const min=Math.floor(low/step)*step;
@@ -212,9 +213,7 @@ export async function mountOwner(host,snapshot){
   input.onchange=()=>{if(!input.value)input.value=current;void draw(input.value)};
   void draw(current);
   const budget=await overviewBudget(current+"-01").catch(()=>null);
-  if(!budget){
-    el('gap').textContent='Budget and profit unavailable. Check access or reload.';return;
-  }
+  
   const setGoal=(n,temporary)=>{
     daily=n>0?Number(n):null;
     if(active?.month===current)repaint(+el("pick").value);
@@ -225,10 +224,14 @@ export async function mountOwner(host,snapshot){
     el('gap').innerHTML=net==null?"Retail sales unavailable.":!n?"Set a retail goal for this view.":`<b>${diff===0?"Goal reached":fmt(Math.abs(diff))+(diff>0?" above goal":" to go")}</b> · ${fmt(n)} ${temporary?"temporary":"budget"} target`;
     el("fill").style.width=(n?Math.max(0,Math.min(100,net*100/n)):0)+"%";
   };
-  setGoal(budget.target?.cashDaily,false);
+  setGoal(budget?.target?.cashDaily,false);
   el("edit").hidden=false;
   el('edit').onclick=()=>el('target').showModal();el('cancel').onclick=()=>el('target').close();
   el('form').onsubmit=e=>{e.preventDefault();setGoal(+el("goal").value,true);el("target").close()};
+  if(!budget){
+    el('gap').textContent='Budget unavailable. Set a temporary goal or reload.';
+    return;
+  }
   const profit=await getPosProfit().catch(()=>null);
   renderProfit(el,profit,budget,current);
 }

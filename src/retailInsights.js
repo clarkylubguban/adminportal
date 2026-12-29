@@ -12,7 +12,7 @@ const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[
 // History has no receipt IDs or times. Keep it in net sales only.
 export function dailyInsights(keys,events,now=new Date()){
  const today=local(now).slice(0,10), days=new Map();
- for(const d of keys)days.set(d,{d,net:0,gross:0,n:0,refund:0,matched:0,count:0,products:new Map(),history:[],batch:false});
+ for(const d of keys)days.set(d,{d,net:0,gross:0,n:0,refund:0,matched:0,count:0,early:0,earlyCount:0,products:new Map(),history:[],batch:false});
  const cutoff=Math.min(64800000,Date.parse(local(now))-Date.parse(today+'T00:00:00Z'));
  for(const e of events){
    const stamp=e.historical?null:local(e.completed_at||e.created_at);
@@ -24,8 +24,9 @@ export function dailyInsights(keys,events,now=new Date()){
    if(e.isRefund){row.refund-=value;continue}
    if(row.d==='2026-12-24'&&value===19172)row.batch=true;
    row.n++;row.gross+=value;
-   if(ms>=36000000 && ms<=(row.d===today||row.d===shift(today,-7)?cutoff:64800000)){
+   if(ms>=36000000 && ms<=64800000){
      row.matched+=value;row.count++;
+     if(ms<=cutoff){row.early+=value;row.earlyCount++;}
    }
    for(const item of e.sale_lines||[]){
      const name=item.product_name_snapshot||'Unnamed item';
@@ -40,10 +41,13 @@ export function dailyInsights(keys,events,now=new Date()){
    if(week.every(Boolean)){
      const net=sum(week.map(a=>a.net));
      r.avg=net/7;r.range=short(week[0].d)+' – '+short(last);
-     r.peak=week.reduce((a,b)=>a.net>b.net?a:b);
+     const peak=week.reduce((a,b)=>a.net>b.net?a:b);
+     r.peak={d:peak.d,net:peak.net};
      r.rest=(net-r.peak.net)/6;
    }
-   const prev=days.get(shift(r.d,-7));
+   const prior=days.get(shift(r.d,-7));
+   const prev=prior&&r.partial?{d:prior.d,batch:prior.batch,matched:prior.early,count:prior.earlyCount}:prior;
+   if(r.partial){r.matched=r.early;r.count=r.earlyCount;}
    r.basket=!r.batch&&r.n?r.gross/r.n:null;
    if(prev&&!prev.batch&&!r.batch&&prev.count&&prev.matched>0&&r.n){
      r.prev=prev;r.growth=delta(r.matched,prev.matched);
@@ -70,7 +74,8 @@ export function renderInsights(el,r,total,goal){
    action='Use units sold to plan stock. Receipt count is unreliable for this date.';
  }else if(r.prev){
    insight=r.hours+' vs '+short(r.prev.d)+' · Receipts '+pct(r.volume)+' · Average purchase '+pct(r.spend)+'.';
-   if(r.volume<0&&r.spend<0)action='Check foot traffic and missing sizes before changing prices.';
+   if(!r.count)action='Verify opening hours and POS activity before comparing sales.';
+   else if(r.volume<0&&r.spend<0)action='Check foot traffic and missing sizes before changing prices.';
    else if(r.volume<0)action='Check traffic during the same hours and feature a best seller.';
    else if(r.spend<0)action='Suggest one matching item at checkout and track basket size.';
    else if(products.length)action='Check sizes for '+products.slice(0,2).map(p=>p.name).join(' and ')+'. Refill low sizes first.';
