@@ -481,6 +481,9 @@ function getQuoteValidationError(action, body, inquiry) {
     return "enter a valid amount due";
   }
 
+  const structuredError = validatePlacementQuoteTotals(body, inquiry, quotedAmount, amountDue);
+  if (structuredError) return structuredError;
+
   if (String(body.quoteValidUntil || "").trim() && !quoteValidUntil) {
     return "enter a valid quote validity date";
   }
@@ -490,6 +493,37 @@ function getQuoteValidationError(action, body, inquiry) {
   }
 
 
+  return "";
+}
+
+// Guided costing emits four columns. Keep legacy free-form/three-column quotes
+// supported, but do not let a saved itemized quote silently diverge from its total.
+function validatePlacementQuoteTotals(body, inquiry, quotedAmount, amountDue) {
+  const text = String(body.quoteBreakdown || "").trim();
+  const looksItemized = value => /\|\s*PHP\s+[^\r\n|]+\|\s*PHP\s+/i.test(String(value || ""));
+  if (!looksItemized(text) && !looksItemized(inquiry.quote_breakdown)) return "";
+  const error = "Quotation breakdown and total do not match. Review itemized prices before saving or sending.";
+  const amountToCents = value => {
+    if (!Number.isFinite(value)) return NaN;
+    const cents = Math.round(value * 100);
+    return Number.isSafeInteger(cents) && Math.abs(value * 100 - cents) < 0.00001 ? cents : NaN;
+  };
+  const quotedCents = amountToCents(quotedAmount);
+  const dueCents = amountToCents(amountDue);
+  let sum = 0;
+  for (const line of text.split(/\r?\n/)) {
+    const match = line.match(/^([^|]+)\|\s*(\d+)\s+(?:pcs?|service)\s*\|\s*PHP\s+(\d+(?:\.\d{1,2})?)\s*\|\s*PHP\s+(\d+(?:\.\d{1,2})?)\s*$/i);
+    if (!match || !match[1].trim()) return error;
+    const qty = Number(match[2]);
+    const unit = amountToCents(Number(match[3]));
+    const lineTotal = amountToCents(Number(match[4]));
+    if (!Number.isSafeInteger(qty) || qty <= 0 || !Number.isSafeInteger(unit) ||
+        !Number.isSafeInteger(lineTotal) || !Number.isSafeInteger(qty * unit) ||
+        lineTotal !== qty * unit) return error;
+    sum += lineTotal;
+    if (!Number.isSafeInteger(sum)) return error;
+  }
+  if (text.length > 5000 || !Number.isSafeInteger(quotedCents) || quotedCents !== sum || dueCents !== sum) return error;
   return "";
 }
 
@@ -711,7 +745,9 @@ function numberOrNull(value) {
 
 function cleanDate(value) {
   const text = cleanText(value, 20);
-  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return null;
+  const date = new Date(text + "T00:00:00Z");
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === text ? text : null;
 }
 
 function cleanText(value, maxLength) {
