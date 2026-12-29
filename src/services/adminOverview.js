@@ -62,6 +62,10 @@ async function historyFor(token, first, last) {
 
 async function collectionsFor(token, first, last) {
   if (!(await adminCapabilities(token)).pos) throw Error("An active POS manager profile is required.");
+  // Inquiries lack branch IDs. The collections RPC requires one branch,
+  // including inactive branches. Never substitute zero for unknown totals.
+  const scope = await readSupabaseTableWithAuth("branches", {select:"id",limit:"2"}, token);
+  if (scope.length !== 1) return null;
   const rows = await executeSupabaseRpcWithAuth("admin_collections_v1", {
     p_start: first, p_end: last,
   }, token);
