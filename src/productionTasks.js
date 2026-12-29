@@ -21,7 +21,7 @@ function controls(j) {
     (j.status==="IN_PROGRESS"&&j.qty>0?button("request","Hand Over"):"");
 }
 export function jobCard(j) {
-  const progress=j.qty>0&&j.status!=="DONE"? (j.qty-j.pieces)+" pcs left":"";
+  const progress=j.qty>0&&j.status==="IN_PROGRESS"? (j.qty-j.pieces)+" pcs left":"";
   const history=(j.history||[]).map(h=>`<p>${esc(h.from)} → ${esc(h.to)} · ${h.pieces} pcs · ${esc(h.decision||"Pending")} · ${esc(new Date(h.decided||h.at).toLocaleString("en-PH",{timeZone:"Asia/Manila"}))}</p>`).join("");
   return `<article class="my-task-card"><div class="my-task-card-main">
   <small>${j.incoming?"Incoming job":j.pending?"Waiting for acceptance":"Production"} · ${esc(j.status.replaceAll("_"," "))}</small>
