@@ -1656,7 +1656,7 @@ export function createMvpDashboard({ costing, getAssignmentContext = () => ({ us
     return productionDepositMet(item);
   }
   function isReleasedToProduction(item) {
-    if (!confirmed(item) || !hasNativeOrderAuthority(item)) return false;
+    if (!confirmed(item) || !hasNativeOrderAuthority(item) || !String(item.sourceInquiryId || "").trim()) return false;
     const status = key(item.status);
     if (["lost", "cancelled", "canceled"].includes(status)) return false;
     if (releasedNativeOrder(item)) return true;
