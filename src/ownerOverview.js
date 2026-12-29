@@ -1,3 +1,4 @@
+import {renderInsights} from "./retailInsights.js";
 import {getOverviewMonth,getPosProfit} from "./services/adminOverview.js";
 import {overviewBudget} from "./opexPanel.js";
 
@@ -52,22 +53,30 @@ a{color:inherit;font-weight:600}#profit .row b{flex-shrink:0}
 #plot small,.axis{white-space:nowrap}#costs .row{overflow-wrap:anywhere}#plot button{display:flex;justify-content:center}#monthInput{max-width:175px;font-size:14px}
 #plot button:focus-visible{z-index:1}
 @container(max-width:620px){main{padding-top:1px}.profit summary span:first-child{grid-column:1/-1}.profit summary b{grid-row:1;justify-self:end}.profit summary span:first-child{padding-right:75px;grid-row:1}}
+.graph{container-type:inline-size}#metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-radius:12px;overflow:hidden;margin:15px 0 10px;font:600 13px/1.5 "Inter Labels",sans-serif}
+#metrics>div{padding:12px 9px;background:#f6f8f7;overflow-wrap:anywhere}#metrics>div:first-child{background:#e8fbc1}#metrics b{display:block;font-size:clamp(17px,3cqw,25px);letter-spacing:-.6px}#metrics small,#legend{font-size:11px;font-weight:500}.positive{color:#08765d}.negative{color:#a74821}#goalLabel{color:#93570a}
+#brief:not([hidden]){display:flex;align-items:center;gap:12px;justify-content:space-between;border-radius:12px;background:#f3f6f3;padding:14px;font-size:13px}#showInsights{background:#17231e;color:white;white-space:nowrap;font-size:13px}#signal{margin:3px 0}#insights{width:min(550px,94vw);overflow-wrap:anywhere}#closeInsights{float:right;font-size:13px}#breakdown h2{margin-bottom:18px}#breakdown .row b{text-align:right;font-size:14px}#breakdown p{color:var(--muted);font-size:12px}#breakdown summary{cursor:pointer}#monthInput{width:auto;margin:0;font-size:14px}#pick{font-size:14px}
+@container(max-width:645px){#metrics{grid-template-columns:1fr 1fr}#metrics>div{padding:8px 12px}#metrics>div:first-child{grid-column:span 2}#metrics b{font-size:21px}#brief:not([hidden]){flex-direction:column;align-items:stretch}#monthInput{max-width:158px}}
 </style><main><div class=flex><h1>Overview</h1><div id=tools><small id=stamp></small><a class=ov2-open-pos href="https://trry-pos.vercel.app" target="_blank" rel="noreferrer">Open POS</a></div></div>
 <div class=top>
 <section class=sale><div class=flex><h2>Today's sales</h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 8h18l-2-5H5L3 8Zm1 0v3q2 4 5 0 3 4 6 0 3 4 5 0V8M5 13v8h14v-8M10 21v-5h4v5"/></svg></div><strong class=amount id=today></strong><div id=separate></div></section>
 <section><div class=flex><h2>Daily target</h2><button id=edit>Set target</button></div><div id=gap aria-live=polite>Checking target…</div><div id=progress><div id=fill></div></div></section></div>
-<details class="profit" id="profit" hidden></details><div class=bottom><section class=graph><div class=flex><div><h2>Daily retail sales</h2><small>Net sales · Philippine time</small></div><input type=month id=monthInput min="2026-12" aria-label="Sales month"><select id=pick aria-label="Select date"></select></div><div id=plot></div><div class="flex summary"><div><small id=dayLabel></small><br><b id=value></b></div><div style="text-align:right"><small>Month total</small><br><b id=month></b></div></div><small class=foot></small></section>
+<details class="profit" id="profit" hidden></details><div class=bottom><section class=graph><div class=flex><div><h2>Daily retail sales</h2><small>Net sales · Philippine time</small></div><input type=month id=monthInput min="2026-12" aria-label="Sales month"><select id=pick aria-label="Select date"></select></div><div id=metrics></div><div id=legend hidden>● Net sales　<span class=positive>━ 7-day average</span>　<span id=goalLabel></span></div><div id=plot></div>
+<div id=brief hidden><div><b>✦ Smart Insight</b><div id=signal></div><b>Recommendation </b><span id=advice></span></div><button id=showInsights>View Insights →</button></div>
+<dialog id=insights aria-label="Sales insights"><button id=closeInsights>Close ×</button><div id=breakdown></div></dialog><small class=foot></small></section>
 <aside><section><h2>Needs attention</h2><div id=attention></div></section><section><h2>Operations</h2><div id=ops></div></section></aside></div></main>
 <dialog id=target><form id=form><h2>Daily retail target</h2><label>Goal in pesos<input id=goal  type=number required min=1 max=99999999 step=1 inputmode=numeric></label><small>For this view only. Reload to restore the budget target.</small><div class=flex><button type=button id=cancel>Cancel</button><button id=apply>Apply</button></div></form></dialog>
 <dialog id=costs aria-label="Review missing costs"></dialog>`;
 
-function chart(el,month,current,rows,total) {
+function chart(el,month,current,rows,total,goal,selected) {
   const a=rows.map(r=>r.value);
-  const low=Math.min(0,...a),span=Math.max(1,Math.max(...a)-low);
+  const averages=rows.map(r=>r.insight.avg).filter(Number.isFinite);
+  const high=Math.max(goal||0,...a,...averages);
+  const low=Math.min(0,...a,...averages),span=Math.max(1,high-low);
   const magnitude=10**Math.floor(Math.log10(span/4));
   const step=Math.max(1,Math.ceil(span/4/magnitude)*magnitude);
   const min=Math.floor(low/step)*step;
-  const ticks=Math.max(4,Math.ceil((Math.max(0,...a)-min)/step));
+  const ticks=Math.max(4,Math.ceil((Math.max(0,high)-min)/step));
   const x=i=>a.length===1?50:100*i/(a.length-1);
   const y=v=>100*(v-min)/(ticks*step);
   const pts=a.map((v,i)=>x(i)+','+(100-y(v)));
@@ -75,10 +84,15 @@ function chart(el,month,current,rows,total) {
   const partial=current===month;
   const solid=partial?pts.slice(0,-1):pts;
   const plot=el("plot"),pick=el("pick");
+  el('brief').hidden=el('legend').hidden=false;
+  el('goalLabel').textContent=goal?'┄ Target '+fmt(goal):'';
+  const trend=rows.flatMap(({insight:r},i)=>r.avg!=null&&!r.partial?[x(i)+','+(100-y(r.avg))]:[]);
   plot.innerHTML=`<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
     <defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#b9fb40" stop-opacity=".32"/><stop offset="1" stop-color="#b9fb40" stop-opacity=".02"/></linearGradient></defs>
     ${Array.from({length:ticks+1},(_,i)=>`<path d="M0 ${100*i/ticks}H100" stroke="#e3e6e9" vector-effect="non-scaling-stroke"/>`).join("")}
     <polygon fill="url(#fade)" points="0,100 ${pts.join(' ')} 100,100"/>
+    <polyline points="${trend.join(' ')}" stroke="#08765d" stroke-width="2" vector-effect="non-scaling-stroke" fill="none"/>
+    ${goal?'<path stroke="#c78326" stroke-dasharray="6 5" vector-effect="non-scaling-stroke" d="M0 '+(100-y(goal))+'H100"/>':''}
     <polyline fill="none" stroke="#1b2129" vector-effect="non-scaling-stroke" stroke-width="2.5" points="${solid.join(' ')}"/>
     ${partial?`<polyline fill="none" stroke="#1b2129" stroke-dasharray="4 4" vector-effect="non-scaling-stroke" stroke-width="2" points="${pts.slice(-2).join(' ')}"/>`:""}</svg>`;
   for(let i=0;i<=ticks;i++){
@@ -88,8 +102,7 @@ function chart(el,month,current,rows,total) {
   }
   const select=i=>{
     pick.value=i;
-    el('dayLabel').textContent=label+" "+(i+1)+(partial&&i===a.length-1?" · so far":"");
-    el('value').textContent=fmt(a[i]);
+    renderInsights(el,rows[i].insight,total,goal);
     plot.querySelectorAll('button').forEach((b,j)=>b.setAttribute("aria-pressed",String(i===j)));
   };
   pick.replaceChildren();
@@ -103,7 +116,7 @@ function chart(el,month,current,rows,total) {
     b.innerHTML=`<i style="bottom:${y(v)}%"></i>${tick?`<small>${i+1}</small>`:""}`;
     b.onclick=()=>select(i);plot.append(b);
   });
-  pick.onchange=()=>select(+pick.value);select(a.length-1);el('month').textContent=fmt(total);
+  pick.onchange=()=>select(+pick.value);select(selected??(a.length-1));
 }
 
 function renderProfit(el,p,budget,month) {
@@ -178,25 +191,32 @@ export async function mountOwner(host,snapshot){
     input.disabled=true;el("pick").disabled=true;return;
   }
   input.max=input.value=current;
-  let revision=0;
+  let revision=0,active=null,daily=null;
+  el("showInsights").onclick=()=>el("insights").showModal();
+  el("closeInsights").onclick=()=>el("insights").close();
+  function repaint(index){
+    if(active)chart(el,active.month,current,active.rows,active.summary.net,active.month===current?daily:active.goal,index);
+  }
   async function draw(month){
     const request=++revision;
+    active=null;el("insights").close();el("brief").hidden=el("legend").hidden=true;
+    el("metrics").replaceChildren();el("breakdown").replaceChildren();
     foot.textContent="Loading sales…";el("plot").replaceChildren();el("pick").replaceChildren();
-    for(const id of ["dayLabel","value","month"])el(id).textContent="—";
+
     try{
-      const result=await getOverviewMonth(month);
+      const [result,prior]=await Promise.all([getOverviewMonth(month),month===current?null:overviewBudget(month+"-01").catch(()=>null)]);
       if(request!==revision)return;
-      chart(el,month,current,result.rows,result.summary.net);
-      foot.textContent=month===current?"Today’s sales are partial.":"Profit and target stay on the current month.";
+      active={...result,month,goal:prior?.target?.cashDaily||null};repaint();
+      foot.textContent=month===current?"Today’s sales are partial.":"Top cards and profit stay on the current month.";
     }catch{if(request===revision)foot.textContent="Month unavailable. Select another month or reload."}
   }
   input.onchange=()=>{if(!input.value)input.value=current;void draw(input.value)};
   void draw(current);
   const budget=await overviewBudget(current+"-01").catch(()=>null);
-  if(!budget){
-    el('gap').textContent='Budget and profit unavailable. Check access or reload.';return;
-  }
+  
   const setGoal=(n,temporary)=>{
+    daily=n>0?Number(n):null;
+    if(active?.month===current)repaint(+el("pick").value);
     el('goal').value=n||"";
     el('edit').textContent=n?"Edit target":"Set target";
     const diff=net-n;
@@ -204,10 +224,14 @@ export async function mountOwner(host,snapshot){
     el('gap').innerHTML=net==null?"Retail sales unavailable.":!n?"Set a retail goal for this view.":`<b>${diff===0?"Goal reached":fmt(Math.abs(diff))+(diff>0?" above goal":" to go")}</b> · ${fmt(n)} ${temporary?"temporary":"budget"} target`;
     el("fill").style.width=(n?Math.max(0,Math.min(100,net*100/n)):0)+"%";
   };
-  setGoal(budget.target?.cashDaily,false);
+  setGoal(budget?.target?.cashDaily,false);
   el("edit").hidden=false;
   el('edit').onclick=()=>el('target').showModal();el('cancel').onclick=()=>el('target').close();
   el('form').onsubmit=e=>{e.preventDefault();setGoal(+el("goal").value,true);el("target").close()};
+  if(!budget){
+    el('gap').textContent='Budget unavailable. Set a temporary goal or reload.';
+    return;
+  }
   const profit=await getPosProfit().catch(()=>null);
   renderProfit(el,profit,budget,current);
 }

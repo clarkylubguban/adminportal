@@ -66,7 +66,7 @@ async function readAdminUserRows(session) {
       return {};
     }),
   ]);
-  return rows.map(row => ({ ...row, can_create_catalog_product: caps.catalogCreate === true, posManager: caps.pos === true }));
+  return rows.map(row => ({ ...row, can_create_catalog_product: caps.catalogCreate === true, posManager: caps.pos === true && row.is_test !== true }));
 }
 
 function normalizeRole(role) {
