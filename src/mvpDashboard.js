@@ -2424,8 +2424,11 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
   }
 
   function productionInProgressFooter(item, activeTab, next, fieldsReady, gate) {
-    const actor = getAssignmentContext().actorId;
-    const transfer = hasNativeOrderAuthority(item) && actor && item.assignedUserId === actor ? `<button class="mvp-secondary-action" type="button" data-job-op="request" data-job-ref="${html(item.id)}">Hand Over</button>` : "";
+    const context = getAssignmentContext();
+    const actor = context.actorId;
+    const assigned = context.assignedProductionJob?.(item.id);
+    // Recheck ownership, pending state and quantity in the RPC on every click.
+    const transfer = actor && (assigned || (hasNativeOrderAuthority(item) && item.assignedUserId === actor)) ? `<button class="mvp-secondary-action" type="button" data-job-op="request" data-job-ref="${html(item.id)}">Hand Over</button>` : "";
     if (activeTab === "assignment") return `<button class="mvp-primary-action" type="button" data-mvp-save-production="${html(item.id)}" ${!fieldsReady ? "disabled" : ""}>Save Note</button>${transfer}`;
     if (["fulfillment", "history"].includes(activeTab)) return `<button class="mvp-primary-action" type="button" data-mvp-route="/orders?order=${encodeURIComponent(orderReference(item))}">VIEW ORDER</button>${transfer}`;
     const disabled = !fieldsReady || gate.length || next !== "qc";
