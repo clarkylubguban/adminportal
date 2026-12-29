@@ -4874,6 +4874,9 @@ async function requestOpsCustomerAction(inquiryId, body) {
   const payload = await response.json().catch(() => ({}));
 
   if (!response.ok || !payload?.ok) {
+    if (["read_placement_costing","save_placement_costing"].includes(body.action) && [400,403,409].includes(response.status) && typeof payload.error==="string") {
+      throw new Error(payload.error);
+    }
     throw new Error(getOpsCustomerActionError(response.status, payload?.error));
   }
 
