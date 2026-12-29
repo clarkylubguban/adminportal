@@ -1,5 +1,22 @@
 import { depositCents } from './shared/nativeOrderStatus.js';
-const spots=['Left chest','Right chest','Center chest','Full front','Lower front','Upper back','Full back','Back neck','Left sleeve','Right sleeve'],xy=[[209,105],[121,105],[165,118],[165,164],[165,214],[165,102],[165,166],[165,62],[264,83],[66,83]]
+const garments=['T-shirt','Polo shirt','Long sleeve','Hoodie','Jacket','Cap','Tote bag','Towel','Apron','Boxtee','Oversize','Tank top','Dri-fit','Jersey']
+const chest=[['Left chest',64,29],['Right chest',36,29],['Center chest',50,37],['Full front',50,55],['Lower front',50,79]], short=[['Left sleeve',85,31],['Right sleeve',15,31]],long=[['Left upper sleeve',83,36],['Right upper sleeve',17,36],['Left cuff',87,87],['Right cuff',13,87]],back=[['Back neck',50,10],['Upper back',50,29],['Full back',50,51],['Lower back',50,79]]
+const bag=[['Upper left',27,55],['Upper right',73,55],['Center',50,69],['Lower center',50,86]],towel=[['Top left',13,39],['Top right',87,39],['Center',50,56],['Bottom left',13,71],['Bottom right',87,71]]
+const maps=[[chest.concat(short),back],[[...chest.slice(0,2),['Center chest',50,43],['Full front',50,60],chest[4],...short,['Collar',59,12]],back],[chest.concat(long),back],[[['Left chest',65,39],['Right chest',35,39],['Center chest',50,53],['Pocket',50,74],...long.slice(0,2),['Left cuff',87,91],['Right cuff',13,91]],[['Hood',50,14],['Upper back',50,40],back[2].map((v,i)=>i==2?56:v),back[3]]],[[['Left chest',64,41],['Right chest',36,41],['Left pocket',66,68],['Right pocket',34,68],['Collar',56,18],['Left sleeve',83,49],['Right sleeve',17,49]],[['Back collar',50,17],back[1],back[2],['Lower back',50,73]]],[[['Front center',50,41],['Left panel',74,50],['Right panel',26,50],['Brim',50,76]],[['Above opening',50,42],['Left panel',22,57],['Right panel',78,57],['Strap',50,75]]],[bag,bag],[towel,towel]]
+maps.push([[['Center bib',50,30],['Left chest',62,44],['Right chest',38,44],['Left pocket',61,69],['Right pocket',39,69],['Lower front',50,89]],[]])
+maps.push(...[[33,33,42,56,75,40,20,35,52,74],[30,30,39,54,79,40,16,31,52,79]].map(([l,r,c,f,b,h,n,u,m,d])=>[[['Left chest',65,l],['Right chest',35,l],['Center chest',50,c],['Full front',50,f],['Lower front',50,b],['Left sleeve',84,h],['Right sleeve',16,h]],[['Back neck',50,n],['Upper back',50,u],['Full back',50,m],['Lower back',50,d]]]))
+maps.push([[['Left chest',64,34],['Right chest',36,34],['Center chest',50,43],['Full front',50,57],['Lower front',50,80]],back],[chest.concat(short),back])
+maps.push([[['Left chest',63,30],['Right chest',37,30],['Team name',50,43],['Front number',50,63],['Front sponsor',50,84]],[['Back neck',50,12],['Player name',50,29],['Back number',50,54],['Back sponsor',50,82]]])
+const tints={Black:'#191a1d',Navy:'#233662',Red:'#c62436',Green:'#18644e',Blue:'#2057bc',Gray:'#868a90',White:'#eeeef1'};
+
+function locations(idx) {
+ return maps[idx].flatMap((list,v)=>list.map(([area,x,y])=>({
+  area:area==='Front center'?area:idx>=5&&idx<=7?(v?'Back · ':'Front · ')+area:area, x,y,side:v
+ })))
+}
+
+const filters=Object.entries(tints).map(([name,c])=>'<filter id="'+name+'" color-interpolation-filters="sRGB"><feComponentTransfer>'+[1,3,5].map((n,k)=>{let v=parseInt(c.slice(n,n+2),16)/255;return '<feFunc'+'RGB'[k]+' type="table" tableValues="0 '+[.63,.94,1.12,1.23,1.38,1.6,1.9,2.1,2.2].map((f,i)=>i>=7?1:Math.min(.99,v*f)).join(' ')+' 1"/>'}).join('')+'</feComponentTransfer></filter>').join('')
+function picture(idx,side,c){return `<div role=img aria-label="${garments[idx]} ${side?'back':'front'}" class="productImage ${idx===13?'jersey':idx===11?'tank':idx===12?'drifit':idx===9?'fits':idx===10?'fits longfit':idx===8?'apron':idx<4?'a':'b'}" style="background-position:${idx===10?(side?97.52:2.48):side*100}% ${idx>=9?0:idx%4*100/3}%;--tint:${!Object.hasOwn(tints,c)||c==='Black'?'none':'url(#'+c+')'}"></div>`}
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const money=n=>'₱'+(n/100).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2});
 const read=(s,k)=>s.split('\n').find(t=>t.startsWith(k+' — '))?.slice(k.length+3).trim()||'';
@@ -8,19 +25,23 @@ const shadeOf=c=>/^(black|white|gold|navy|maroon|green|red|blue|gray|grey|orange
 export function placementRecord(item,rows){
  if(!/^TRY-POS-/.test(item.id)||!rows||!['','draft','pending'].includes(String(item.quoteStatus||'').toLowerCase()))return;
  const msg=String(item.message||'').replace(/\r/g,'');
- const parts=msg.split(/\n(?=\d+\. )/);
+ const idx=garments.indexOf(read(msg,'Garment'));
+ if(idx<0)return;
+ const positions=locations(idx);
+ const parts=msg.split('\nDeadline — ')[0].split(/\n(?=\d+\. [^\n]+ · (?:Embroidery|Screen print|DTF print) · (?:Shared|Individual)[ \t]*(?:\n|$))/);
  const qty=Number(String(item.qty).match(/^(\d+)(?: pcs?)?$/i)?.[1]);
  if(!Number.isSafeInteger(qty)||qty<=0||qty>100000||parts.length<2||qty!==parseInt(read(msg,'Quantity'),10))return;
  const designs=parts.slice(1).map(s=>{
-   const [area,service,mode]=s.split('\n')[0].replace(/^\d+\. /,'').split(' · ');
-   return {area,spot:spots.indexOf(area),service,mode,get:k=>read(s,k)};
+   const fields=s.split('\n')[0].replace(/^\d+\. /,'').split(' · ');
+   const mode=fields.pop(), service=fields.pop(), area=fields.join(' · ');
+   return {area,spot:positions.findIndex(pos=>pos.area===area),service,mode,get:k=>read(s,k)};
  });
  if(designs.some(d=>d.spot<0||!d.service||!d.mode)||new Set(designs.map(d=>d.spot)).size!==designs.length)return;
  const labels=[read(msg,'Garment'),...designs.map(d=>d.area+' · '+d.service),'Setup fee'];
  if(labels.some(l=>!l||/[|\r\n]/.test(l)||l.length>120))return;
  const saved=!!item.quoteBreakdown;
  if(saved&&(rows.length!==labels.length||rows.some((r,i)=>r.item!==labels[i]||Number(r.qty)!==(i===labels.length-1?1:qty)||r.unit!==(i===labels.length-1?'service':'pcs'))))return;
- return {item,qty,designs,labels,msg,prices:labels.map((_,i)=>saved?rows[i].price:i===labels.length-1?'0':'')};
+ return {item,idx,positions,qty,designs,labels,msg,prices:labels.map((_,i)=>saved?rows[i].price:i===labels.length-1?'0':'')};
 }
 
 export function openCosting(records,start,adapter,done){
@@ -45,12 +66,12 @@ export function openCosting(records,start,adapter,done){
  dialog.oncancel=e=>{e.preventDefault();if(!busy)$('back').click()};
  dialog.showModal();
  function show(pos){
- const {item,qty,designs,labels,msg,prices}=records[pos],end=labels.length-1;
+ const {item,idx,positions,qty,designs,labels,msg,prices}=records[pos],end=labels.length-1;
  const field=k=>read(msg,k), key='trry.cost.v1:'+actor+':'+item.id;
  const names=[labels[0],...designs.map(d=>d.area),'Setup fee'];
  const counts=labels.map((_,i)=>i===end?1:qty);
  const sub=[field('Supplied by')+' · '+field('Fabric'),...designs.map(d=>d.service),'One-time'];
- const shade=field('Color').toLowerCase()==='black'?'':shadeOf(field('Color'))||'#525866';
+ const shade=Object.keys(tints).find(k=>k.toLowerCase()===field('Color').toLowerCase())||'Black';
  function load(){
    let local;
    try{local=JSON.parse(localStorage.getItem(key))}catch{}
@@ -70,15 +91,18 @@ table{width:100%;border-collapse:separate;border-spacing:0 7px;text-align:right;
  .sizes,.title,.section,.actions,.row{flex-wrap:wrap}.line b{max-width:66%;overflow-wrap:anywhere}.choice .line{gap:5px}.sizes div{min-width:44px}.status{white-space:normal}.tablebox{overflow:auto}tr[data-n]{cursor:pointer}
  .thread{display:inline-flex}summary{cursor:pointer}details p{white-space:pre-wrap;overflow-wrap:anywhere}
  @media(max-width:650px){header button{padding:6px 9px}header{gap:6px}header .row{width:100%}header b{font-size:12px}}
- </style>
+ .shirts{gap:6px;isolation:isolate;padding:10px 4px}.shirts .photo{width:100%;margin:auto;position:relative;aspect-ratio:1}.shirts .marker{position:absolute;display:grid;place-items:center;transform:translate(-50%,-50%);width:22px;height:22px;min-height:0;border-radius:50%;padding:0;font-size:12px;color:black;background:white;border:1px solid #888}.shirts .marker[aria-pressed=true]{background:#adff05;z-index:2}.shirts .marker:hover{z-index:3;background:#adff05}.shirts.single{grid-template-columns:1fr;max-width:235px;margin:auto}.shirts:has(.dense){grid-template-columns:1fr;max-width:275px;margin:auto}
+ </style><link rel="stylesheet" href="/src/walk14.css"><svg style="position:absolute;width:0;height:0">${filters}</svg>
  <header><div class=row><button id=back>← Inquiries</button><b>Costing &amp; Quotation</b></div><div class=row><button id=prev ${pos?'':'disabled'}>← Previous</button><span>${pos+1} of ${records.length}</span><button id=next ${pos===records.length-1?'disabled':''}>Next →</button></div></header>
  <main><small>WALK-IN &nbsp; / &nbsp; ${esc(item.id)}</small>
  <div class=title><div><div class=section><h1>${esc(item.customer)}</h1><span class="pill warn">Draft quotation</span></div><p>${qty} × ${esc(field('Color')+' '+labels[0])} · ${esc([...new Set(designs.map(d=>d.service))].join(' + '))} · Due ${esc(item.dueDate||field('Deadline'))}</p></div><div class=row><button id=details>Inquiry details</button><button class=preview>Preview customer quote ↗</button></div></div>
  <div class=layout><div><article><div class=row><h2>Design placement</h2><span class=pill>${designs.length} selected</span></div>
  <div id=shirts class=shirts></div><small class=hint>Select a number to review its specifications.</small><div id=selection class=choice></div></article>
- <article><div class=row><h2>Garment details</h2><span class="pill green">${qty} pcs</span></div><p>${esc(sub[0]+' · '+field('Color'))}</p>
+ <article><div class=row><h2>Item details</h2><span class="pill green">${qty} pcs</span></div><p>${esc(sub[0]+' · '+field('Color'))}</p>
  <div class=sizes>${field('Sizes').split(', ').map(s=>'<div>'+esc(s).replace(' × ','<b>')+'</b></div>').join('')}</div>
- ${line('Contact',esc(item.contact))}${line('Fulfillment',esc(field('Fulfillment')))}
+ ${line('Company',esc(field('Company')))}${line('Contact',esc(item.contact))}${line('Fulfillment',esc(field('Fulfillment')))}
+ ${field('Address')?line('Address',esc(field('Address'))):''}
+ ${msg.includes('\nNotes: ')?line('Notes',esc(msg.split('\nNotes: ').slice(1).join('\nNotes: '))):''}
  <details><summary>Original request</summary><p>${esc(msg)}</p></details></article></div>
  <article><div class=row><h2>Costing per placement</h2><span class=pill>Admin only</span></div><p>Enter cost and selling price in pesos for each unit.</p>
 <div class=tablebox><table><thead><tr><th>Item / placement</th><th>Qty</th><th>Cost ₱</th><th>Price ₱</th><th>Line total</th></tr></thead><tbody id=rates></tbody></table></div>
@@ -107,19 +131,16 @@ table{width:100%;border-collapse:separate;border-spacing:0 7px;text-align:right;
  $('next').onclick=()=>{if(!busy&&pos+1<records.length)show(pos+1)};
  function line(k,v){return '<div class=line><span>'+k+'</span><b>'+v+'</b></div>'}
  function shirt(side){
-   return `<div><svg viewBox="0 0 330 255"><defs><linearGradient id="f${side}"><stop stop-color="#131413"/><stop offset=".19" stop-color="#333432"/><stop offset=".23" stop-color="#171817"/><stop offset=".48" stop-color="#292a29"/><stop offset=".74" stop-color="#171816"/><stop offset=".8" stop-color="#353633"/><stop offset="1" stop-color="#151615"/></linearGradient></defs>
-<path fill="${!shade?'url(#f'+side+')':shade}" style="filter:drop-shadow(0 5px 4px #0002)" d="M132 17Q165 25 198 17L248 34Q258 37 264 48L298 101L252 129L239 111L242 237Q165 246 88 237L91 111L78 129L32 101L66 48Q72 37 82 34Z"/>
-<path d="M132 17Q165 ${side?44:77} 198 17Q165 24 132 17" fill="#101110" stroke="#444"/>
-<path d="M125 20Q165 ${side?53:93} 205 20M82 34Q103 68 91 111M248 34Q227 68 239 111M88 229Q165 237 242 229M37 93L83 121M293 93L247 121" fill=none stroke="#ffffff24"/>
-${designs.map(({spot,area},i)=>{
-    if(Number([5,6,7].includes(spot))!==side)return '';
-    const [x,y]=xy[spot],n=i+1;
-    return `<g role="button" tabindex="0" class="marker" data-point="${n}" aria-label="${esc(area)}" aria-pressed="${state.active===n}" transform="translate(${x} ${y})"><circle r="20" fill="${state.active===n?'#adff05':'white'}" stroke="#999"/><text fill="black" font-size="23" font-weight="700" text-anchor="middle" y="8">${n}</text></g>`;
-   }).join('')}</svg><b>${side?'Back':'Front'}</b></div>`;
+   if(!maps[idx][side].length)return '';
+   return `<div class="${designs.filter(d=>positions[d.spot].side===side).length>4?'dense':''}"><div class=photo>${picture(idx,side,shade)}${designs.map(({spot,area},i)=>{
+     const pos=positions[spot],n=i+1;
+     if(pos.side!==side)return '';
+     return `<button type="button" class="marker" data-point="${n}" aria-label="${esc(area)}" title="${esc(area)}" aria-pressed="${state.active===n}" style="left:${pos.x}%;top:${pos.y}%">${n}</button>`;
+   }).join('')}</div><b>${side?'Back':'Front'}</b></div>`;
  }
  function pick(n){
    state.active=n;
-   $('shirts').innerHTML=shirt(0)+shirt(1);
+   $('shirts').classList.toggle('single',!maps[idx][1].length);$('shirts').innerHTML=shirt(0)+shirt(1);
    root.querySelectorAll('[data-point]').forEach(p=>{
      p.onclick=()=>pick(+p.dataset.point);
      p.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();p.onclick()}};
