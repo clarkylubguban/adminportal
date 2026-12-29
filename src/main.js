@@ -138,13 +138,19 @@ import {
 const mvpDashboard = createMvpDashboard({
   costing: {
     actor: () => ["admin","owner"].includes(adminUser?.role) && adminAuthSession?.access_token ? getAdminActorUserId() : "",
+    load: async item => {
+      const payload=await requestOpsCustomerAction(item.id,{action:"read_placement_costing"});
+      if(payload.inquiry?.id!==item.id)throw Error("Reload to verify this draft.");
+      opsInquiries=opsInquiries.map(row=>row.id===item.id?{...row,...payload.inquiry}:row);
+      return payload;
+    },
     save: async (item, body) => {
-      const validation = getOpsQuoteValidationMessage(body.action,body);
+      const validation = getOpsQuoteValidationMessage("save_quote_draft",body);
       if (validation) throw Error(validation);
-      const {inquiry} = await requestOpsCustomerAction(item.id,body);
-      if (inquiry?.id !== item.id) throw Error("Reload to verify this draft.");
-      opsInquiries = opsInquiries.map(row=>row.id===item.id?{...row,...inquiry}:row);
-      return inquiry;
+      const payload = await requestOpsCustomerAction(item.id,body);
+      if (payload.inquiry?.id !== item.id || !payload.costing) throw Error("Reload to verify this shared draft.");
+      opsInquiries = opsInquiries.map(row=>row.id===item.id?{...row,...payload.inquiry}:row);
+      return payload;
     },
   },
   getAssignmentContext: () => ({

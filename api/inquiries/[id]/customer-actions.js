@@ -127,6 +127,36 @@ export default async function handler(request, response) {
       return;
     }
 
+    // Internal costing is deliberately never included in the regular inquiry DTO.
+    if (action === "read_placement_costing" || action === "save_placement_costing") {
+      if (!ARTWORK_APPROVAL_ROLES.has(adminUser.role)) {
+        return sendJson(response,403,{ok:false,error:"Owner or admin costing access required."});
+      }
+      if (action === "read_placement_costing") {
+        const {data,error}=await supabase.rpc("read_inquiry_placement_costing_v1",{p_ref:inquiryReference,p_actor:adminUser.user_id});
+        if(error) return sendJson(response,error.code==="42501"?403:409,{ok:false,error:"Unable to load the shared costing. Refresh and retry."});
+        return sendJson(response,200,{ok:true,inquiry:getSafeInquiry(data.inquiry),specMessage:data.inquiry.message,costing:data.costing});
+      }
+      if (typeof body.expectedRevision !== "string" || !Number.isFinite(Date.parse(body.expectedRevision)) ||
+          !Array.isArray(body.costsCents) || !Array.isArray(body.checks) ||
+          body.costsCents.length<3 || body.costsCents.length>32 || body.checks.length!==body.costsCents.length-2 ||
+          body.costsCents.some(v=>!Number.isSafeInteger(v)||v<0||v>9999999) ||
+          body.checks.some(v=>typeof v!=="boolean")) {
+        return sendJson(response,400,{ok:false,error:"Invalid costing or placement checklist."});
+      }
+      const changes=buildUpdates("save_quote_draft",body,inquiry,new Date().toISOString(),adminUser);
+      if (!changes || changes.error || !(changes.quoted_amount>0) || !changes.quote_breakdown) {
+        return sendJson(response,400,{ok:false,error:changes?.error||"Enter valid costing and quote amounts."});
+      }
+      const {data,error}=await supabase.rpc("save_inquiry_placement_costing_v1",{
+        p_ref:inquiryReference,p_actor:adminUser.user_id,p_revision:body.expectedRevision,
+        p_amount:changes.quoted_amount,p_breakdown:changes.quote_breakdown,p_notes:changes.quote_notes,
+        p_valid_until:changes.quote_valid_until,p_costs:body.costsCents,p_checks:body.checks
+      });
+      if(error) return sendJson(response,error.code==="42501"?403:409,{ok:false,error:"Shared draft changed or is invalid. Reload the shared draft before saving."});
+      return sendJson(response,200,{ok:true,inquiry:getSafeInquiry(data.inquiry),costing:data.costing});
+    }
+
     if (action === "prepare_artwork_proof_upload") {
       const filename = sanitizeFilename(cleanText(body.filename, 180));
       const fileSize = Number(body.fileSize);

@@ -72,13 +72,11 @@ export function openCosting(records,start,adapter,done){
  const counts=labels.map((_,i)=>i===end?1:qty);
  const sub=[field('Supplied by')+' · '+field('Fabric'),...designs.map(d=>d.service),'One-time'];
  const shade=Object.keys(tints).find(k=>k.toLowerCase()===field('Color').toLowerCase())||'Black';
- function load(){
-   let local;
-   try{local=JSON.parse(localStorage.getItem(key))}catch{}
-   if(!item.quoteBreakdown||local?.quote!==item.quoteBreakdown)local=null;
-   return {values:prices.map((p,i)=>[local?.costs?.[i]??(i===end?'0':''),p]),checks:designs.map((_,i)=>!!local?.checks?.[i]),active:1,dirty:false};
+ function blankState(){
+   return {values:prices.map((p,i)=>[i===end?'0':'',p]),checks:designs.map(()=>false),active:1,dirty:false,ready:false,revision:null};
  }
- const state=sessions.get(item.id)||load();
+ const previous=sessions.get(item.id);
+ const state=previous||blankState();
  sessions.set(item.id,state);
  root.innerHTML=`<style>
 *{box-sizing:border-box}:host{display:block;background:#f4f5f7;color:#111419;margin:0;font:14px/1.45 Inter,Arial,sans-serif;font-variant-numeric:tabular-nums}header,.row,nav,.title,.line,.actions{display:flex;justify-content:space-between;align-items:center;gap:10px}header{background:#101215;color:white;padding:0 2.3%;height:60px}header .row{gap:24px}strong{font-size:24px;font-weight:700;letter-spacing:-1.6px}strong i{color:#adff05;font-style:normal}header small{color:#c9cdd3}main{max-width:1680px;margin:auto;padding:22px 2.3%}small,.pill,th,summary{font-size:12px}small,p,.sub{color:#5d6673}p{margin:5px 0;line-height:1.5}h1,h2,h3{margin:0;letter-spacing:-.5px}h1{font-size:24px}h2{font-size:18px}h3{font-size:16px}.pill{border-radius:6px;padding:5px 9px;background:#eef1f4;font-weight:600;white-space:nowrap}.warn{color:#924309;background:#fff1dc}.green{color:#335909;background:#e7f9cc}.title{margin:9px 0 20px}.layout{display:grid;grid-template-columns:1.14fr 1.53fr .93fr;gap:16px;align-items:start}article,aside,dialog{border-radius:12px;background:white;border:1px solid #dce0e5;padding:19px;min-width:0}article+article{margin-top:16px}hr{border:0;border-top:1px solid #e3e6e9;margin:16px 0}button,input{font:inherit;border:1px solid #d5dae0;background:white;border-radius:7px;color:inherit;padding:9px 12px}button{font-weight:600;cursor:pointer}button:hover{border-color:#222}button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid #425bc4;outline-offset:2px}button:disabled{opacity:.55;cursor:default}button.primary{background:#adff05;border-color:#adff05;color:#101215;font-size:16px;padding:13px}.wide{width:100%}.shirts{display:grid;grid-template-columns:1fr 1fr;background:radial-gradient(white,#eef0f2);padding:16px 4px 13px;border-radius:10px;margin:15px 0 8px;text-align:center}.shirts svg{display:block;width:100%;margin-bottom:7px}.shirts b{font-weight:600}.marker{cursor:pointer}.marker:hover circle,.marker:focus circle{stroke:#adff05;stroke-width:6}.hint{display:block;text-align:center}.choice{background:#f6f8fa;padding:14px;margin-top:15px;border-radius:9px}.num{display:inline-grid;place-items:center;background:#202328;color:white;font-weight:700;border-radius:50%;height:25px;width:25px;font-size:12px;flex-shrink:0}.active .num,.choice .num{background:#adff05;color:#0c0e11}.choice .row{justify-content:flex-start}.line{margin:11px 0}.line span{color:#5d6673}.line b{text-align:right;font-weight:600}.thread{display:inline-flex;align-items:center;gap:6px;margin-right:8px}.swatch{width:16px;height:16px;display:inline-block;border:1px solid #0002;border-radius:50%}.sizes{display:flex;gap:6px;margin:12px 0}.sizes div{flex:1;background:#f4f6f8;text-align:center;padding:8px;border-radius:6px}.sizes b{display:block;font-size:16px}
@@ -110,7 +108,7 @@ table{width:100%;border-collapse:separate;border-spacing:0 7px;text-align:right;
 <hr><div class=row><h3>Estimated profit</h3><small>Internal only</small></div>
 <div class="soft cost"><div class=line><span>Production cost</span><b id=costSum></b></div><div class=line><span>Gross profit</span><b id=profit></b></div><div class=line><span>Gross margin</span><b class="pill green" id=margin></b></div></div>
 <details><summary>View cost and profit by line</summary><div id=breakdown></div></details>
-<div class=actions><button  id=saveBtn>Save draft</button><button  id=restoreBtn disabled>Load draft</button></div><small class=status id=message>Prices save to Admin. Costs and checks stay in this browser.</small></article>
+<div class=actions><button  id=saveBtn>Save draft</button><button  id=restoreBtn disabled>Reload shared draft</button></div><small class=status id=message>Loading shared Admin costing…</small></article>
 <aside><div class=row><h2>Quotation</h2><span class="pill green">Auto total</span></div>
 <div id=lines></div>
 <div class=dark><small>Total quotation</small><div class=total id=grand></div><small id=unit></small><hr><div class=line><span>70% deposit</span><b id=dp></b></div><div class=line><span>Pickup / release balance</span><b id=bal></b></div></div>
@@ -165,7 +163,8 @@ table{width:100%;border-collapse:separate;border-spacing:0 7px;text-align:right;
    root.querySelectorAll('tr[data-n]').forEach(tr=>tr.onclick=()=>pick(+tr.dataset.n));
    $('approval').innerHTML=designs.map((d,i)=>`<label class=line style="justify-content:flex-start;margin:10px 0"><input type=checkbox ${state.checks[i]?'checked':''}> Verify ${esc(labels[i+1])}</label>`).join('');
    root.querySelectorAll('#approval input').forEach((el,i)=>el.onchange=()=>{state.checks[i]=el.checked;changed()});
-   $('restoreBtn').disabled=!item.quoteBreakdown;
+   $('restoreBtn').disabled=busy;
+   root.querySelectorAll('input').forEach(x=>x.disabled=busy||!state.ready);
    pick(state.active);
  }
  function calc(){
@@ -187,37 +186,75 @@ table{width:100%;border-collapse:separate;border-spacing:0 7px;text-align:right;
    $('pending').className=pending?'pill warn':'pill green';
    const valid=Number.isSafeInteger(total)&&total>0&&Number.isSafeInteger(cost);
    $('priceErr').textContent=!valid?'Enter all costs and prices to two decimals or less. Use 0 if waived. Total must be positive.':total<cost?'Selling price is below total cost.':'';
-   $('saveBtn').disabled=busy||!valid;
-   root.querySelectorAll('.preview').forEach(b=>b.disabled=busy||!(total>0));
+   $('saveBtn').disabled=busy||!state.ready||!valid; $('restoreBtn').disabled=busy;
+   root.querySelectorAll('.preview').forEach(b=>b.disabled=busy||!state.ready||!(total>0));
    return {total,lines,valid};
  }
  root.querySelectorAll('.preview').forEach(b=>b.onclick=()=>{
-   const {lines,total}=calc();if(!(total>0))return;
+   const {lines,total}=calc();if(!state.ready||!(total>0))return;
    $('client').innerHTML=lines.map((r,i)=>line(esc(labels[i])+' · '+counts[i]+' × '+money(r[1]/counts[i]),money(r[1]))).join('')+'<hr>'+line('Total quotation',money(total))+line('70% deposit',$('dp').textContent)+line('Balance',$('bal').textContent);
    $('quote').showModal();
  });
  $('close').onclick=()=>$('quote').close();
- $('restoreBtn').onclick=()=>{if(!busy&&(!state.dirty||confirm('Restore saved draft?'))){Object.assign(state,load());build();$('message').textContent='Draft restored'}};
+ async function hydrate(){
+   busy=true;state.ready=false;build();$('message').textContent='Loading shared Admin costing…';
+   try{
+     const {inquiry:fresh,specMessage,costing}=await adapter.load(item);
+     if(!dialog.isConnected||actor!==adapter.actor())return;
+     if(String(specMessage||'').replace(/\r/g,'')!==msg || fresh.quoteSentAt||fresh.quotePublishedAt||fresh.quoteApprovedAt||
+        !['','draft','pending'].includes(String(fresh.quoteStatus||'').toLowerCase())||!fresh.updatedAt)
+       throw Error('Inquiry details or status changed. Close and refresh Inquiries.');
+     const breakdown=String(fresh.quoteBreakdown||'');
+     if(breakdown){
+       const rows=breakdown.split(/\r?\n/).map(line=>line.split('|').map(v=>v.trim()));
+       if(rows.length!==labels.length||rows.some((r,i)=>r.length!==4||r[0]!==labels[i]||r[1]!==counts[i]+(i===end?' service':' pcs')||!/^PHP \d+(?:\.\d{1,2})?$/.test(r[2])))
+         throw Error('Shared quotation format changed. Close and refresh Inquiries.');
+       rows.forEach((r,i)=>prices[i]=r[2].slice(4));
+     }else prices.forEach((_,i)=>prices[i]=i===end?'0':'');
+     Object.assign(item,fresh);
+     Object.assign(state,blankState(),{ready:true,revision:fresh.updatedAt});
+     if(costing){
+       if(costing.costsCents?.length!==labels.length||costing.checks?.length!==designs.length||
+          costing.costsCents.some(v=>!Number.isSafeInteger(v)||v<0||v>9999999)||costing.checks.some(v=>typeof v!=='boolean'))
+         throw Error('Shared costing is invalid. Ask an admin to review.');
+       state.values.forEach((v,i)=>v[0]=(costing.costsCents[i]/100).toFixed(2));
+       state.checks=[...costing.checks];
+       $('message').textContent='Shared draft loaded · Saved on server.';
+     }else{
+       let legacy;
+       try{legacy=JSON.parse(localStorage.getItem(key))}catch{}
+       if(breakdown&&legacy?.quote===breakdown&&legacy.costs?.length===labels.length&&legacy.checks?.length===designs.length){
+         state.values.forEach((v,i)=>v[0]=String(legacy.costs[i]??''));
+         state.checks=legacy.checks.map(Boolean);state.dirty=true;
+         $('message').textContent='Previous browser draft found. Save draft to synchronize it across Admin computers.';
+       }else $('message').textContent='No shared costs yet. Enter costs and review placements, then Save draft.';
+     }
+   }catch(err){state.ready=false;$('message').textContent=err.message||'Unable to load shared costing. Retry.'}
+   finally{busy=false;if(dialog.isConnected)build()}
+ }
+ $('restoreBtn').onclick=()=>{if(!busy&&(!state.dirty||confirm('Discard unsaved changes and reload shared draft?')))hydrate()};
  $('saveBtn').onclick=async()=>{
    const {total,lines,valid}=calc();
-   if(busy||!valid||actor!==adapter.actor())return;
+   if(busy||!state.ready||!state.revision||!valid||actor!==adapter.actor())return;
    const quoteBreakdown=labels.map((l,i)=>l+' | '+counts[i]+(i===end?' service':' pcs')+' | PHP '+Number(state.values[i][1]).toFixed(2)+' | PHP '+(lines[i][1]/100).toFixed(2)).join('\n');
-   const amount=(total/100).toFixed(2);
-   busy=true;calc();$('message').textContent='Saving…';
+   const amount=(total/100).toFixed(2), costsCents=state.values.map(v=>Math.round(Number(v[0])*100)),checks=[...state.checks];
+   busy=true;calc();$('message').textContent='Saving shared draft…';
    root.querySelectorAll('input').forEach(x=>x.disabled=true);
    try{
-     const updated=await adapter.save(item,{action:'save_quote_draft',quotedAmount:amount,amountDue:amount,quoteBreakdown,quoteNotes:item.quoteNotes||'',quoteValidUntil:item.quoteValidUntil||'',expectedBreakdown:item.quoteBreakdown||'',expectedAmount:Number(item.quotedAmount||0)});
-     if(updated?.quoteBreakdown!==quoteBreakdown||Number(updated.quotedAmount)!==Number(amount))throw Error('Could not verify saved amount. Reload to check.');
+     const {inquiry:updated,costing}=await adapter.save(item,{action:'save_placement_costing',quotedAmount:amount,amountDue:amount,quoteBreakdown,quoteNotes:item.quoteNotes||'',quoteValidUntil:item.quoteValidUntil||'',expectedRevision:state.revision,costsCents,checks});
+     if(updated?.quoteBreakdown!==quoteBreakdown||Number(updated.quotedAmount)!==Number(amount)||!updated.updatedAt||
+        JSON.stringify(costing?.costsCents)!==JSON.stringify(costsCents)||JSON.stringify(costing?.checks)!==JSON.stringify(checks))
+       throw Error('Could not verify saved draft. Reload to check.');
      Object.assign(item,updated);state.values.forEach((v,i)=>prices[i]=v[1]);
-     $('restoreBtn').disabled=false;
-     try{
-       localStorage.setItem(key,JSON.stringify({quote:quoteBreakdown,costs:state.values.map(v=>v[0]),checks:state.checks}));
-       state.dirty=false;$('message').textContent='Draft saved · Costs and checks saved in this browser.';
-     }catch{$('message').textContent='Prices saved. Browser could not save internal costs or checks.'}
-   }catch(err){$('message').textContent=err.message||'Save failed. Try again.'}
-   finally{busy=false;root.querySelectorAll('input').forEach(x=>x.disabled=false);calc()}
+     state.revision=updated.updatedAt;state.dirty=false;
+     try{localStorage.removeItem(key)}catch{}
+     $('message').textContent='Draft saved · Costs and placement checklist synchronized.';
+   }catch(err){$('message').textContent=err.message||'Save failed. Reload shared draft before retrying.'}
+   finally{busy=false;if(dialog.isConnected){root.querySelectorAll('input').forEach(x=>x.disabled=!state.ready);calc()}}
  };
  build();
+ if(previous?.dirty&&previous.ready){$('message').textContent='Unsaved changes';}
+ else hydrate();
  }
  show(start);
 }
