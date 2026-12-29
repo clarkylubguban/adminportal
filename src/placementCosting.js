@@ -30,8 +30,16 @@ export function openCosting(records,start,adapter,done){
  dialog.style.cssText='margin:0;padding:0;border:0;width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;background:#f4f5f7;overflow:auto';
  const host=document.createElement('div'),root=host.attachShadow({mode:'open'});
  dialog.append(host);
- const page=document.querySelector('.mvp-inquiries-page');
- (page||document.body).append(dialog);
+ // Inquiries is redrawn while assignment data loads. Keep unsaved edits outside that subtree.
+ document.body.append(dialog);
+ const guard=new MutationObserver(()=>{
+   if(actor!==adapter.actor() || !document.querySelector('.mvp-inquiries-page') || !dialog.isConnected){
+     guard.disconnect();
+     dialog.close();
+     dialog.remove();
+   }
+ });
+ guard.observe(document.body,{childList:true,subtree:true});
  const $=id=>root.getElementById(id);
  let busy=false;
  dialog.oncancel=e=>{e.preventDefault();if(!busy)$('back').click()};
@@ -91,7 +99,7 @@ table{width:100%;border-collapse:separate;border-spacing:0 7px;text-align:right;
  dialog.scrollTop=0;
  function leave(id){
    if(busy||([...sessions.values()].some(s=>s.dirty)&&!confirm('Discard unsaved costing changes?')))return;
-   dialog.close();dialog.remove();done(id);
+   guard.disconnect();dialog.close();dialog.remove();done(id);
  }
  $('back').onclick=()=>leave();
  $('details').onclick=()=>leave(item.id);
