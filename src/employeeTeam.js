@@ -7,8 +7,9 @@ const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replac
 const money=n=>Number(n).toLocaleString('en-PH',{style:'currency',currency:'PHP'});
 const time=t=>t?new Date(t).toLocaleTimeString('en-PH',{timeZone:'Asia/Manila',hour:'numeric',minute:'2-digit'}):'—';
 const pending=t=>['TO_DO','IN_PROGRESS','NEEDS_REVISION'].includes(t.status);
+const outstanding=t=>pending(t)||t.status==='FOR_REVIEW';
 const badge=(label,style='')=>`<span class="et-tag ${style}">${esc(label)}</span>`;
-const tabs={today:'Today',payroll:'Payroll',access:'Access'};
+const tabs={overview:'Overview',today:'Today',payroll:'Payroll',access:'Access'};
 
 function row(u,tab,today){
  if(tab==='payroll'){
@@ -24,12 +25,39 @@ function row(u,tab,today){
   u.tasks.length?`${done} / ${u.tasks.length}<progress max="${u.tasks.length}" value="${done}"></progress>`:'—','Tasks'];
 }
 
+// Overview uses the same PH workday and assignment scope as Today.
+function overview({people}){
+ const rows=people.map((u,i)=>({
+   u,i,done:u.tasks.filter(t=>t.status==='DONE'),
+   open:u.tasks.filter(outstanding)
+ }));
+ const missing=rows.filter(({u})=>!u.in&&!u.out).length;
+ const count=k=>rows.reduce((sum,r)=>sum+r[k].length,0);
+ const stats=[['On duty',people.filter(u=>u.in&&!u.out).length],['Timed out',people.filter(u=>u.out).length],
+   ['Tasks completed',count('done')],['Pending tasks',count('open')]];
+ const tasks=(items,done)=>items.map(t=>`<div class="et-task">${esc(t.title)}${done?'':` <small>${esc(t.status.replaceAll('_',' ').toLowerCase())}</small>`}</div>`).join('');
+ return `<div class="et-stats">${stats.map(([label,n])=>`<div>${label}<b>${n}</b></div>`).join('')}</div>
+ <div class="et-roster"><div class="et-filters">
+ <button data-filter="all">All staff · ${rows.length}</button>
+ <button data-filter="pending">With pending · ${rows.filter(r=>r.open.length).length}</button>
+ <button data-filter="missing">No time in · ${missing}</button></div>
+ <div class="et-line et-head et-summary"><span>Employee</span><span>Attendance</span><span>Completed · today’s tasks</span><span>Pending</span></div>
+ ${rows.map(({u,i,done,open})=>`<div class="et-line et-summary" data-person-index="${i}" data-open="${!!open.length}" data-missing="${!u.in&&!u.out}">
+ <div class="et-id"><span class="et-avatar">${esc(u.name.trim().split(/\s+/).slice(0,2).map(w=>w[0]).join(''))}</span><b>${esc(u.name)}</b></div>
+ <div>${u.out?badge('Timed out'):u.in?badge('On duty','green'):badge(u.status||'No time in','amber')}
+ <small>${u.in?'In '+time(u.in):'No time in'}${u.out?' · Out '+time(u.out):''}</small>${u.late>0?`<small>${Number(u.late)} min late</small>`:''}</div>
+ <div class="et-done"><small class="et-label">Completed</small>${tasks(done,true)||'<small>None recorded</small>'}</div>
+ <div><small class="et-label">Pending</small>${tasks(open,false)||`<small>${u.tasks.length?'None pending':'No tasks assigned'}</small>`}</div>
+ <button data-member="${i}" aria-label="Tasks for ${esc(u.name)}">Tasks</button></div>`).join('')}
+ <p data-empty hidden>No matching employees.</p></div>`;
+}
+
 function renderList({people,today},tab){
  const total=k=>money(people.reduce((s,u)=>s+Math.round(u.pay[k]*100),0)/100);
  const count=f=>people.filter(f).length;
  const summary=tab==='payroll'?[['Take-home total',total('net')],['Gross pay',total('gross')],['CA deductions',total('deduction')],['Released',count(u=>u.pay.confirmed)+' / '+people.length]]:
   tab==='access'?[['PINs set',count(u=>u.hasPin)],['No PIN',count(u=>!u.hasPin)],['Scheduled',count(u=>u.start)],['Unread memos',people.reduce((s,u)=>s+u.pending,0)]]:
-  [['On shift',count(u=>u.in&&!u.out)+' / '+people.length],['No time in',count(u=>!u.in)],['Late today',count(u=>u.late>0)],['Pending tasks',people.reduce((s,u)=>s+u.tasks.filter(pending).length,0)]];
+  [['On shift',count(u=>u.in&&!u.out)+' / '+people.length],['No time in',count(u=>!u.in)],['Late today',count(u=>u.late>0)],['Pending tasks',people.reduce((s,u)=>s+u.tasks.filter(outstanding).length,0)]];
  const labels=tab==='payroll'?['Status','Gross pay','CA','Take-home']:tab==='access'?['PIN access','Start','End','Memos']:['Attendance','Time in','Time out','Tasks done'];
  return `<div class="et-stats">${summary.map(([k,v])=>`<div>${k}<b>${v}</b></div>`).join('')}</div>
  <div class="et-roster"><div class="et-line et-head"><span>Employee</span>${labels.map(k=>`<span>${k}</span>`).join('')}</div>
@@ -93,18 +121,34 @@ function taskDialog(root,u,today,session,actor,canAssign,reload){
 export function mountEmployeeTeam(root,{role,actor,session,rpc,canAssign}){
  if(!root||!['owner','admin'].includes(role))return;
  const owner=role==='owner',who=actor();
- let tab='today',start='',seq=0,data,timer,previous='';
+ let tab='overview',filter='all',start='',seq=0,data,timer,previous='';
+ const daily=()=>tab==='today'||tab==='overview';
  const alive=()=>root.isConnected&&actor()===who;
  const access=p=>employeeRequest(p,session().access_token);
  root.innerHTML=`<div class="et-flex"><div><h1>Employees</h1><small data-date></small></div>
  <div><button data-shop-code aria-expanded="false">Shop QR</button> <button data-refresh>Refresh</button> ${owner?'<button data-display>Shop PC</button> <button class="et-primary" data-memos>Memos & PINs</button>':''}</div></div>
  <div data-qr-panel hidden></div>
- <div class="et-bar"><div>${(owner?Object.keys(tabs):['today']).map(k=>`<button data-tab="${k}">${tabs[k]}</button>`).join('')}</div>
+ <div class="et-bar"><div>${(owner?Object.keys(tabs):['overview','today']).map(k=>`<button data-tab="${k}">${tabs[k]}</button>`).join('')}</div>
  <div data-range hidden><input type="month" aria-label="Payroll month"><select aria-label="Cutoff"><option value="01">1–15</option><option value="16">16–end</option></select></div></div>
- <div role="alert"></div><div data-rows></div>`;
+ <input data-search type="search" aria-label="Search employee" placeholder="Search employee"><div role="alert"></div><div data-rows></div>`;
  const find=s=>root.querySelector(s),list=find('[data-rows]'),error=find('[role=alert]'),range=find('[data-range]');
+ const search=find('[data-search]');
+ function applyFilters(){
+  if(tab!=='overview')return;
+  const term=search.value.trim().toLowerCase();
+  let visible=0;
+  list.querySelectorAll('[data-filter]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.filter===filter));
+  list.querySelectorAll('[data-person-index]').forEach(el=>{
+   const match=filter==='all'||el.dataset[filter==='pending'?'open':'missing']==='true';
+   el.hidden=!match||!data.people[el.dataset.personIndex].name.toLowerCase().includes(term);
+   if(!el.hidden)visible++;
+  });
+  const empty=list.querySelector('[data-empty]');
+  if(empty)empty.hidden=visible>0;
+ }
+ search.oninput=applyFilters;
  const display=shopDisplay(root,()=>rpc('employee_shop_qr_v1',{}));
- function onVisible(){if(!document.hidden&&tab==='today'&&!root.querySelector('dialog[open]'))reload(true)}
+ function onVisible(){if(!document.hidden&&daily()&&!root.querySelector('dialog[open]'))reload(true)}
  document.addEventListener('visibilitychange',onVisible);
  if(owner)find('[data-display]').onclick=()=>{
   const panel=document.createElement('dialog');
@@ -144,7 +188,7 @@ export function mountEmployeeTeam(root,{role,actor,session,rpc,canAssign}){
  observer.observe(document.getElementById('root'),{childList:true,subtree:true});
  function schedule(){
    clearTimeout(timer);
-   if(alive())timer=setTimeout(()=>document.hidden||(tab!=='today'&&root.querySelector('dialog[open]'))?schedule():reload(true),tab==='today'?5000:15000);
+   if(alive())timer=setTimeout(()=>document.hidden||(!daily()&&root.querySelector('dialog[open]'))?schedule():reload(true),daily()?5000:15000);
  }
  async function reload(quiet=false){
   if(!alive())return;
@@ -152,19 +196,20 @@ export function mountEmployeeTeam(root,{role,actor,session,rpc,canAssign}){
   const n=++seq;
   if(!quiet){list.textContent='Loading employees…';previous='';error.textContent=''}
   root.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tab===tab));
-  find('[data-shop-code]').hidden=tab!=='today';
-  if(tab!=='today')display.hide();
+  find('[data-shop-code]').hidden=!daily();
+  if(!daily())display.hide();
+  search.hidden=tab!=='overview';
   range.hidden=tab!=='payroll';
   try{
-   const next=await rpc('employee_team_v1',{tab,start:tab==='payroll'?start||null:null});
+   const next=await rpc('employee_team_v1',{tab:daily()?'today':tab,start:tab==='payroll'?start||null:null});
    if(n!==seq||!alive())return;
    data=next;
    if(tab==='payroll'){
     start=data.start;range.querySelector('input').value=start.slice(0,7);range.querySelector('select').value=start.slice(-2);
    }
    find('[data-date]').textContent=data.today+' · Philippine time';
-   const html=renderList(data,tab);
-   if(previous!==html){list.innerHTML=html;previous=html}
+   const html=tab==='overview'?overview(data):renderList(data,tab);
+   if(previous!==html){list.innerHTML=html;previous=html;applyFilters()}
    error.textContent='';
   }catch(e){
    if(n===seq&&alive()){list.replaceChildren();previous='';error.textContent=e.message||'Unable to load employees.'}
@@ -178,10 +223,11 @@ export function mountEmployeeTeam(root,{role,actor,session,rpc,canAssign}){
   const b=e.target.closest('button');
   if(!b||b.closest('dialog'))return;
   if(b.hasAttribute('data-refresh'))return reload();
+  if(b.dataset.filter){filter=b.dataset.filter;applyFilters();return}
   if(b.dataset.tab){tab=b.dataset.tab;return reload()}
   if(!b.hasAttribute('data-member'))return;
   const u=data.people[Number(b.dataset.member)];
-  if(tab==='today')return taskDialog(root,u,data.today,session,who,canAssign,reload);
+  if(daily())return taskDialog(root,u,data.today,session,who,canAssign,reload);
   if(!owner)return;
   const modal=openShift({actor,access,focus:tab,rpc:p=>rpc('employee_shift_v2',{
     ...(tab==='payroll'?{p_from:start}:{}),...p,p_employee:u.id})});
@@ -189,3 +235,4 @@ export function mountEmployeeTeam(root,{role,actor,session,rpc,canAssign}){
  });
  reload();
 }
+
