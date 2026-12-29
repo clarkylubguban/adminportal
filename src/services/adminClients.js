@@ -1,3 +1,4 @@
+import { adminCapabilities } from "./adminUsers.js";
 import { isSupabaseReady, readSupabaseTableWithAuth } from "../lib/supabaseClient.js";
 
 const INACTIVE_ORDER_STATUSES = new Set(["completed", "cancelled", "canceled"]);
@@ -14,11 +15,12 @@ export async function getAdminClientPrograms(fallbackProgram, authSession) {
 
   try {
     const accessToken = getAccessToken(authSession);
+    const caps = await adminCapabilities(accessToken);
     const [clientRows, requestRows, employeeRows, productRows] = await Promise.all([
       readAdminTable("clients", { select: "*" }, accessToken),
       readAdminTable("reorder_requests", { select: "*" }, accessToken),
-      readAdminTable("employees", { select: "*" }, accessToken),
-      readAdminTable("approved_products", { select: "*" }, accessToken),
+      caps.clientEmployees ? readAdminTable("employees", { select: "*" }, accessToken) : [],
+      caps.clientProducts ? readAdminTable("approved_products", { select: "*" }, accessToken) : [],
     ]);
 
     const urbanCoffeeClient = findUrbanCoffeeClient(clientRows) ?? {};
@@ -42,8 +44,8 @@ export async function getAdminClientPrograms(fallbackProgram, authSession) {
           primaryContact: getFirstValue(urbanCoffeeClient, ["primary_contact", "contact_name", "contact_person"]) || fallbackProgram.primaryContact,
           contactEmail: getFirstValue(urbanCoffeeClient, ["contact_email", "email"]) || fallbackProgram.contactEmail,
           contactNumber: getFirstValue(urbanCoffeeClient, ["contact_number", "phone", "mobile"]) || fallbackProgram.contactNumber,
-          approvedProducts,
-          savedEmployees,
+          approvedProducts: caps.clientProducts ? approvedProducts : "—",
+          savedEmployees: caps.clientEmployees ? savedEmployees : "—",
           activeOrders,
           lastOrderDate: getLastOrderDate(clientRequests),
           supabaseClientId: clientId,
