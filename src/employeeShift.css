@@ -63,3 +63,51 @@ dialog.employee-scan{width:min(92vw,390px);border:0;border-radius:16px;padding:2
 .shop-pin>dialog.employee-scan{box-sizing:border-box;max-height:94dvh;overflow:auto;border-radius:8px}
 .shop-pin>dialog.employee-scan h2{margin:0}
 .shop-pin>dialog.employee-scan button{min-height:44px;padding:8px 18px;margin:4px;border:1px solid #101216;border-radius:5px;font:700 15px system-ui}
+
+
+/* Mobile staff portal only; admin drawer retains its existing layout. */
+dialog.employee-shift.es-mobile{width:min(560px,100%);height:100dvh;max-height:100dvh;overflow:auto;font-size:16px;background:#f4f5f7;overscroll-behavior:contain}
+.es-mobile header{padding:12px 16px;min-height:64px;gap:8px;z-index:3}
+.es-mobile header b{font-size:16px;flex:1;white-space:nowrap}
+.es-mobile header button{font-size:14px;min-height:44px;padding:8px 12px}
+.es-mobile article{padding:16px 12px calc(100px + env(safe-area-inset-bottom));gap:14px;min-width:0}
+.es-mobile .es-intro p{font-size:14px;margin:0 0 2px}
+.es-mobile .es-intro h2{font-size:27px;margin:0}
+.es-mobile .es-screen[hidden]{display:none!important}
+.es-mobile .es-screen{min-width:0}
+.es-mobile div.es-screen{display:grid;gap:12px}
+.es-mobile section{padding:16px;border-radius:16px;min-width:0}
+.es-mobile h3{font-size:18px;margin-bottom:8px}
+.es-mobile p{font-size:15px;line-height:1.45}
+.es-mobile small{font-size:12px}
+.es-mobile button,.es-mobile a{font-size:16px;min-height:44px}
+.es-mobile .es-today h2{font-size:32px}
+.es-mobile .es-today .es-action{display:block;width:100%;min-height:54px;margin-top:12px;font-size:18px}
+.es-mobile .es-today button[data-clock]{min-height:52px;width:100%;margin-top:8px}
+.es-mobile .es-quick{padding:0;overflow:hidden}
+.es-mobile .es-quick button{display:grid;gap:6px;text-align:left;width:100%;border:0;border-radius:0;padding:16px;font-weight:500}
+.es-mobile .es-quick button+button{border-top:1px solid #e0e5ea}
+.es-mobile .es-quick strong{font-size:22px}
+.es-mobile .es-quick small{color:#526274;text-transform:none;font-weight:400}
+.es-mobile .es-cutoff{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:end}
+.es-mobile .es-cutoff label{font-size:14px;min-width:0;overflow:hidden}
+.es-mobile .es-cutoff input,.es-mobile .es-cutoff select{width:100%;max-width:100%;min-width:0;height:48px;font-size:16px;padding:6px;display:block}
+.es-mobile .es-cutoff button{grid-column:1/-1;min-height:48px}
+.es-mobile .es-pay{padding:12px 0}
+.es-mobile .es-row{gap:12px;min-width:0}
+.es-mobile .es-row span{min-width:0;overflow-wrap:anywhere}
+.es-mobile .es-task-row{align-items:flex-start;flex-direction:column;gap:5px;padding:14px 0}
+.es-mobile .es-task-row span{font-weight:600}
+.es-mobile .es-task-row small{color:#526274}
+.es-mobile .es-highlight{background:#1c2631;color:white;border-radius:12px;padding:16px;margin:12px 0}
+.es-mobile .es-highlight h2{color:#c1fa52;font-size:32px}
+.es-mobile .es-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0 20px}
+.es-mobile .es-metrics div{border:1px solid #e0e5ea;border-radius:12px;padding:12px;display:grid;gap:6px}
+.es-mobile .es-metrics span{font-size:13px;color:#526274}
+.es-mobile .es-metrics strong{font-size:28px;line-height:1.2}
+.es-mobile .es-nav{position:fixed;z-index:4;bottom:0;left:50%;transform:translateX(-50%);width:min(560px,100%);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;padding:8px 5px calc(8px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid #dbe0e5}
+.es-mobile .es-nav button{display:grid;justify-items:center;align-content:center;gap:4px;min-width:0;min-height:58px;padding:6px 1px;border:0;border-radius:10px;font-size:11px;color:#526274}
+.es-mobile .es-nav button[aria-current=page]{background:#c1fa52;color:#152009}
+.es-mobile .es-nav svg{width:23px;height:23px;pointer-events:none}
+.es-mobile [role=alert]:not(:empty){top:64px;z-index:2;font-size:14px}
+@media(max-width:360px){.es-mobile header{padding:10px 8px}.es-mobile header b{font-size:14px}.es-mobile header button{padding:6px 9px}.es-mobile .es-cutoff{grid-template-columns:1fr}.es-mobile .es-nav button{font-size:10px}}
