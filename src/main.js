@@ -138,6 +138,8 @@ import {
 const mvpDashboard = createMvpDashboard({
   getAssignmentContext: () => ({
     actorId: getAdminActorUserId(),
+    // Staff with production-only grants may not load the Orders module.
+    assignedProductionJob: ref => jobFeed.jobs?.find(j => j.ref === ref && !j.incoming && j.status === "IN_PROGRESS"),
     users: assignmentUsers,
     loadState: assignmentLoadState,
     error: assignmentLoadError,
@@ -2002,10 +2004,20 @@ async function loadMyTasks({ silent = false } = {}) {
 // Reconcile a recipient returning to an open My Tasks tab without interrupting a form.
 function refreshActiveJobs(){
   if(onTaskPage && document.visibilityState==="visible" && myTasksLoadState==="ready" && !document.querySelector("dialog[open],.my-task-drawer") &&
-     !document.activeElement?.matches("input,textarea,select")) loadMyTasks({silent:true});
+     !document.activeElement?.matches("input,textarea,select")) return loadMyTasks({silent:true});
 }
 window.addEventListener("focus",refreshActiveJobs);
-window.setInterval(refreshActiveJobs,60000);
+// Keep pending handovers current even if both employees leave My Tasks open.
+let refreshingJobs = false, lastJobPoll = 0;
+async function pollJobs() {
+  if (refreshingJobs || !onTaskPage) return;
+  if (!jobFeed.jobs?.some(job => job.pending) && Date.now() - lastJobPoll < 60000) return;
+  lastJobPoll = Date.now();
+  refreshingJobs = true;
+  try { await refreshActiveJobs(); }
+  finally { refreshingJobs = false; }
+}
+window.setInterval(pollJobs, 15000);
 
 function getMyTasksApiFilters() {
   const statusByFilter = {
@@ -13004,6 +13016,14 @@ function bindEvents() {
   bindOpsBoardEvents();
   bindOrderDashboardEvents();
   bindWorkboardEvents();
+  // Match the workflow endpoint. Production-only staff can start assigned
+  // jobs, add production notes and hand over, but cannot approve QC.
+  if (adminUser?.role === "staff" && !(inquiriesEffectiveAccess.allowed && inquiriesEffectiveAccess.module === "inquiries")) {
+    for (const button of document.querySelectorAll(".mvp-production-drawer [data-mvp-advance], .mvp-production-drawer [data-mvp-save-qc-note]")) {
+      button.disabled = true;
+      button.textContent = "Manager approval required";
+    }
+  }
   bindMyTasksEvents();
   bindCalendarEvents();
 
