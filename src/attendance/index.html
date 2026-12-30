@@ -18,6 +18,10 @@ p,time,footer{color:#c3c9c5}p{margin:10px 0 18px;line-height:1.5}
 img{display:block;width:min(78vw,54dvh,520px);margin:0 auto;border-radius:14px;image-rendering:pixelated}
 code{display:block;font:bold clamp(19px,5vw,41px) monospace;color:#141414;background:#c6ff56;padding:22px 8px;border-radius:12px}
 #status{color:#c6ff56;font-size:14px;font-weight:600}footer{font-size:13px}#help{font-size:14px}
+#no-phone{display:block;margin:18px auto 0;background:#c6ff56;color:#131514;border-color:#c6ff56;font-size:16px}
+#pin-dialog{width:min(440px,92vw);max-height:85dvh;overflow:auto;background:#1d211f;color:white;border:1px solid #49504b;border-radius:16px;padding:24px}
+#pin-dialog::backdrop{background:#000b}#pin-dialog h2{margin:0 0 12px}#pin-dialog input{display:block;width:100%;font:28px monospace;letter-spacing:.6em;padding:14px;text-align:center;background:#131514;color:white;border:1px solid #69736c;border-radius:10px;margin:12px 0}
+#pin-dialog .confirm{background:#c6ff56;color:#131514;border-color:#c6ff56;width:100%;margin:12px 0}#pin-dialog li{padding:6px 0}#pin-dialog ul{padding-left:20px}#pin-dialog [role=alert]{min-height:1em;color:#ffd5a0;font-size:14px}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -26,6 +30,13 @@ code{display:block;font:bold clamp(19px,5vw,41px) monospace;color:#141414;backgr
 <main>
 <h1>Attendance QR</h1><p id="intro">Checking this shop PC…</p>
 <div id="screen"></div>
+<button id="no-phone" type="button" hidden>No phone? Use your PIN</button>
+<dialog id="pin-dialog" aria-labelledby="pin-heading">
+<header style="padding:0"><h2 id="pin-heading">Shop PC attendance</h2><button id="pin-close" type="button">Close</button></header>
+<form id="pin-form"><label for="employee-pin">Enter your 4-digit employee PIN</label><input id="employee-pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required><button class="confirm" type="submit">Continue</button></form>
+<section id="pin-review" hidden><h3 id="pin-name"></h3><p id="pin-shift"></p><h4>Today's tasks</h4><ul id="pin-tasks"></ul><button id="pin-punch" class="confirm" type="button"></button></section>
+<p id="pin-message" role="alert"></p>
+</dialog>
 <p id="status" role="status"></p>
 <button id="retry" hidden>Check again</button>
 <p id="help" hidden>In Chrome or Edge, open the browser menu and choose Install TRRY Attendance or Create shortcut. Use this same browser profile.</p>

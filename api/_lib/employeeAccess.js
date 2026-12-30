@@ -43,6 +43,21 @@ export function employeeHandler({owner,rpc,secret,local=false,signFile}){
     res.setHeader('Set-Cookie','__Host-trry-register='+launch+'; Path=/; HttpOnly; SameSite=Strict; Secure; Max-Age=86400');
     return sendJson(res,200,{tab:mac('tab',launch)});
    }
+   if(['displayPinLogin','displayPinPunch','displayPinLock'].includes(op)){
+    const name=local?'display_test':'__Host-trry-display';
+    const key=req.headers.cookie?.split(/; */).find(x=>x.startsWith(name+'='))?.slice(name.length+1);
+    if(!/^[a-f0-9]{64}$/.test(key||''))return fail(401,'displayDevice');
+    const login=op==='displayPinLogin';
+    if(login&&(typeof pin!=='string'||!/^\d{4}$/.test(pin)))return fail(400,'invalid');
+    if(!login&&(typeof session!=='string'||!/^[a-f0-9]{64}$/.test(session)))return fail(401,'expired');
+    if(op==='displayPinPunch'&&!['clock_in','clock_out'].includes(action))return fail(400,'denied');
+    const token=login?nonce():session;
+    const result=await rpc({op,device:mac('display',key),pairing:mac('pair',key).slice(0,16),
+      session:mac('displaySession',token),...(login?{digest:mac('pin',pin)}:{action})});
+    if(result?.error)return fail(result.error==='wait'?429:401,result.error);
+    if(!result?.ok)return fail(503,'configuration');
+    return sendJson(res,200,login?{...result,session:token}:result);
+   }
    if(op==='displayRead'){
     const name=local?'display_test':'__Host-trry-display';
     const existing=req.headers.cookie?.split(/; */).find(x=>x.startsWith(name+'='))?.slice(name.length+1);
