@@ -131,9 +131,9 @@ export function mountPlanner(node,{id,date}){
   function draw(){
     const done=state.done;
     const tasks=[
-      {id:"reel",title:"Publish a Facebook Reel",note:"9 AM · Feature a customer wearing TRRY.",max:1},
+      {id:"reel",title:"Post 1 Facebook Reel or customer photo",note:"9 AM · Show a TRRY fit, restock or print in progress.",max:1},
       {id:"follow5",title:"Follow up with 5 potential clients",note:"1 PM · Start with open quotes and inquiries.",max:5},
-      {id:"story",title:"Post available products on Stories",note:"4 PM · Include prices and available sizes.",max:1}
+      {id:"story",title:"Post 3–5 product Stories with prices and sizes",note:"4 PM · Show available stock and how to order.",max:1}
     ];
     const count=t=>Math.max(0,Math.min(t.max,Math.floor(Number(done[t.id]??0)||0)));
     const finished=tasks.filter(t=>count(t)===t.max).length;
