@@ -136,8 +136,27 @@ import {
 } from "./lib/supabaseClient.js";
 
 const mvpDashboard = createMvpDashboard({
+  costing: {
+    actor: () => ["admin","owner"].includes(adminUser?.role) && adminAuthSession?.access_token ? getAdminActorUserId() : "",
+    load: async item => {
+      const payload=await requestOpsCustomerAction(item.id,{action:"read_placement_costing"});
+      if(payload.inquiry?.id!==item.id)throw Error("Reload to verify this draft.");
+      opsInquiries=opsInquiries.map(row=>row.id===item.id?{...row,...payload.inquiry}:row);
+      return payload;
+    },
+    save: async (item, body) => {
+      const validation = getOpsQuoteValidationMessage("save_quote_draft",body);
+      if (validation) throw Error(validation);
+      const payload = await requestOpsCustomerAction(item.id,body);
+      if (payload.inquiry?.id !== item.id || !payload.costing) throw Error("Reload to verify this shared draft.");
+      opsInquiries = opsInquiries.map(row=>row.id===item.id?{...row,...payload.inquiry}:row);
+      return payload;
+    },
+  },
   getAssignmentContext: () => ({
     actorId: getAdminActorUserId(),
+    // Staff with production-only grants may not load the Orders module.
+    assignedProductionJob: ref => jobFeed.jobs?.find(j => j.ref === ref && !j.incoming && j.status === "IN_PROGRESS"),
     users: assignmentUsers,
     loadState: assignmentLoadState,
     error: assignmentLoadError,
@@ -637,6 +656,17 @@ let assignmentLoadState = "idle";
 let assignmentLoadError = "";
 let myTasks = [];
 let taskWriteEpoch=0;
+let approvalRead;
+function refreshApprovalCount(queue) {
+  const actor=getAdminActorUserId();
+  if (approvalRead?.actor===actor) return;
+  const job={actor};
+  approvalRead=job;
+  queue("count",{}).then(n=>{
+    if(actor===getAdminActorUserId())document.querySelectorAll(".approval-count").forEach(el=>el.textContent=n||"");
+  }).catch(()=>{}).finally(()=>{if(approvalRead===job)approvalRead=null});
+}
+
 let jobFeed={},jobWarning="",taskRead=0,taskActor="",onTaskPage=false;
 const productionRpc=(p={})=>advanceRpc("my_production_v1",{p},adminAuthSession?.access_token);
 
@@ -964,15 +994,18 @@ function render() {
   if(!keptExpenses && currentRoute==="Employees" && canManageWorkboardTasks()){
     mountEmployeeTeam(document.getElementById("employee-team"),{
       actor:getAdminActorUserId, role:adminUser.role, session:()=>adminAuthSession,
-      canAssign:canViewWorkboardRoute(),
+      canAssign:!adminUser.isTest && canViewWorkboardRoute(),
       rpc:(name,p)=>advanceRpc(name,{p},adminAuthSession?.access_token)
     });
   }
   resetSettingsMobileNavPosition(currentRoute);
-  if(canViewExpenses()){
+  if(canViewExpenses() && adminUser.posManager){
     const queue=(op,p)=>advanceRpc("pos_approvals_v1",{op,p},adminAuthSession?.access_token);
     if(currentRoute==="Approval Center")approvals(document.querySelector("#cash-advance"),queue);
-    else if(document.querySelector(".approval-count"))queue("count",{}).then(n=>document.querySelectorAll(".approval-count").forEach(el=>el.textContent=n||"")).catch(()=>{});
+    else if(document.querySelector(".approval-count"))refreshApprovalCount(queue);
+  } else if (currentRoute==="Approval Center" && canViewExpenses()) {
+    const panel=document.querySelector("#cash-advance");
+    if(panel)panel.textContent="Approval Center requires an active POS manager profile.";
   }
   if(currentRoute==="Online Orders" && canViewOnlineOrders()) mountOnlineOrders(document.getElementById("online-orders"), async (p) => {
     const session = await getFreshCatalogAuthSession({});
@@ -1944,6 +1977,7 @@ function createLocalTaskQaUser() {
   };
 }
 function isTaskFeatureUiEnabled() {
+  if (adminUser?.isTest) return false;
   const value = String(window.TRRY_ADMIN_ENV?.VITE_ENABLE_TASK_DOMAIN ?? window.TRRY_ADMIN_ENV?.VITE_TASK_DOMAIN_ENABLED ?? "false").trim().toLowerCase();
   return ["1", "true", "yes", "on"].includes(value) && (isSupabaseReady() || isLocalTaskQaMode());
 }
@@ -1987,10 +2021,20 @@ async function loadMyTasks({ silent = false } = {}) {
 // Reconcile a recipient returning to an open My Tasks tab without interrupting a form.
 function refreshActiveJobs(){
   if(onTaskPage && document.visibilityState==="visible" && myTasksLoadState==="ready" && !document.querySelector("dialog[open],.my-task-drawer") &&
-     !document.activeElement?.matches("input,textarea,select")) loadMyTasks({silent:true});
+     !document.activeElement?.matches("input,textarea,select")) return loadMyTasks({silent:true});
 }
 window.addEventListener("focus",refreshActiveJobs);
-window.setInterval(refreshActiveJobs,60000);
+// Keep pending handovers current even if both employees leave My Tasks open.
+let refreshingJobs = false, lastJobPoll = 0;
+async function pollJobs() {
+  if (refreshingJobs || !onTaskPage) return;
+  if (!jobFeed.jobs?.some(job => job.pending) && Date.now() - lastJobPoll < 60000) return;
+  lastJobPoll = Date.now();
+  refreshingJobs = true;
+  try { await refreshActiveJobs(); }
+  finally { refreshingJobs = false; }
+}
+window.setInterval(pollJobs, 15000);
 
 function getMyTasksApiFilters() {
   const statusByFilter = {
@@ -4655,7 +4699,7 @@ function renderMvpPaymentConfirmation(item) {
       ? `<p class="mvp-payment-message" data-mvp-payment-message>${escapeHtml(request.message || "Payment confirmation saved.")}</p>`
       : `<p class="mvp-payment-message" data-mvp-payment-message>${escapeHtml(warning)}</p>`;
 
-  return `<section class="mvp-drawer-section mvp-payment-confirmation" data-mvp-payment-confirmation="${escapeHtml(item.id)}"><h3>${title}</h3><div class="mvp-payment-warning"><strong>FINANCIAL ACTION</strong><span>${escapeHtml(warning)}</span></div>${presets}<div class="mvp-payment-form"><label><span>Amount received</span><input data-mvp-payment-field="amountReceived" min="0.01" max="${escapeHtml(String(balance))}" step="0.01" type="number" value="${escapeHtml(shortfall > 0 ? shortfall : balance)}" ${isLoading ? "disabled" : ""} /></label><label><span>Payment source</span><select data-mvp-payment-field="paymentSource" ${isLoading ? "disabled" : ""}><option value="cash">Cash</option><option value="gcash">GCash</option><option value="card">Card</option><option value="bank_transfer">Bank Transfer</option></select></label><label><span>Reference number <small>(optional for Cash)</small></span><input data-mvp-payment-field="referenceNumber" type="text" value="${escapeHtml(item.paymentReference || "")}" ${isLoading ? "disabled" : ""} /></label><label class="wide"><span>Internal note</span><textarea data-mvp-payment-field="internalNote" rows="2" ${isLoading ? "disabled" : ""}>${escapeHtml(item.paymentInternalNote || "")}</textarea></label></div>${message}<button class="mvp-primary-action" type="button" data-mvp-confirm-payment="${escapeHtml(item.id)}" ${isLoading || balance <= 0 ? "disabled" : ""}>${isLoading ? "CONFIRMING..." : `CONFIRM ${escapeHtml(formatOpsValue(balance || total))} PAYMENT`}</button></section>`;
+  return `<section class="mvp-drawer-section mvp-payment-confirmation" data-mvp-payment-confirmation="${escapeHtml(item.id)}"><h3>${title}</h3><div class="mvp-payment-warning"><strong>FINANCIAL ACTION</strong><span>${escapeHtml(warning)}</span></div>${presets}<div class="mvp-payment-form"><label><span>Amount received</span><input data-mvp-payment-field="amountReceived" min="0.01" max="${escapeHtml(String(balance))}" step="0.01" type="number" value="${escapeHtml(shortfall > 0 ? shortfall : balance)}" ${isLoading ? "disabled" : ""} /></label><label><span>Payment source</span><select data-mvp-payment-field="paymentSource" ${isLoading ? "disabled" : ""}><option value="cash">Cash</option><option value="gcash">GCash</option><option value="card">Card</option><option value="bank_transfer">Bank Transfer</option></select></label><label><span>Reference number <small>(optional for Cash)</small></span><input data-mvp-payment-field="referenceNumber" type="text" value="${escapeHtml(item.paymentReference || "")}" ${isLoading ? "disabled" : ""} /></label><label class="wide"><span>Internal note</span><textarea data-mvp-payment-field="internalNote" rows="2" ${isLoading ? "disabled" : ""}>${escapeHtml(item.paymentInternalNote || "")}</textarea></label></div>${message}<button class="mvp-primary-action" type="button" data-mvp-confirm-payment="${escapeHtml(item.id)}" ${isLoading || balance <= 0 ? "disabled" : ""}>${isLoading ? "CONFIRMING..." : `CONFIRM ₱${Number(shortfall > 0 ? shortfall : balance).toLocaleString("en-US", {minimumFractionDigits:2,maximumFractionDigits:2})} PAYMENT`}</button></section>`;
 }
 
 function renderOpsProductionStage(item) {
@@ -4857,6 +4901,9 @@ async function requestOpsCustomerAction(inquiryId, body) {
   const payload = await response.json().catch(() => ({}));
 
   if (!response.ok || !payload?.ok) {
+    if (["read_placement_costing","save_placement_costing"].includes(body.action) && [400,403,409].includes(response.status) && typeof payload.error==="string") {
+      throw new Error(payload.error);
+    }
     throw new Error(getOpsCustomerActionError(response.status, payload?.error));
   }
 
@@ -12989,6 +13036,14 @@ function bindEvents() {
   bindOpsBoardEvents();
   bindOrderDashboardEvents();
   bindWorkboardEvents();
+  // Match the workflow endpoint. Production-only staff can start assigned
+  // jobs, add production notes and hand over, but cannot approve QC.
+  if (adminUser?.role === "staff" && !(inquiriesEffectiveAccess.allowed && inquiriesEffectiveAccess.module === "inquiries")) {
+    for (const button of document.querySelectorAll(".mvp-production-drawer [data-mvp-advance], .mvp-production-drawer [data-mvp-save-qc-note]")) {
+      button.disabled = true;
+      button.textContent = "Manager approval required";
+    }
+  }
   bindMyTasksEvents();
   bindCalendarEvents();
 
@@ -14701,3 +14756,4 @@ function escapeHtml(value) {
 }
 
 initializeAdminAuth();
+

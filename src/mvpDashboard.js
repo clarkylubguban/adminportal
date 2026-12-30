@@ -1,3 +1,5 @@
+import { placementRecord, openCosting } from "./placementCosting.js";
+import { buildProductionSlip, openProductionSlip } from "./productionJobSlip.js";
 import { productionDepositMet, depositCents } from "./shared/nativeOrderStatus.js";
 const INQUIRY_MOBILE_V2_CSS = '\n/* TRRY Inquiries Mobile V2. Existing desktop styling and action hooks remain authoritative. */\n.mvp-inquiries-page .mvp-quote-card-editor{display:none}\n@media (max-width:640px){\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked{width:100vw;max-width:100vw;height:100vh;height:100dvh;max-height:100dvh}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked .mvp-inquiry-locked-header{min-height:0;padding:calc(10px + env(safe-area-inset-top,0px)) 56px 10px 14px;gap:5px}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked .mvp-locked-close{top:calc(5px + env(safe-area-inset-top,0px));right:8px;width:44px;height:44px}\n  .mvp-inquiries-page .mvp-inquiry-number-row h2{font-size:19px;overflow-wrap:anywhere;min-width:0}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked .mvp-inquiry-number-row .mvp-copy{min-height:36px;padding:0 8px}\n  .mvp-inquiries-page .mvp-inquiry-customer{font-size:15px;overflow-wrap:anywhere}\n  .mvp-inquiries-page .mvp-inquiry-meta{gap:4px;flex-wrap:wrap;overflow-wrap:anywhere;font-size:11px}\n  .mvp-inquiries-page .mvp-inquiry-tabs{height:44px;margin:0 12px}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked .mvp-inquiry-tabs button{min-height:44px;font-size:11px;padding:0 1px}\n  .mvp-inquiries-page .mvp-inquiry-tab-panels{min-width:0;padding:10px 12px 14px;overflow-x:hidden;overscroll-behavior:contain}\n  .mvp-inquiries-page .mvp-inquiry-tab-panel,.mvp-inquiries-page .mvp-quotation-create-card,.mvp-inquiries-page .mvp-workflow-panel{min-width:0;max-width:100%;box-sizing:border-box}\n  .mvp-inquiries-page .mvp-quotation-create-grid{grid-template-columns:minmax(0,1fr);gap:10px}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked :is(input,select,textarea):not([type=checkbox]):not([type=radio]){box-sizing:border-box;width:100%;min-width:0;max-width:100%;font-size:16px;min-height:44px}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked input[type=date]{display:block;appearance:none;-webkit-appearance:none;text-align:left}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked input[type=date]::-webkit-date-and-time-value{text-align:left;min-width:0;margin:0}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked input[type=date]::-webkit-datetime-edit{padding:0;min-width:0}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked .mvp-inquiry-action-bar{display:grid;grid-template-columns:minmax(0,1fr);min-height:0;padding:8px 12px calc(8px + env(safe-area-inset-bottom,0px));gap:5px}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked .mvp-inquiry-action-bar .mvp-action-primary{min-height:44px;min-width:0;width:100%;white-space:normal;line-height:1.25;padding:8px 10px}\n  .mvp-inquiries-page .mvp-drawer.inquiry.locked .mvp-quotation-create-actions{gap:8px;padding-top:10px}\n  .mvp-inquiries-page .mvp-quotation-create-actions button{min-height:44px;white-space:normal}\n  .mvp-inquiries-page .mvp-quote-card-editor,.mvp-inquiries-page [data-quote-lines]{display:grid;gap:8px}\n  .mvp-inquiries-page .mvp-quote-card-editor[hidden],.mvp-inquiries-page [data-quote-card-mode="on"] [data-quote-raw]{display:none!important}\n  .mvp-inquiries-page .mvp-quote-card{display:grid;gap:8px;border:1px solid var(--trry-border,#dbe0e8);border-radius:8px;padding:10px;background:#fff;min-width:0}\n  .mvp-inquiries-page .mvp-quote-card label{display:grid;gap:4px;min-width:0;font-size:12px}\n  .mvp-inquiries-page .mvp-quote-card input,.mvp-inquiries-page .mvp-quote-card select{border:1px solid #dbe0e8;border-radius:6px;padding:8px;background:white;color:inherit;font-family:inherit}\n  .mvp-inquiries-page .mvp-quote-card-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}\n  .mvp-inquiries-page .mvp-quote-card-row>label:last-child{grid-column:1/-1}\n  .mvp-inquiries-page .mvp-quote-card-top,.mvp-inquiries-page .mvp-quote-card-subtotal{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0}\n  .mvp-inquiries-page .mvp-quote-card-subtotal{padding-top:8px;border-top:1px solid #e7e9ec}\n  .mvp-inquiries-page .mvp-quote-card-editor button{min-height:44px;white-space:normal}\n  .mvp-inquiries-page .mvp-quote-card-remove{min-width:44px;color:var(--trry-text-secondary);border:0;background:transparent}\n  .mvp-inquiries-page .mvp-quote-card-tools{display:flex;gap:6px;flex-wrap:wrap}\n  .mvp-inquiries-page .mvp-quote-card-tools button{flex:1 1 auto}\n  .mvp-inquiries-page .mvp-quote-card-error{font-size:12px;color:var(--trry-destructive,#d92d20);margin:0;overflow-wrap:anywhere}\n  .mvp-inquiries-page .mvp-quotation-head{display:none}\n  .mvp-inquiries-page .mvp-quotation-row{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;overflow-wrap:anywhere;border:1px solid var(--trry-border,#dbe0e8);border-radius:8px;padding:10px;margin:0 0 8px}\n  .mvp-inquiries-page .mvp-quotation-row>div{grid-column:1/-1}\n  .mvp-inquiries-page .mvp-quotation-row>span{min-width:0;text-align:left}\n  .mvp-inquiries-page .mvp-quotation-row>[data-quote-col]::before{content:attr(data-quote-col);display:block;color:var(--trry-text-secondary);font-size:10px;font-weight:500;margin-bottom:4px}\n  .mvp-inquiries-page .mvp-internal-controls{min-width:0;grid-template-columns:minmax(0,1fr)}\n  .mvp-inquiries-page .mvp-internal-controls button,.mvp-inquiries-page .mvp-record-follow button{min-height:44px}\n  .mvp-inquiries-page .mvp-inquiry-followup-disclosure summary{cursor:pointer;min-height:44px;padding:10px 0;font-weight:600}\n  #manualConsent input[type=date]{width:100%;min-width:0;max-width:100%;box-sizing:border-box;appearance:none;-webkit-appearance:none;font-size:16px}\n}\n';
 
@@ -127,7 +129,7 @@ const PRODUCTION_STAGES = [
 const ACTIVE_STAGES = ["printing", "embroidery", "screen_printing", "qc"];
 const FIRST_PRODUCTION_STATIONS = ["printing", "embroidery", "screen_printing"];
 
-export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], loadState: "idle", error: "" }) } = {}) {
+export function createMvpDashboard({ costing, getAssignmentContext = () => ({ users: [], loadState: "idle", error: "" }) } = {}) {
   const state = {
     inquiryId: null,
     orderId: null,
@@ -448,7 +450,10 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
   function moduleEntry(label, count, detail, route) {
     return `<button type="button" class="mvp-module-link" data-mvp-route="${html(route)}"><span><strong>${html(label)}</strong><small>${html(detail)}</small></span><b>${count}</b></button>`;
   }
+  let placements = [];
+  let currentJobSlip=null;
   return { state, renderOverview, renderInquiries, renderOrders, renderProduction, bind, helpers: { confirmed, productionStage, stageLabel, findOrderByIdentity, matchesOrderIdentity } };
+
   function renderInquiries({ items, notices = "", renderQuote, renderOdoo, renderArtwork, renderIntake }) {
     const inquiries = items.filter((item) => !confirmed(item));
     const stageFilter = query("stage") || state.inquiry.stage;
@@ -464,6 +469,8 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
       return !search || [item.id, item.customer, item.contact, item.service, product(item)].join(" ").toLowerCase().includes(search);
     });
     const selected = inquiries.find((item) => item.id === (state.inquiryId || query("inquiry")));
+    placements = costing?.actor() ? rows.filter(item => quoteStage(item)==="new" && !hasExistingOrder(item) && !item.quoteSentAt)
+      .map(item => placementRecord(item, mobileQuoteRows(item))).filter(Boolean) : [];
     const pageSize = 5;
     const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
     const currentPage = Math.min(Math.max(Number(state.inquiry.page) || 1, 1), pageCount);
@@ -536,7 +543,7 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
     const desktopRows = items.map((item) => {
       const stage = quoteStage(item);
       return row("inquiry", item.id, [
-        `<div class="ir-list-customer">${strong(item.customer || "Unnamed customer")}</div>`,
+        `<div class="ir-list-customer">${strong(item.customer || "Unnamed customer")}${placements.some(r=>r.item.id===item.id)?'<small>Costing &amp; Quotation ↗</small>':""}</div>`,
         `<div class="ir-list-request">${strong(itemDisplay(item))}${inquiryListService(item) ? `<small title="${html(inquiryListService(item))}">${html(inquiryListService(item))}</small>` : ""}</div>`,
         `<strong class="iv3-amount">${html(quoteAmount(item))}</strong>`,
         status(QUOTE_STAGES[stage], stage),
@@ -1649,7 +1656,7 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
     return productionDepositMet(item);
   }
   function isReleasedToProduction(item) {
-    if (!confirmed(item) || !hasNativeOrderAuthority(item)) return false;
+    if (!confirmed(item) || !hasNativeOrderAuthority(item) || !String(item.sourceInquiryId || "").trim()) return false;
     const status = key(item.status);
     if (["lost", "cancelled", "canceled"].includes(status)) return false;
     if (releasedNativeOrder(item)) return true;
@@ -1795,7 +1802,14 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
     const date = new Date(`${item.dueDate}T00:00:00`);
     return Number.isNaN(date.getTime()) ? "NO DATE" : date.toLocaleDateString("en-US", { month: "short", day: "numeric" }).toUpperCase();
   }
+  function productionSlipActions(item){
+    const inquiryRef=sourceInquiryReference(item);
+    if(!/^TRY-POS-/.test(inquiryRef))return '';
+    currentJobSlip=buildProductionSlip(item,{released:releasedNativeOrder(item),gateClear:productionGate(item).length===0&&paymentSatisfiesProductionGate(item),ref:jobReference(item),inquiryRef,assigned:assigned(item)});
+    return currentJobSlip?`<button class="mvp-secondary-action" type="button" data-mvp-thermal-job>Print Job Sheet / PDF</button>`:`<small>Job sheet unavailable: verify released order and complete approved placement specifications.</small>`;
+  }
   function renderProduction({ items, notices = "", schemaNotice = "" }) {
+    currentJobSlip=null;
     const orders = items.filter(confirmed);
     const productionJobs = orders.filter(isReleasedToProduction);
     const statusQuery = query("status");
@@ -2032,6 +2046,7 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
         <div class="mvp-production-code-row">${copyButton(jobReference(item), jobReference(item), "job reference")}</div>
         <h2>${html(item.customer || item.company || "Unnamed customer")}</h2>
         <p>${html(productionMetaLine(item))}</p>
+        ${productionSlipActions(item)}
       </header>
       ${productionDrawerTabBar(tabs, activeTab)}
       <div class="mvp-drawer-body mvp-production-drawer-body">${body}</div>
@@ -2050,6 +2065,7 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
         <div class="mvp-production-code-row">${copyButton(jobReference(item), jobReference(item), "job reference")}</div>
         <h2>${html(item.customer || item.company || "Unnamed customer")}</h2>
         <p>${html(productionMetaLine(item))}</p>
+        ${productionSlipActions(item)}
       </header>
       ${productionDrawerTabBar(tabs, activeTab)}
       <div class="mvp-drawer-body mvp-production-drawer-body">${body}</div>
@@ -2068,6 +2084,7 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
         <div class="mvp-production-code-row">${copyButton(jobReference(item), jobReference(item), "job reference")}</div>
         <h2>${html(item.customer || item.company || "Unnamed customer")}</h2>
         <p>${html(productionMetaLine(item))}</p>
+        ${productionSlipActions(item)}
       </header>
       ${productionDrawerTabBar(tabs, activeTab)}
       <div class="mvp-drawer-body mvp-production-drawer-body">${body}</div>
@@ -2086,6 +2103,7 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
         <div class="mvp-production-code-row">${copyButton(jobReference(item), jobReference(item), "job reference")}</div>
         <h2>${html(item.customer || item.company || "Unnamed customer")}</h2>
         <p>${html(productionMetaLine(item))}</p>
+        ${productionSlipActions(item)}
       </header>
       ${productionDrawerTabBar(tabs, activeTab)}
       <div class="mvp-drawer-body mvp-production-drawer-body">${body}</div>
@@ -2104,6 +2122,7 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
         <div class="mvp-production-code-row">${copyButton(jobReference(item), jobReference(item), "job reference")}</div>
         <h2>${html(item.customer || item.company || "Unnamed customer")}</h2>
         <p>${html(productionMetaLine(item))}</p>
+        ${productionSlipActions(item)}
       </header>
       ${productionDrawerTabBar(tabs, activeTab)}
       <div class="mvp-drawer-body mvp-production-drawer-body">${body}</div>
@@ -2424,8 +2443,11 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
   }
 
   function productionInProgressFooter(item, activeTab, next, fieldsReady, gate) {
-    const actor = getAssignmentContext().actorId;
-    const transfer = hasNativeOrderAuthority(item) && actor && item.assignedUserId === actor ? `<button class="mvp-secondary-action" type="button" data-job-op="request" data-job-ref="${html(item.id)}">Hand Over</button>` : "";
+    const context = getAssignmentContext();
+    const actor = context.actorId;
+    const assigned = context.assignedProductionJob?.(item.id);
+    // Recheck ownership, pending state and quantity in the RPC on every click.
+    const transfer = actor && (assigned || (hasNativeOrderAuthority(item) && item.assignedUserId === actor)) ? `<button class="mvp-secondary-action" type="button" data-job-op="request" data-job-ref="${html(item.id)}">Hand Over</button>` : "";
     if (activeTab === "assignment") return `<button class="mvp-primary-action" type="button" data-mvp-save-production="${html(item.id)}" ${!fieldsReady ? "disabled" : ""}>Save Note</button>${transfer}`;
     if (["fulfillment", "history"].includes(activeTab)) return `<button class="mvp-primary-action" type="button" data-mvp-route="/orders?order=${encodeURIComponent(orderReference(item))}">VIEW ORDER</button>${transfer}`;
     const disabled = !fieldsReady || gate.length || next !== "qc";
@@ -2561,6 +2583,7 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
 
   function bind({ root = document, rerender, navigate, copy, createOrder, saveProduction, approveOrderArtwork, confirmPayment, saveFulfillment, saveInquiryRequirements, saveInquiryFollowUp, handleInquiryFollowUpOutcome, linkCustomerIdentity }) {
     bindInquiryMoreDismiss(root);
+    root.querySelectorAll('[data-mvp-thermal-job]').forEach(button=>button.addEventListener('click',()=>{if(currentJobSlip)try{openProductionSlip(currentJobSlip);}catch{window.alert('Job slip unavailable. Verify the order details.');}}));
     root.querySelectorAll('.ir-task-shell[data-task="quote"]').forEach(shell=>{
       // Once either save starts, block a second submission until the request settles.
       shell.addEventListener("click",event=>{
@@ -2664,8 +2687,17 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
       rerender();
     }));
     root.querySelectorAll("[data-mvp-open]").forEach((element) => {
-      const open = () => { state.returnFocus = { type: element.dataset.mvpOpen, id: element.dataset.mvpId }; state[`${element.dataset.mvpOpen}Id`] = element.dataset.mvpId; if (element.dataset.mvpOpen === "order") { state.orderTab = "overview"; state.orderReadinessAction = null; state.orderReadinessError = ""; } if (element.dataset.mvpOpen === "production") state.productionTab = "overview"; if (element.dataset.mvpOpen === "inquiry") { state.inquiryMoreOpen = false; } rerender(); requestAnimationFrame(() => root.querySelector(".mvp-drawer [data-mvp-close]")?.focus()); };
-      element.addEventListener("click", (event) => { if (event.target.closest("[data-mvp-copy],[data-mvp-route]")) return; event.stopPropagation(); open(); });
+      const open = (details=false) => {
+        const at = element.dataset.mvpOpen==="inquiry" ? placements.findIndex(r=>r.item.id===element.dataset.mvpId) : -1;
+        if(!details && at>=0 && costing?.actor()){
+          openCosting(placements, at, costing, id=>{
+            if(id){state.inquiryId=id;state.inquiryMoreOpen=false;}
+            rerender();
+          });
+          return;
+        }
+        state.returnFocus = { type: element.dataset.mvpOpen, id: element.dataset.mvpId }; state[`${element.dataset.mvpOpen}Id`] = element.dataset.mvpId; if (element.dataset.mvpOpen === "order") { state.orderTab = "overview"; state.orderReadinessAction = null; state.orderReadinessError = ""; } if (element.dataset.mvpOpen === "production") state.productionTab = "overview"; if (element.dataset.mvpOpen === "inquiry") { state.inquiryMoreOpen = false; } rerender(); requestAnimationFrame(() => root.querySelector(".mvp-drawer [data-mvp-close]")?.focus()); };
+      element.addEventListener("click", (event) => { if (event.target.closest("[data-mvp-copy],[data-mvp-route]")) return; event.stopPropagation(); open(!!event.target.closest("button,a,select,input")); });
       element.addEventListener("keydown", (event) => { if (event.target===element && ["Enter", " "].includes(event.key)) { event.preventDefault(); open(); } });
     });
     root.querySelectorAll("[data-mvp-close]").forEach((button) => button.addEventListener("click", () => { const restore = state.returnFocus; state.inquiryId = null; state.orderId = null; state.productionId = null; state.returnFocus = null; state.orderReadinessAction = null; state.orderReadinessError = ""; clearQuery(); rerender(); requestAnimationFrame(() => { if (restore) root.querySelector(`[data-mvp-open="${restore.type}"][data-mvp-id="${CSS.escape(restore.id)}"]`)?.focus(); }); }));
@@ -2858,8 +2890,23 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
     }));
     root.querySelectorAll("[data-payment-preset]").forEach(button => button.addEventListener("click", () => {
       const input = button.closest("[data-mvp-payment-confirmation]")?.querySelector('[data-mvp-payment-field="amountReceived"]');
-      if (input && !input.disabled) input.value = button.dataset.paymentPreset;
+      if (input && !input.disabled) {
+        input.value = button.dataset.paymentPreset;
+        input.dispatchEvent(new Event("input", {bubbles:true}));
+      }
     }));
+    root.querySelectorAll('[data-mvp-payment-field="amountReceived"]').forEach(input => {
+      const updateLabel = () => {
+        const button = input.closest("[data-mvp-payment-confirmation]")?.querySelector("[data-mvp-confirm-payment]");
+        if (!button || input.disabled) return;
+        const amount = Number(input.value);
+        const valid = input.value !== "" && Number.isFinite(amount) && amount > 0 && amount <= Number(input.max) && input.validity.valid;
+        button.disabled = !valid;
+        button.textContent = valid ? `CONFIRM ₱${amount.toLocaleString("en-US", {minimumFractionDigits:2,maximumFractionDigits:2})} PAYMENT` : "ENTER VALID PAYMENT AMOUNT";
+      };
+      input.addEventListener("input", updateLabel);
+      updateLabel();
+    });
     root.querySelectorAll("[data-mvp-confirm-payment]").forEach((button) => button.addEventListener("click", async () => {
       if (button.disabled) return;
       const id = button.dataset.mvpConfirmPayment;
@@ -3191,7 +3238,7 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
   function paymentTypeLabel(value) { const text = key(value); if (text === "down_payment") return "Down Payment"; if (text === "full") return "Full Payment"; if (text === "shop") return "Pay at Shop"; return "Not selected"; }
   function paymentMethodLabel(value) { const text = key(value); if (text === "online") return "Pay Online"; if (text === "cash") return "Cash at Shop"; if (text === "gcash") return "GCash"; if (text === "bank_transfer") return "Bank Transfer"; if (text === "card") return "Card"; if (text === "other") return "Other"; return "Not selected"; }
   function amount(value) { const number = Number(value); return Number.isFinite(number) && number > 0 ? number : 0; }
-  function messageValue(message, labels) { for (const label of labels) { const match = String(message || "").match(new RegExp(`^${label}:\\s*(.+)$`, "im")); if (match?.[1]?.trim()) return match[1].trim(); } return ""; }
+  function messageValue(message, labels) { for (const label of labels) { const match = String(message || "").match(new RegExp(`^${label}\\s*(?::|—|–)\\s*(.+)$`, "im")); if (match?.[1]?.trim()) return match[1].trim(); } return ""; }
   function customerNotes(item) {
     const direct = String(item.notes || item.customerNotes || "").trim();
     if (direct) return direct;
@@ -3211,4 +3258,5 @@ export function createMvpDashboard({ getAssignmentContext = () => ({ users: [], 
   function focusAtEnd(filter) { requestAnimationFrame(() => { const field = document.querySelector(`[data-mvp-filter="${filter}"]`); field?.focus(); field?.setSelectionRange?.(field.value.length, field.value.length); }); }
   function html(value) { return String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" })[char]); }
 }
+
 

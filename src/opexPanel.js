@@ -1,3 +1,4 @@
+import {adminCapabilities} from "./services/adminUsers.js";
 import { executeSupabaseRpcWithAuth, getCurrentAdminAuthSession } from "./lib/supabaseClient.js";
 
 const fields={rent:"Rent",payroll:"Salaries",power:"Electricity",internet:"Internet",software:"Subscriptions",utilities:"Other utilities"};
@@ -41,6 +42,7 @@ export function estimate(plan,stats) {
 async function request(month, plan=null, revision=null) {
   const token = (await getCurrentAdminAuthSession())?.access_token;
   if (!token) throw Error("No session");
+  if (!(await adminCapabilities(token)).pos) throw Error("Budget requires an active POS manager profile.");
   return executeSupabaseRpcWithAuth("admin_opex_v1",{p_month:month,p_plan:plan,p_revision:revision},token);
 }
 

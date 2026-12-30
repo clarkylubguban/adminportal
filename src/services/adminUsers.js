@@ -1,4 +1,4 @@
-import { readSupabaseTableWithAuth } from "../lib/supabaseClient.js";
+import { executeSupabaseRpcWithAuth, readSupabaseTableWithAuth } from "../lib/supabaseClient.js";
 
 // Database schema, RLS policies, and initial admin setup
 // must be managed directly in Supabase.
@@ -36,37 +36,37 @@ export async function getApprovedAdminUser(session) {
       "TRRY Admin",
     displayName: adminUser.display_name || "",
     role,
+    isTest: adminUser.is_test === true,
     canCreateCatalogProduct: adminUser.can_create_catalog_product === true,
+    posManager: adminUser.posManager,
   };
 }
 
-async function readAdminUserRows(session) {
-  try {
-    return await readSupabaseTableWithAuth(
-      "admin_users",
-      {
-        select: "id,user_id,email,display_name,role,is_active,can_create_catalog_product",
-        user_id: `eq.${session.user.id}`,
-        limit: "1",
-      },
-      session.access_token
-    );
-  } catch (error) {
-    if (!isMissingAdminProfileColumn(error)) throw error;
-    return readSupabaseTableWithAuth(
-      "admin_users",
-      {
-        select: "id,user_id,email,role",
-        user_id: `eq.${session.user.id}`,
-        limit: "1",
-      },
-      session.access_token
-    );
+// Collapse simultaneous checks, but never reuse a result across access tokens.
+const checking = new Map();
+export function adminCapabilities(token) {
+  if (!checking.has(token)) {
+    const request = executeSupabaseRpcWithAuth("admin_ui_capabilities_v1", {}, token)
+      .then(value => value || {})
+      .finally(() => checking.delete(token));
+    checking.set(token, request);
   }
+  return checking.get(token);
 }
 
-function isMissingAdminProfileColumn(error) {
-  return /display_name|is_active|42703|schema cache|could not find/i.test(String(error?.message || error || ""));
+async function readAdminUserRows(session) {
+  const token = session.access_token;
+  const [rows, caps] = await Promise.all([
+    readSupabaseTableWithAuth("admin_users", {
+      select: "id,user_id,email,display_name,role,is_active,is_test",
+      user_id: `eq.${session.user.id}`, limit: "1",
+    }, token),
+    adminCapabilities(token).catch(error => {
+      console.warn("Admin capabilities unavailable", error);
+      return {};
+    }),
+  ]);
+  return rows.map(row => ({ ...row, can_create_catalog_product: caps.catalogCreate === true, posManager: caps.pos === true && row.is_test !== true }));
 }
 
 function normalizeRole(role) {

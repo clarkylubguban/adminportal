@@ -215,6 +215,7 @@ function renderModal(materials, locations) {
   if (state.modal.type === "move") return movementForm(item);
   if (state.modal.type === "recipe") return recipeForm();
   if (state.modal.type === "plan") return planForm(state.modal.plan);
+  if (state.modal.type === "actual") return actualForm(state.modal.order,state.modal.recipe);
   if (state.modal.type === "detach") return workflowForm("detach","Remove BOM assignment?",
     "<p>"+escapeHtml(state.modal.order.ref || state.modal.order.id)+" will complete without automatic deduction.</p>","Remove assignment");
   if (state.modal.type === "create") {
@@ -372,6 +373,13 @@ function handleClick(event) {
     loadLibrary();
     return;
   }
+  const actual=event.target.closest("[data-actual]");
+  if (actual) {
+    const plan=state.modal.plan, order=plan.orders.find(o=>o.id===actual.dataset.actual);
+    state.modal={type:"actual",order,recipe:plan.recipes.find(r=>r.id===order.recipe)};
+    renderPanel(document.querySelector("#phase5a-materials-panel"));
+    return;
+  }
   const detach=event.target.closest("[data-detach]");
   if (detach) {
     const order=state.modal.plan.orders.find(o=>o.id===detach.dataset.detach);
@@ -449,14 +457,19 @@ async function handleSubmit(event) {
   const type = form.dataset.materialForm;
   try {
     form.querySelector('[type="submit"]').disabled = true;
-    if (["move","recipe","plan","detach"].includes(type)) {
+    if (["move","recipe","plan","detach","actual"].includes(type)) {
       let d;
       if(type==="move") d=movementInput(form);
       if(type==="recipe") d={kind:"recipe",...Object.fromEntries(data),lines:recipeLines(form)};
       if(type==="plan") d={kind:"assign",...Object.fromEntries(data)};
       if(type==="detach") d={kind:"detach",order:state.modal.order.id,recipe:state.modal.order.recipe};
+      if(type==="actual") {
+        const {order,recipe}=state.modal;
+        d={kind:"actual",order:order.id,recipe:recipe.id,revision:order.revision,labor:data.get("labor"),other:data.get("other"),
+          lines:recipe.lines.map((l,i)=>({variant:l.variant,unit:l.unit,used:data.get("used"+i),waste:data.get("waste"+i),reason:data.get("reason"+i)}))};
+      }
       await materialWorkflow(d,state.session);
-      state.message=({move:"Stock updated.",recipe:"BOM saved. Open Production BOM to assign an order.",plan:"BOM assigned. Stock will be deducted at completion.",detach:"Assignment removed."})[type];
+      state.message=({move:"Stock updated.",recipe:"BOM saved. Open Production BOM to assign an order.",plan:"BOM assigned. Stock will be deducted at completion.",detach:"Assignment removed.",actual:"Actual usage and costs saved. Stock will update at completion."})[type];
     } else if (type === "create") {
       if(data.get("unit")==="roll") await materialWorkflow({kind:"roll",name:data.get("name"),meters:data.get("meters")},state.session);
       else await createRawMaterial(Object.fromEntries(data), state.session);
@@ -590,14 +603,41 @@ function planForm(plan) {
       ${locationPicker()}
       <label><span data-output-label>Output quantity</span><input name="quantity" required type="number" step="0.000001" min="0.000001"></label>
       <output data-preview></output>
-      <p class="phase5a-hint">Stock is deducted once at Completed. Assignment does not reserve stock. Skip manual consumption for this job.</p>` : "Create a recipe to assign materials to a production order."}
+      <p class="phase5a-hint">Record actual usage and wastage before completing. Stock is deducted once at Completed, not reserved on assignment. Do not record a separate manual consumption.</p>` : "Create a recipe to assign materials to a production order."}
     ${!free.length ? "<p>No unassigned production orders.</p>" : ""}
     ${assigned.length ? "<strong>Pending deductions</strong>" : ""}
     ${assigned.map(o=>`<div>${escapeHtml(name(o))} · ${escapeHtml(recipeName(o)?.name)} × ${formatNumber(o.amount)}
+      <div class="phase5a-hint">${o.actual_saved_at?"Actual costs saved":o.actual_required?"Actual costs required":"BOM basis · actual costs optional"}</div>
+      <button type="button" class="note-button" data-actual="${o.id}">Record actual costs</button>
       <button type="button" class="note-button" data-detach="${o.id}">Review assignment</button></div>`).join("")}
-    ${posted.length ? "<strong>Completed · material cost</strong>" : ""}
-    ${posted.map(o=>`<div>${escapeHtml(o.order_reference)} · ${escapeHtml(o.name)} × ${formatNumber(o.output_quantity)} · ${formatMoney(o.material_cost)}</div>`).join("")}
+    ${posted.length ? "<strong>Completed · production costing</strong>" : ""}
+    ${posted.map(postedCost).join("")}
     `,free.length && recipes.length?"Assign BOM":"");
+}
+function actualForm(order,recipe) {
+  return workflowForm("actual","Actual production costing",`
+    <strong>${escapeHtml(order.ref || order.id)} · ${escapeHtml(recipe.name)}</strong>
+    <p class="phase5a-hint">Enter good usage and additional wasted material separately. No stock is deducted until completion.</p>
+    ${recipe.lines.map((l,i)=>{
+      const x=order.actual_usage?.find(a=>a.variant===l.variant), plan=Number(l.quantity)*Number(order.amount);
+      return `<fieldset class="mat-log"><legend>${escapeHtml(itemFor(l.variant)?.name || l.variant)}</legend>
+      <small>Planned: ${formatNumber(plan)} ${escapeHtml(l.unit)}</small>
+      <label>Used (good) · ${escapeHtml(l.unit)}<input type="number" name="used${i}" required min="0" max="2147483647" step="1" value="${escapeHtml(x?.used ?? plan)}"></label>
+      <label>Waste · ${escapeHtml(l.unit)}<input type="number" name="waste${i}" required min="0" max="2147483647" step="1" value="${escapeHtml(x?.waste ?? 0)}"></label>
+      <label>Waste reason (required if above zero)<input name="reason${i}" maxlength="300" value="${escapeHtml(x?.reason ?? "")}"></label></fieldset>`;
+    }).join("")}
+    <label>Direct labor (₱)<input name="labor" type="number" min="0" step="0.01" required value="${escapeHtml(order.labor ?? "")}"></label>
+    <label>Other direct costs (₱)<input name="other" type="number" min="0" step="0.01" required value="${escapeHtml(order.other ?? "")}"></label>
+    <p class="phase5a-hint">Enter 0 if none. Gross profit uses approved order revenue minus material cost (including waste), direct labor and other direct costs.</p>
+    `,"Save actual costs");
+}
+function postedCost(o) {
+  const has=o.gross_profit!=null;
+  return `<div class="mat-log"><strong>${escapeHtml(o.order_reference)} · ${escapeHtml(o.name)}</strong>
+    <small>Materials: ${formatMoney(o.material_cost)}${o.waste_cost!=null?" · Waste included: "+formatMoney(o.waste_cost):""}</small>
+    ${has?`<small>Revenue ${formatMoney(o.posted_revenue)} · Labor ${formatMoney(o.direct_labor_cost)} · Other ${formatMoney(o.other_direct_cost)}</small>
+    <small>Total actual cost: ${formatMoney(o.actual_cost)}</small><strong>Gross profit: ${formatMoney(o.gross_profit)}</strong>`:"<small>BOM basis only · gross profit unavailable</small>"}
+    ${o.posted_breakdown?.length?`<details><summary>Material breakdown</summary>${o.posted_breakdown.map(l=>`<div>${escapeHtml(itemFor(l.variant)?.name || l.variant)} · planned ${formatNumber(l.planned)} · used ${formatNumber(l.used)} · waste ${formatNumber(l.waste)} ${escapeHtml(l.unit)} · ${formatMoney(l.cost)} ${escapeHtml(l.reason || "")}</div>`).join("")}</details>`:""}</div>`;
 }
 function changeLog(rows) {
   return `<h3>Stock movements</h3>${rows.length ? rows.map(x=>`<div class="mat-log">

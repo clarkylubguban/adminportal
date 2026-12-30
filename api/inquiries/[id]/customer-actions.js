@@ -127,6 +127,36 @@ export default async function handler(request, response) {
       return;
     }
 
+    // Internal costing is deliberately never included in the regular inquiry DTO.
+    if (action === "read_placement_costing" || action === "save_placement_costing") {
+      if (!ARTWORK_APPROVAL_ROLES.has(adminUser.role)) {
+        return sendJson(response,403,{ok:false,error:"Owner or admin costing access required."});
+      }
+      if (action === "read_placement_costing") {
+        const {data,error}=await supabase.rpc("read_inquiry_placement_costing_v1",{p_ref:inquiryReference,p_actor:adminUser.user_id});
+        if(error) return sendJson(response,error.code==="42501"?403:409,{ok:false,error:"Unable to load the shared costing. Refresh and retry."});
+        return sendJson(response,200,{ok:true,inquiry:getSafeInquiry(data.inquiry),specMessage:data.inquiry.message,costing:data.costing});
+      }
+      if (typeof body.expectedRevision !== "string" || !Number.isFinite(Date.parse(body.expectedRevision)) ||
+          !Array.isArray(body.costsCents) || !Array.isArray(body.checks) ||
+          body.costsCents.length<3 || body.costsCents.length>32 || body.checks.length!==body.costsCents.length-2 ||
+          body.costsCents.some(v=>!Number.isSafeInteger(v)||v<0||v>9999999) ||
+          body.checks.some(v=>typeof v!=="boolean")) {
+        return sendJson(response,400,{ok:false,error:"Invalid costing or placement checklist."});
+      }
+      const changes=buildUpdates("save_quote_draft",body,inquiry,new Date().toISOString(),adminUser);
+      if (!changes || changes.error || !(changes.quoted_amount>0) || !changes.quote_breakdown) {
+        return sendJson(response,400,{ok:false,error:changes?.error||"Enter valid costing and quote amounts."});
+      }
+      const {data,error}=await supabase.rpc("save_inquiry_placement_costing_v1",{
+        p_ref:inquiryReference,p_actor:adminUser.user_id,p_revision:body.expectedRevision,
+        p_amount:changes.quoted_amount,p_breakdown:changes.quote_breakdown,p_notes:changes.quote_notes,
+        p_valid_until:changes.quote_valid_until,p_costs:body.costsCents,p_checks:body.checks
+      });
+      if(error) return sendJson(response,error.code==="42501"?403:409,{ok:false,error:"Shared draft changed or is invalid. Reload the shared draft before saving."});
+      return sendJson(response,200,{ok:true,inquiry:getSafeInquiry(data.inquiry),costing:data.costing});
+    }
+
     if (action === "prepare_artwork_proof_upload") {
       const filename = sanitizeFilename(cleanText(body.filename, 180));
       const fileSize = Number(body.fileSize);
@@ -160,6 +190,16 @@ export default async function handler(request, response) {
     }
 
     const now = new Date().toISOString();
+    if (action === "save_quote_draft" && Object.hasOwn(body,"expectedBreakdown")) {
+      if (inquiry.quote_published_at || inquiry.quote_sent_at || inquiry.quote_approved_at ||
+          !["","pending","draft"].includes(inquiry.quote_status || "") ||
+          (inquiry.quote_breakdown || "") !== body.expectedBreakdown ||
+          Number(inquiry.quoted_amount || 0) !== body.expectedAmount ||
+          (inquiry.quote_notes || "") !== (body.quoteNotes || "") ||
+          (inquiry.quote_valid_until || "") !== (body.quoteValidUntil || "")) {
+        return sendJson(response,409,{ok:false,error:"Quote changed. Refresh before editing."});
+      }
+    }
     const updates = buildUpdates(action, body, inquiry, now, adminUser);
 
     if (updates?.error) {
@@ -471,6 +511,9 @@ function getQuoteValidationError(action, body, inquiry) {
     return "enter a valid amount due";
   }
 
+  const structuredError = validatePlacementQuoteTotals(body, inquiry, quotedAmount, amountDue);
+  if (structuredError) return structuredError;
+
   if (String(body.quoteValidUntil || "").trim() && !quoteValidUntil) {
     return "enter a valid quote validity date";
   }
@@ -480,6 +523,37 @@ function getQuoteValidationError(action, body, inquiry) {
   }
 
 
+  return "";
+}
+
+// Guided costing emits four columns. Keep legacy free-form/three-column quotes
+// supported, but do not let a saved itemized quote silently diverge from its total.
+function validatePlacementQuoteTotals(body, inquiry, quotedAmount, amountDue) {
+  const text = String(body.quoteBreakdown || "").trim();
+  const looksItemized = value => /\|\s*PHP\s+[^\r\n|]+\|\s*PHP\s+/i.test(String(value || ""));
+  if (!looksItemized(text) && !looksItemized(inquiry.quote_breakdown)) return "";
+  const error = "Quotation breakdown and total do not match. Review itemized prices before saving or sending.";
+  const amountToCents = value => {
+    if (!Number.isFinite(value)) return NaN;
+    const cents = Math.round(value * 100);
+    return Number.isSafeInteger(cents) && Math.abs(value * 100 - cents) < 0.00001 ? cents : NaN;
+  };
+  const quotedCents = amountToCents(quotedAmount);
+  const dueCents = amountToCents(amountDue);
+  let sum = 0;
+  for (const line of text.split(/\r?\n/)) {
+    const match = line.match(/^([^|]+)\|\s*(\d+)\s+(?:pcs?|service)\s*\|\s*PHP\s+(\d+(?:\.\d{1,2})?)\s*\|\s*PHP\s+(\d+(?:\.\d{1,2})?)\s*$/i);
+    if (!match || !match[1].trim()) return error;
+    const qty = Number(match[2]);
+    const unit = amountToCents(Number(match[3]));
+    const lineTotal = amountToCents(Number(match[4]));
+    if (!Number.isSafeInteger(qty) || qty <= 0 || !Number.isSafeInteger(unit) ||
+        !Number.isSafeInteger(lineTotal) || !Number.isSafeInteger(qty * unit) ||
+        lineTotal !== qty * unit) return error;
+    sum += lineTotal;
+    if (!Number.isSafeInteger(sum)) return error;
+  }
+  if (text.length > 5000 || !Number.isSafeInteger(quotedCents) || quotedCents !== sum || dueCents !== sum) return error;
   return "";
 }
 
@@ -701,7 +775,9 @@ function numberOrNull(value) {
 
 function cleanDate(value) {
   const text = cleanText(value, 20);
-  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return null;
+  const date = new Date(text + "T00:00:00Z");
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === text ? text : null;
 }
 
 function cleanText(value, maxLength) {
