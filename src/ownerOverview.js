@@ -1,3 +1,4 @@
+import {mountDrawerReview} from "./drawer-review.js";
 import {renderInsights} from "./retailInsights.js";
 import {getOverviewMonth,getPosProfit} from "./services/adminOverview.js";
 import {overviewBudget} from "./opexPanel.js";
@@ -61,7 +62,7 @@ a{color:inherit;font-weight:600}#profit .row b{flex-shrink:0}
 <div class=top>
 <section class=sale><div class=flex><h2>Today's sales</h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 8h18l-2-5H5L3 8Zm1 0v3q2 4 5 0 3 4 6 0 3 4 5 0V8M5 13v8h14v-8M10 21v-5h4v5"/></svg></div><strong class=amount id=today></strong><div id=separate></div></section>
 <section><div class=flex><h2>Daily target</h2><button id=edit>Set target</button></div><div id=gap aria-live=polite>Checking target…</div><div id=progress><div id=fill></div></div></section></div>
-<details class="profit" id="profit" hidden></details><div class=bottom><section class=graph><div class=flex><div><h2>Daily retail sales</h2><small>Net sales · Philippine time</small></div><input type=month id=monthInput min="2026-12" aria-label="Sales month"><select id=pick aria-label="Select date"></select></div><div id=metrics></div><div id=legend hidden>● Net sales　<span class=positive>━ 7-day average</span>　<span id=goalLabel></span></div><div id=plot></div>
+<details class="profit" id="profit" hidden></details><details id="drawerReview" style="background:white;padding:14px;margin-bottom:16px"></details><details id="cashCheck" style="background:white;padding:14px;margin-bottom:16px"><summary>Cash reconciliation</summary></details><div class=bottom><section class=graph><div class=flex><div><h2>Daily retail sales</h2><small>Net sales · Philippine time</small></div><input type=month id=monthInput min="2026-12" aria-label="Sales month"><select id=pick aria-label="Select date"></select></div><div id=metrics></div><div id=legend hidden>● Net sales　<span class=positive>━ 7-day average</span>　<span id=goalLabel></span></div><div id=plot></div>
 <div id=brief hidden><div><b>✦ Smart Insight</b><div id=signal></div><b>Recommendation </b><span id=advice></span></div><button id=showInsights>View Insights →</button></div>
 <dialog id=insights aria-label="Sales insights"><button id=closeInsights>Close ×</button><div id=breakdown></div></dialog><small class=foot></small></section>
 <aside><section><h2>Needs attention</h2><div id=attention></div></section><section><h2>Operations</h2><div id=ops></div></section></aside></div></main>
@@ -156,8 +157,8 @@ function renderProfit(el,p,budget,month) {
       div.className="row";b.textContent=fmt(value);div.append(String(label),b);modal.append(div);
     };
     for(const item of p.unmatched)line(item.name||"Unnamed item",item.amount);
-    if(p.excluded)line("Excluded POS receipts",p.omitted-p.unmatched.reduce((n,r)=>n+r.amount,0));
-    if(p.missing.length)modal.append("Check receipt items: "+p.missing.join(", "));
+    for(const item of p.gaps)line("POS · "+item.name,item.amount);
+    if(p.missing.length)modal.append("Verify unit costs against purchase records.");
     line("Total excluded",p.omitted);
     const close=document.createElement("button");close.textContent="Close";close.onclick=()=>modal.close();modal.append(close);modal.showModal();
   };
@@ -169,6 +170,7 @@ export async function mountOwner(host,snapshot){
   if(!host.isConnected)return;
   const root=host.attachShadow({mode:"open"});root.innerHTML=template;
   const el=id=>root.getElementById(id),current=data.sales.currentMonth;
+  mountDrawerReview(el("drawerReview"));
   const today=data.sales.available?data.sales.periods?.Today:null;
   const net=today?.historyOK?today.net:null;
   el("stamp").textContent=new Date().toLocaleString("en-US",{timeZone:"Asia/Manila",month:"short",year:"numeric",day:"numeric",hour:"numeric",minute:"2-digit"})+" PH";
@@ -199,13 +201,28 @@ export async function mountOwner(host,snapshot){
   }
   async function draw(month){
     const request=++revision;
-    active=null;el("insights").close();el("brief").hidden=el("legend").hidden=true;
+    el("cashCheck").replaceChildren(Object.assign(document.createElement("summary"),{textContent:"Cash reconciliation unavailable"}));active=null;el("insights").close();el("brief").hidden=el("legend").hidden=true;
     el("metrics").replaceChildren();el("breakdown").replaceChildren();
     foot.textContent="Loading sales…";el("plot").replaceChildren();el("pick").replaceChildren();
 
     try{
       const [result,prior]=await Promise.all([getOverviewMonth(month),month===current?null:overviewBudget(month+"-01").catch(()=>null)]);
       if(request!==revision)return;
+      const check=el("cashCheck"),controls=result.summary.controls;
+      check.replaceChildren(document.createElement("summary"));
+      const add=message=>{const p=document.createElement("p");p.textContent=message;check.append(p)};
+      const shifts=controls?.flatMap(r=>r.shifts.map(s=>({...s,d:r.d})))||[];
+      const issues=shifts.filter(s=>s.variance!==0||s.ledgerDelta!==0);
+      const bad=controls?.reduce((n,r)=>n+r.errors,0);
+      check.firstChild.textContent="Cash reconciliation · "+month+" · "+(!controls?"Unavailable":issues.length+" shifts to review · "+bad+" receipt mismatches");
+      if(controls){
+        const sum=k=>controls.reduce((n,r)=>n+Number(r[k]),0);
+        add("Net POS cash "+fmt(sum("cash"))+" · GCash "+fmt(sum("gcash"))+" · Separate legacy retail "+fmt(sum("legacy")));
+        add("Manufacturing collections "+fmt(result.summary.manufacturing)+" · Drawer variances use closed shifts only. Verify receipts before adjusting.");
+        if(!shifts.length)add("No closed shifts found.");
+        for(const r of controls)if(r.errors)add(r.d+" · "+r.errors+" receipt totals need review");
+        for(const r of issues)add(r.d+" · "+r.ref+" · Expected "+fmt(r.expected)+" · Counted "+fmt(r.counted)+" · "+(r.variance==null?"Count missing":r.variance===0?"Balanced":(r.variance>0?"Over ":"Short ")+fmt(Math.abs(r.variance)))+" · Ledger difference "+fmt(r.ledgerDelta));
+      }
       active={...result,month,goal:prior?.target?.cashDaily||null};repaint();
       foot.textContent=month===current?"Today’s sales are partial.":"Top cards and profit stay on the current month.";
     }catch{if(request===revision)foot.textContent="Month unavailable. Select another month or reload."}
@@ -235,4 +252,5 @@ export async function mountOwner(host,snapshot){
   const profit=await getPosProfit().catch(()=>null);
   renderProfit(el,profit,budget,current);
 }
+
 
