@@ -234,22 +234,31 @@ export async function mountPlan(host,initialMonth,api=request,preview=false) {
 
   [hidden]{display:none!important}select{padding:10px;border-radius:8px;border:1px solid #dce4dc;background:white;font:inherit}button:disabled{opacity:.5;cursor:wait}#notice,#error{color:#9b381d}#notice:not(:empty){padding:8px}#notice button{font-size:12px;padding:5px}td{overflow-wrap:anywhere}dialog{max-height:90vh}header{margin-top:6px}h1{font-size:22px}
   .check{display:grid;grid-template-columns:1.15fr 1fr;gap:26px;margin-top:20px;border-top:1px solid #e5ebe6;padding-top:20px}.inputs{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0 9px}.inputs label{font-size:12px;color:#53615a}.inputs input{font-size:16px;color:#192720;font-weight:600}.result{background:#143f31;color:white;border-radius:12px;padding:18px 21px;display:flex;flex-direction:column;justify-content:center}.result strong{color:#dbfba9;font-size:34px}.result small{color:#e2eee7}.result b{border-radius:20px;color:#143f31;background:#dbfba9;font-size:12px;padding:5px 11px}.warn b{background:#ffe4af}.warn strong{color:#ffe4af}.bad b{background:#ffcabf}.bad strong{color:#ffcabf}.quick{display:flex;gap:6px}.quick button{padding:6px 11px;font-size:12px}.quick button[aria-pressed=true]{background:#def8b6}.highlight{background:#f1f5ed;color:inherit}.highlight strong,.highlight small{color:#143f31}.check p{color:#647169;font-size:12px;margin-top:4px}.result .flex{flex-wrap:wrap}input{min-width:0}.money strong{font-size:clamp(21px,2.5vw,30px)}@media(max-width:760px){.check{grid-template-columns:1fr;gap:12px;padding-top:14px;margin-top:14px}.result{padding:14px}.quick{flex-wrap:wrap}.inputs{gap:7px}.inputs label{font-size:11px}.result strong{font-size:29px}.money strong{font-size:20px}.money div{padding:9px}.inputs input{padding:8px!important}header{flex-wrap:wrap}}
+aside{min-width:0;display:grid;gap:16px}.layout{grid-template-columns:minmax(0,1.75fr) minmax(335px,1fr);margin:0}.money{display:block;margin-top:12px}.money div{background:white;display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-radius:0;border-top:1px solid #edf1ed}.money strong{font-size:17px;letter-spacing:-.4px}.money div:last-child{border-radius:9px;padding:13px;margin-top:6px}.money div:last-child strong{font-size:23px}details{margin-top:15px;border-top:1px solid #e6ebe6;padding-top:14px}summary{font-weight:650;cursor:pointer;color:#18553b}.check{display:block;padding:0;border:0;margin:10px 0 0}.result{margin-top:10px}.next{display:flex;justify-content:space-between;align-items:center;padding:15px 17px;background:#153e31;border-radius:11px;margin-top:16px;color:white;gap:8px}.next small{color:#c6e8d9}.next b{display:block;font-size:19px;margin-top:3px;overflow-wrap:anywhere}.next strong{font-size:26px;color:#ddf9b4;flex-shrink:0}td:first-child,th:first-child{width:21%;text-align:left}td:nth-child(2),th:nth-child(2){text-align:left;font-weight:500;width:34%}td:nth-child(3),th:nth-child(3){text-align:right}td:nth-child(3){font-weight:600}td:last-child,th:last-child{width:20%}td{padding:10px 0}select{font:inherit;color:#34473e;background:#f5f7f5;border:1px solid #dfe5df;padding:6px;border-radius:7px;cursor:pointer}tr:first-child.scheduled select{background:#e3f7c5;border-color:#c4e395;color:#214a26;font-weight:600}.done td:not(:last-child){color:#738077}#pick{display:block;width:100%;padding:10px;margin-top:5px}.highlight{background:#f1f6f2;color:#192720}.highlight strong{color:#193d31;font-size:29px}.highlight small{color:#53675d}.after{background:#f1f6f2}
+@media(max-width:940px){.layout{grid-template-columns:1fr}}@media(max-width:550px){section{padding:12px}td,th{font-size:12px}td:nth-child(2){padding:0 5px;overflow-wrap:anywhere;width:28%}td:last-child{padding-left:4px}.pill{width:65px;font-size:10px}select{padding:6px 1px;font-size:12px}.next strong{font-size:22px}.next b{font-size:16px}nav label{font-size:10px;padding:5px}nav span{font-size:10px}header b{font-size:12px}.money div:last-child strong{font-size:21px}header h1{font-size:20px}}
+
+
+:host{container-type:inline-size}
+@container(max-width:940px){.layout{grid-template-columns:1fr}}
+@container(max-width:550px){section{padding:12px}td,th{font-size:12px}td:nth-child(2){padding:0 5px;overflow-wrap:anywhere;width:28%}td:last-child{padding-left:4px}.pill{width:65px;font-size:10px}.due{padding:6px 1px;font-size:12px}.next strong{font-size:22px}.next b{font-size:16px}header h1{font-size:19px}}
+#nextName{overflow-wrap:anywhere}.next>div{min-width:0}.next.late{background:#862f23}#rows .lateDate{background:#ffe4da;color:#862f23}
 </style><main><header><h1>Operating expenses</h1><select aria-label="Budget month" id=month></select></header>
-<section><div class=flex><h2>My Money</h2><small id=date></small></div><div class=money><div><small>Cash on hand</small><strong id=cash>—</strong></div><div><small>Monthly budget</small><strong id=budget></strong></div><div id=box><small id=caption>Available after budget</small><strong id=available></strong></div></div><div class=check><div><h2>Can I Afford This?</h2><p>Try a purchase outside your budget. Nothing here is saved.</p>
+<div class=layout><section><div class=flex><h2>Monthly Bills</h2><button id=add>＋ Add Expense</button></div>
+<div class=next id=nextBox aria-live=polite><div><small id=tag></small><b id=nextName></b></div><strong id=nextAmount></strong></div>
+<div class="flex totals"><span>Paid &nbsp;<b id=paid></b></span><span>Unpaid &nbsp;<b id=due></b></span></div><div class=track><div id=progress></div></div>
+<div role="alert" id=notice></div><table><thead><tr><th>Due date ↑</th><th>Bill</th><th>Amount</th><th>Status</th></tr></thead><tbody id=rows></tbody></table>
+<div class="flex line reserve" id=posRow><span>Extra POS</span><b id=posExtra></b></div><div class="flex line reserve"><span>Additional OPEX buffer</span><b id=buffer></b></div><div class="flex big" style="margin-top:14px"><b>Total budget</b><b id=total></b></div>
+<p class=note>Choose a date to sort unpaid bills. Paid bills move to the bottom. No money moves in POS.</p></section>
+<aside><section><div class=flex><h2>My Money</h2><small id=date></small></div><div class=money><div><small>Cash on hand</small><strong id=cash>—</strong></div><div><small>Monthly budget</small><strong id=budget></strong></div><div id=box><small id=caption>Available after budget</small><strong id=available></strong></div></div><details><summary>Can I Afford This?</summary><div class=check><div><p>Try a purchase outside your budget. Nothing here is saved.</p>
 <div class=inputs><label>Purchase amount (₱)<input id=cost inputmode=decimal placeholder="0" autocomplete=off></label><label>Extra cash to keep (₱)<input id=keep autocomplete=off inputmode=decimal placeholder="0"></label></div>
 <div class=quick><button class=plain data-cost="10000">₱10k</button><button class=plain data-cost="25000">₱25k</button><button class=plain data-cost="50000">₱50k</button><button class=plain data-cost="75000">₱75k</button><button class=plain id=clear>Clear</button></div></div>
-<div class=result id=answer aria-live=polite><div class=flex><span id=label></span><b id=decision></b></div><strong id=balance></strong><small id=reason></small></div></div></section>
-<div class=layout><section><div class=flex><h2>Monthly Bills</h2><button id=add>＋ Add Expense</button></div>
-<div class="flex totals"><span>Paid &nbsp;<b id=paid></b></span><span>Unpaid &nbsp;<b id=due></b></span></div><div class=track><div id=progress></div></div>
-<div role="alert" id=notice></div><table><thead><tr><th>Bill</th><th>Amount</th><th>Status</th></tr></thead><tbody id=rows></tbody></table>
-<div class="flex line reserve" id=posRow><span>Extra POS</span><b id=posExtra></b></div><div class="flex line reserve"><span>Additional OPEX buffer</span><b id=buffer></b></div><div class="flex big" style="margin-top:14px"><b>Total budget</b><b id=total></b></div>
-<p class=note>Tap a status to update it. This tracks bills only. No money moves in POS.</p></section>
+<div class=result id=answer aria-live=polite><div class=flex><span id=label></span><b id=decision></b></div><strong id=balance></strong><small id=reason></small></div></div></details></section>
 <section><h2>Sales Required</h2><div class=highlight>Daily sales needed<strong id=daily></strong><small id=terms></small></div>
 <div class="flex line"><span>Monthly sales needed</span><b id=required></b></div>
 <div class="flex line" id=goalRow><span>January sales goal</span><b>₱350,000</b></div>
-<div class="flex line" id=goalDay><span>Daily sales for goal</span><b id=goalValue></b></div><div class=after id=forecast><span id=profitLabel>Left after budget at goal</span><strong id=profit></strong></div><p class=note id=explain></p></section></div>
+<div class="flex line" id=goalDay><span>Daily sales for goal</span><b id=goalValue></b></div><div class=after id=forecast><span id=profitLabel>Left after budget at goal</span><strong id=profit></strong></div><p class=note id=explain></p></section></aside></div>
 <footer><small id=status role=status></small><button type=button class=plain id=edit>Edit budget</button></footer></main>
-<dialog id=modal><form id=form><h2>Add Expense</h2><label>Expense name<input required maxlength=45 id=titleInput placeholder="e.g. Machine repair"></label><label>Amount (₱)<input required type=number min=.01 max=99999999 step=.01 id=amount inputmode=decimal placeholder="0.00"></label><p class=note>New expenses start Unpaid for this month only. Exclude expenses already recorded in POS.</p><p class=note id=impact></p><p id=error></p><div class=flex style="margin-top:18px"><button type=button class=plain id=cancel>Cancel</button><button>Add Expense</button></div></form></dialog>
+<dialog id=modal><form id=form><h2>Add Expense</h2><label>Expense name<input required maxlength=45 id=titleInput placeholder="e.g. Machine repair"></label><label>Amount (₱)<input required type=number min=.01 max=99999999 step=.01 id=amount inputmode=decimal placeholder="0.00"></label><label>Due date (optional)<select id=pick></select></label><p class=note>New expenses start Unpaid for this month only. Exclude expenses already recorded in POS.</p><p class=note id=impact></p><p id=error></p><div class=flex style="margin-top:18px"><button type=button class=plain id=cancel>Cancel</button><button>Add Expense</button></div></form></dialog>
 `;
   const put=(id,value)=>$(id).textContent=value;
   for(const m of months)$("month").add(new Option(new Date(m+"T00:00:00Z").toLocaleDateString("en-PH",{month:"long",year:"numeric",timeZone:"UTC"}),m));
@@ -286,15 +295,44 @@ export async function mountPlan(host,initialMonth,api=request,preview=false) {
   };
   $("clear").onclick=()=>{$("cost").value=$("keep").value="";calculate();};
   $("cost").oninput=$("keep").oninput=calculate;
+  function fillDays(input,date){
+    const start=new Date(month+"T00:00:00Z");
+    const last=new Date(Date.UTC(start.getUTCFullYear(),start.getUTCMonth()+1,0)).getUTCDate();
+    const prefix=start.toLocaleDateString("en-PH",{month:"short",timeZone:"UTC"});
+    input.replaceChildren(new Option("No date",""));
+    for(let day=1;day<=last;day++)input.add(new Option(prefix+" "+day,String(day)));
+    input.value=date?String(Number(date.slice(-2))):"";
+  }
   function render(){
     const {plan,bills,stats,cash_snapshot:snap}=record;
-    const r=estimate(plan,stats),rows=bills.rows;
+    const r=estimate(plan,stats),rows=[...bills.rows].sort((a,b)=>Number(a.paid)-Number(b.paid)||(a.due_date||"9999").localeCompare(b.due_date||"9999"));
+    const first=rows.find(b=>!b.paid);
+    const today=new Date().toLocaleDateString("sv-SE",{timeZone:"Asia/Manila"});
+    const date=first?.due_date;
+    const overdue=!!date&&date<today;
+    $("nextBox").classList.toggle("late",overdue);
+    put("tag",date?((overdue?"Overdue":date===today?"Due today":"Next payment")+" · "+new Date(date+"T00:00:00Z").toLocaleDateString("en-PH",{month:"short",day:"numeric",year:"numeric",timeZone:"UTC"})):first?"Next payment":"Monthly bills");
+    put("nextName",date?first.name:first?"Set a due date to see what’s next":rows.length?"All bills paid":"No bills yet");
+    put("nextAmount",date?money(first.amount):"");
     const pos=r?.extras==null?0:cents(r.extras)-cents(bills.manual);
     let paid=0,due=0;
     $("rows").replaceChildren();
     for(const bill of rows){
       if(bill.paid)paid+=cents(bill.amount);else due+=cents(bill.amount);
       const tr=$("rows").insertRow();
+      tr.classList.toggle("done",bill.paid);
+      tr.classList.toggle("scheduled",!bill.paid&&!!bill.due_date);
+      const picker=document.createElement("select");
+      picker.className="due";
+      if(!bill.paid&&bill.due_date&&bill.due_date<today)picker.classList.add("lateDate");
+      picker.setAttribute("aria-label",bill.name+" due date");
+      fillDays(picker,bill.due_date);
+      picker.onchange=()=>{
+        const day=Number(picker.value)||null;
+        fillDays(picker,bill.due_date);
+        save({bill_action:"due",name:bill.name,amount:bill.amount,paid:bill.paid,due_day:day});
+      };
+      tr.insertCell().append(picker);
       tr.insertCell().textContent=bill.name;tr.insertCell().textContent=money(bill.amount);
       const button=document.createElement("button");
       button.className=bill.paid?"pill paid":"pill";
@@ -362,13 +400,13 @@ export async function mountPlan(host,initialMonth,api=request,preview=false) {
     const excess=Math.max(0,cents(Number($("amount").value)||0)-buffer);
     put("impact","Available buffer "+money(buffer/100)+". "+(excess?"Budget increases by "+money(excess/100)+".":"Monthly budget stays the same."));
   }
-  $("add").onclick=()=>{$("form").reset();put("error","");impact();$("modal").showModal();};
+  $("add").onclick=()=>{$("form").reset();fillDays($("pick"),null);put("error","");impact();$("modal").showModal();};
   $("amount").oninput=impact;$("cancel").onclick=()=>$("modal").close();
   $("form").onsubmit=e=>{
     e.preventDefault();
     const name=$("titleInput").value.trim(), amount=$("amount").valueAsNumber;
     if(!name||record.bills.rows.some(row=>row.name.toLowerCase()===name.toLowerCase())||!valid(amount)||amount<=0){put("error","Use a new bill name and a positive amount.");return;}
-    save({bill_action:"add",name,amount,paid:false});
+    save({bill_action:"add",name,amount,paid:false,due_day:Number($("pick").value)||null});
   };
   render();
 }
