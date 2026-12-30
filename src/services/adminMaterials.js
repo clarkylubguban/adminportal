@@ -19,7 +19,7 @@ export async function getMaterialLibrary(authSession) {
   if (!isSupabaseReady()) return { materials: [], locations: [], status: "empty", source: "local", error: null };
   try {
     const token = getAccessToken(authSession);
-    const [products, variants, units, balances, costs, history, locations, suppliers] = await Promise.all([
+    const [products, variants, units, balances, costs, history, locations, suppliers, editRows] = await Promise.all([
       readSupabaseTableWithAuth(MATERIAL_PRODUCTS_TABLE, { select: "*", product_type: "eq.MATERIAL_SUPPLY", archived_at: "is.null", order: "name.asc" }, token),
       readSupabaseTableWithAuth(MATERIAL_VARIANTS_TABLE, { select: "*", archived_at: "is.null", order: "created_at.asc" }, token),
       readSupabaseTableWithAuth(MATERIAL_UNITS_TABLE, { select: "*" }, token),
@@ -28,6 +28,7 @@ export async function getMaterialLibrary(authSession) {
       readSupabaseTableWithAuth(MATERIAL_COST_HISTORY_TABLE, { select: "variant_id" }, token),
       readSupabaseTableWithAuth("inventory_locations", { select: "*", active: "eq.true" }, token),
       readSupabaseTableWithAuth("suppliers", { select: "id,name", active: "eq.true", archived_at: "is.null", order: "name.asc" }, token),
+      executeSupabaseSchemaRpcWithAuth(MATERIAL_RECEIVE_RPC_SCHEMA,"material_edit_rows",{},token),
     ]);
     const productById = new Map((products ?? []).map(row => [row.id, row]));
     const unitByVariant = new Map((units ?? []).map(row => [row.variant_id, row]));
@@ -52,6 +53,7 @@ export async function getMaterialLibrary(authSession) {
         purchaseUnit: unit?.purchase_unit ?? "",
         unitsPerPurchaseUnit: unit?.units_per_purchase_unit ?? null,
         onHandBase,
+        edit: editRows?.[variant.id] ?? null,
         stockByLocation: Object.fromEntries(locationBalances.map(b=>[b.location_id,b.quantity_on_hand])),
         averageCostPerBaseUnit: cost?.cost_status === "CURRENT" ? Number(cost.average_cost_per_base_unit) : null,
         inventoryValue: cost?.cost_status === "CURRENT" ? Number(cost.inventory_value) : null,
@@ -257,4 +259,32 @@ export function quotePurchaseLine(item, quantity, amount, mode) {
     total: formatMicros(total), price: formatMicros(price), unit, after,
     average: Number(divide(value * BigInt(factor) * 100n, BigInt(after))) / 1e8,
   };
+}
+
+export function correctMaterialRow(d, session) {
+  assertMaterialProject();
+  return executeSupabaseSchemaRpcWithAuth(MATERIAL_RECEIVE_RPC_SCHEMA, "correct_material_row", {d}, getAccessToken(session));
+}
+
+export function materialCorrectionHistory(variant, session) {
+  return executeSupabaseSchemaRpcWithAuth(MATERIAL_RECEIVE_RPC_SCHEMA, "material_correction_history", {p_variant:variant}, getAccessToken(session));
+}
+
+export function previewCorrection(row, edit) {
+  const current = Number(row.balances[edit.location]);
+  if (!Number.isInteger(current) || !row.qty) throw new Error("Refresh the inventory first.");
+  const quantity = /^0+(?:\.0*)?$/.test(edit.qty) ? 0 : convertPurchaseQuantityToBase(edit.qty,row.factor);
+  const after = row.qty + quantity - current;
+  if (after > 2147483647) throw new Error("Stock limit exceeded.");
+  const price = row.price == null ? null : Number(decimalMicros(edit.price)) / 1e6;
+  let value = row.value;
+  if (price !== row.price) {
+    if (!row.retained || edit.location !== row.location) throw new Error("Select the latest receipt location to change its price.");
+    const total = Math.round(price * row.received / row.factor * 1e6) / 1e6;
+    value += (total - row.total) * row.retained;
+  }
+  value = Math.round(value * after / row.qty * 1e6) / 1e6;
+  if (value < 0 || !Number.isFinite(value)) throw new Error("Check the price and quantity.");
+  return {quantity,price,value,after,average:after ? Number((value*row.factor/after).toFixed(8)) : null,
+    changed:quantity!==current || price!==row.price};
 }
