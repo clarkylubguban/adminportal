@@ -1,3 +1,4 @@
+import { downloadQuotation } from './quotationPdf.js';
 import { depositCents } from './shared/nativeOrderStatus.js';
 const garments=['T-shirt','Polo shirt','Long sleeve','Hoodie','Jacket','Cap','Tote bag','Towel','Apron','Boxtee','Oversize','Tank top','Dri-fit','Jersey']
 const chest=[['Left chest',64,29],['Right chest',36,29],['Center chest',50,37],['Full front',50,55],['Lower front',50,79]], short=[['Left sleeve',85,31],['Right sleeve',15,31]],long=[['Left upper sleeve',83,36],['Right upper sleeve',17,36],['Left cuff',87,87],['Right cuff',13,87]],back=[['Back neck',50,10],['Upper back',50,29],['Full back',50,51],['Lower back',50,79]]
@@ -114,10 +115,10 @@ table{width:100%;border-collapse:separate;border-spacing:0 7px;text-align:right;
 <div class=dark><small>Total quotation</small><div class=total id=grand></div><small id=unit></small><hr><div class=line><span>70% deposit</span><b id=dp></b></div><div class=line><span>Pickup / release balance</span><b id=bal></b></div></div>
 <div class=row><h3>Before sending</h3><span id=pending class="pill warn"></span></div>
 <div id=approval></div><p class=info>${field('Fulfillment')==='Delivery'?'Delivery fee excluded. Confirm separately.':''}</p><hr>
-<button class="primary wide preview" >Preview quotation →</button><small class=status>Preview only · Nothing will be sent.</small></aside>
+<button class="primary wide preview" >Preview quotation →</button><small class=status>Preview only · Nothing will be sent.</small><button class="wide pdf" style="margin:8px 0" disabled>Download PDF</button><small role="status" class="pdfStatus"></small></aside>
 </div></main>
 
- <dialog id=quote><div class=row><strong>TRRY.</strong><span class=pill>Customer preview</span></div><hr><h2>${esc(item.customer)}</h2><p>${esc(item.id)} · ${qty} pcs</p><div id=client></div><p>${esc(item.quoteNotes)} ${field('Fulfillment')==='Delivery'?'Delivery fee excluded.':''}</p><p>Draft for review only.</p><button id=close class="wide primary">Back to costing</button></dialog>`;
+ <dialog id=quote><div class=row><strong>TRRY.</strong><span class=pill>Customer preview</span></div><hr><h2>${esc(item.customer)}</h2><p>${esc(item.id)} · ${qty} pcs</p><div id=client></div><p>${esc(item.quoteNotes)} ${field('Fulfillment')==='Delivery'?'Delivery fee excluded.':''}</p><p>Draft for review only.</p><button class="wide pdf" style="margin:8px 0" disabled>Download PDF</button><small role="status" class="pdfStatus"></small><button id=close class="wide primary">Back to costing</button></dialog>`;
  dialog.scrollTop=0;
  function leave(id){
    if(busy||([...sessions.values()].some(s=>s.dirty)&&!confirm('Discard unsaved costing changes?')))return;
@@ -188,12 +189,38 @@ table{width:100%;border-collapse:separate;border-spacing:0 7px;text-align:right;
    $('priceErr').textContent=!valid?'Enter all costs and prices to two decimals or less. Use 0 if waived. Total must be positive.':total<cost?'Selling price is below total cost.':'';
    $('saveBtn').disabled=busy||!state.ready||!valid; $('restoreBtn').disabled=busy;
    root.querySelectorAll('.preview').forEach(b=>b.disabled=busy||!state.ready||!(total>0));
+   root.querySelectorAll('.pdf').forEach(b=>b.disabled=busy||!state.ready||!valid);
    return {total,lines,valid};
  }
  root.querySelectorAll('.preview').forEach(b=>b.onclick=()=>{
    const {lines,total}=calc();if(!state.ready||!(total>0))return;
    $('client').innerHTML=lines.map((r,i)=>line(esc(labels[i])+' · '+counts[i]+' × '+money(r[1]/counts[i]),money(r[1]))).join('')+'<hr>'+line('Total quotation',money(total))+line('70% deposit',$('dp').textContent)+line('Balance',$('bal').textContent);
    $('quote').showModal();
+ });
+ root.querySelectorAll('.pdf').forEach(button=>button.onclick=()=>{
+   const {lines,total,valid}=calc();
+   if(!valid||busy||!state.ready||actor!==adapter.actor())return;
+   const status=button.nextElementSibling;
+   status.textContent='';
+   const setup=lines[end][1], subtotal=total-setup, dp=depositCents(total/100);
+   try{
+     downloadQuotation({
+       id:item.id, customer:item.customer, company:field('Company'),
+       method:field('Fulfillment')||'Fulfillment', date:item.dueDate||field('Deadline'),
+       product:[field('Color'),labels[0]].filter(Boolean).join(' '),
+       fabric:[field('Supplied by'),field('Fabric')].filter(Boolean).join(' · '),
+       qty, sizes:field('Sizes').split(/,\s*/).filter(Boolean),
+       placements:designs.map(({area,service,get})=>[
+         area,service,get('Embroidery'),get('Size'),get('Colors'),
+         get('Personalized')==='Yes'?'Personalized':''
+       ].filter(Boolean).join(' · ')),
+       pending:designs.some(d=>/send later|pending/i.test(d.get('Artwork'))),
+       unit:money(subtotal/qty), subtotal:money(subtotal), setup:setup?money(setup):'',
+       total:money(total), deposit:money(dp), balance:money(total-dp)
+     });
+   }catch{
+     status.textContent='PDF export failed. Please retry in a browser with downloads enabled.';
+   }
  });
  $('close').onclick=()=>$('quote').close();
  async function hydrate(){
