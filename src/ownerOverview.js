@@ -1,3 +1,4 @@
+import {mountDrawerReview} from "./drawer-review.js";
 import {renderInsights} from "./retailInsights.js";
 import {getOverviewMonth,getPosProfit} from "./services/adminOverview.js";
 import {overviewBudget} from "./opexPanel.js";
@@ -61,7 +62,7 @@ a{color:inherit;font-weight:600}#profit .row b{flex-shrink:0}
 <div class=top>
 <section class=sale><div class=flex><h2>Today's sales</h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 8h18l-2-5H5L3 8Zm1 0v3q2 4 5 0 3 4 6 0 3 4 5 0V8M5 13v8h14v-8M10 21v-5h4v5"/></svg></div><strong class=amount id=today></strong><div id=separate></div></section>
 <section><div class=flex><h2>Daily target</h2><button id=edit>Set target</button></div><div id=gap aria-live=polite>Checking target…</div><div id=progress><div id=fill></div></div></section></div>
-<details class="profit" id="profit" hidden></details><details id="cashCheck" style="background:white;padding:14px;margin-bottom:16px"><summary>Cash reconciliation</summary></details><div class=bottom><section class=graph><div class=flex><div><h2>Daily retail sales</h2><small>Net sales · Philippine time</small></div><input type=month id=monthInput min="2026-12" aria-label="Sales month"><select id=pick aria-label="Select date"></select></div><div id=metrics></div><div id=legend hidden>● Net sales　<span class=positive>━ 7-day average</span>　<span id=goalLabel></span></div><div id=plot></div>
+<details class="profit" id="profit" hidden></details><details id="drawerReview" style="background:white;padding:14px;margin-bottom:16px"></details><details id="cashCheck" style="background:white;padding:14px;margin-bottom:16px"><summary>Cash reconciliation</summary></details><div class=bottom><section class=graph><div class=flex><div><h2>Daily retail sales</h2><small>Net sales · Philippine time</small></div><input type=month id=monthInput min="2026-12" aria-label="Sales month"><select id=pick aria-label="Select date"></select></div><div id=metrics></div><div id=legend hidden>● Net sales　<span class=positive>━ 7-day average</span>　<span id=goalLabel></span></div><div id=plot></div>
 <div id=brief hidden><div><b>✦ Smart Insight</b><div id=signal></div><b>Recommendation </b><span id=advice></span></div><button id=showInsights>View Insights →</button></div>
 <dialog id=insights aria-label="Sales insights"><button id=closeInsights>Close ×</button><div id=breakdown></div></dialog><small class=foot></small></section>
 <aside><section><h2>Needs attention</h2><div id=attention></div></section><section><h2>Operations</h2><div id=ops></div></section></aside></div></main>
@@ -169,6 +170,7 @@ export async function mountOwner(host,snapshot){
   if(!host.isConnected)return;
   const root=host.attachShadow({mode:"open"});root.innerHTML=template;
   const el=id=>root.getElementById(id),current=data.sales.currentMonth;
+  mountDrawerReview(el("drawerReview"));
   const today=data.sales.available?data.sales.periods?.Today:null;
   const net=today?.historyOK?today.net:null;
   el("stamp").textContent=new Date().toLocaleString("en-US",{timeZone:"Asia/Manila",month:"short",year:"numeric",day:"numeric",hour:"numeric",minute:"2-digit"})+" PH";
