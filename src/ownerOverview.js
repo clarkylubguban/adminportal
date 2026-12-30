@@ -1,3 +1,4 @@
+import {ownerAccess,followUps,mountPlanner} from "./ownerPlanner.js";
 import {mountDrawerReview} from "./drawer-review.js";
 import {renderInsights} from "./retailInsights.js";
 import {getOverviewMonth,getPosProfit} from "./services/adminOverview.js";
@@ -171,7 +172,9 @@ function renderProfit(el,p,budget,month) {
 
 
 export async function mountOwner(host,snapshot){
-  const data=await snapshot;
+  const [data,owner]=await Promise.all([snapshot,ownerAccess().catch(()=>null)]);
+  const date=new Date().toLocaleDateString("sv-SE",{timeZone:"Asia/Manila"});
+  const leads=owner?followUps(owner.token,date).catch(()=>null):null;
   if(!host.isConnected)return;
   const root=host.attachShadow({mode:"open"});root.innerHTML=template;
   const el=id=>root.getElementById(id),current=data.sales.currentMonth;
@@ -203,17 +206,18 @@ export async function mountOwner(host,snapshot){
   el("showInsights").onclick=()=>el("insights").showModal();
   el("closeInsights").onclick=()=>el("insights").close();
   function repaint(index){
-    if(active)chart(el,active.month,current,active.rows,active.summary.net,active.month>="2027-01"?monthlyPlan.retail/monthDays(active.month):active.month===current?daily:active.goal,index,active.selectTarget);
+    if(active)chart(el,active.month,current,active.rows,active.summary.net,active.selectTarget?monthlyPlan.retail/monthDays(active.month):active.month===current?daily:active.goal,index,active.selectTarget);
   }
   async function draw(month){
     const request=++revision;
-    const planned=month>="2027-01";
+    const planned=!!owner&&month>="2027-01";
     const panel=el("targets");
-    panel.hidden=!planned;
+    panel.style.marginBottom="16px";
+    panel.hidden=!planned&&!(owner&&month===current);
     const upcoming=el('upcomingQuota');
-    upcoming.hidden=!(month==='2026-12' && current===month);
+    upcoming.hidden=!owner||!(month==='2026-12' && current===month);
     if(!upcoming.hidden)upcoming.innerHTML='<div class="flex" style="flex-wrap:wrap"><b>January 2027 goal &nbsp; '+fmt(monthlyPlan.retail+monthlyPlan.manufacturing)+'</b><span>Net retail '+fmt(monthlyPlan.retail)+' &nbsp; / &nbsp; Manufacturing collections '+fmt(monthlyPlan.manufacturing)+'</span></div>';
-    root.querySelector(".top").hidden=planned;
+    root.querySelector(".top").hidden=planned;root.querySelector(".top").style.display=planned?"none":"";
     panel.textContent=planned?"Loading monthly progress…":"";
     el("cashCheck").replaceChildren(Object.assign(document.createElement("summary"),{textContent:"Cash reconciliation unavailable"}));active=null;el("insights").close();el("brief").hidden=el("legend").hidden=true;
     el("metrics").replaceChildren();el("breakdown").replaceChildren();
@@ -222,7 +226,19 @@ export async function mountOwner(host,snapshot){
     try{
       const [result,prior]=await Promise.all([getOverviewMonth(month),month===current?null:overviewBudget(month+"-01").catch(()=>null)]);
       if(request!==revision)return;
-      const selectTarget=planned?showTargets(panel,result,month,current,index=>{
+      const quotes=await leads;
+      if(request!==revision)return;
+      const attach=(dest,goal)=>{
+        const dateKey=month+"-"+String(result.rows.length).padStart(2,"0");
+        if(dateKey!==date){dest.textContent="Refresh for the current Manila date.";return}
+        const review=()=>{el("cashCheck").open=true;el("cashCheck").scrollIntoView({block:"center"})};
+        mountPlanner(dest,{id:owner.id,date,quotes,goal,review,data,retail:result.rows.at(-1).value,
+          controls:result.summary.controls?.find(r=>r.d===date)});
+      };
+      if(owner&&!planned&&month===current){
+        panel.innerHTML='<div id="planner"></div>';attach(el("planner"),null);
+      }
+      const selectTarget=planned?showTargets(panel,result,month,current,attach,index=>{
         el("pick").value=index;
         el("pick").onchange();
       }):null;
@@ -284,37 +300,24 @@ const targetCss = `
 #targets .tg-date{display:flex;align-items:center;gap:10px;color:#d6d9da;font-size:13px}
 #targets button{color:white;background:#313639;border:1px solid #45494d;font:600 14px Inter,Arial,sans-serif;border-radius:8px;padding:5px 11px;cursor:pointer}
 #targets button:disabled{opacity:.4;cursor:default}
-#targets .tg-title{font-size:16px;letter-spacing:-.35px;font-weight:650;display:flex;align-items:center;gap:9px}
-#targets svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
-#targets .tg-stats{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:16px;margin:20px 0}
-#targets .tg-stats>div+div{border-left:1px solid #404447;padding-left:28px}
-#targets .tg-stats b{font-size:clamp(24px,3.1cqw,38px);display:block;letter-spacing:-.05em;line-height:1.2}
-#targets .tg-stats span,#targets .tg-note{font-size:13px;color:#bec4c8}
+#targets .tg-note{font-size:13px;color:#bec4c8}
 #targets .tg-lime{color:#bdff41}
 #targets .tg-track{height:9px;border-radius:5px;background:#e9ecee;position:relative;margin:12px 0}
 #targets .tg-track i{display:block;height:100%;border-radius:5px;background:var(--ink,#bdff41)}
 #targets .tg-hero .tg-track{background:#41474a}
 #targets .tg-track em{position:absolute;top:-4px;height:17px;width:2px;background:currentColor;box-shadow:0 0 0 1px #191d2040}
-#targets .tg-total{padding:12px 20px;background:#edfacf;color:#284211;border-radius:12px;margin-top:12px;font-size:15px;flex-wrap:wrap}
-#targets .tg-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:16px 0 10px}
 #targets .tg-card{background:white;border:1px solid #dfe3e6;border-radius:16px;padding:21px 24px}
-#targets .tg-icon{display:grid;place-items:center;background:var(--wash);color:var(--ink);height:34px;width:34px;border-radius:10px}
-#targets .tg-chip{color:var(--ink);background:var(--wash);padding:4px 10px;font-size:12px;font-weight:650;border-radius:99px}
 #targets .tg-money{font-size:28px;letter-spacing:-1px;font-weight:700;margin:14px 0 0}
 #targets .tg-muted{color:#606a74;font-size:13px;letter-spacing:0;font-weight:450}
 #targets .tg-detail{margin-top:17px;padding-top:11px;border-top:1px solid #e6e8ea}
 #targets .tg-detail>div{padding:4px 0}
-#targets .tg-need{background:#f4f6f7;padding:10px 12px!important;border-radius:9px;margin-top:7px;font-weight:600}
-#targets .tg-need b{font-size:17px;letter-spacing:-.4px}
 #targets .tg-fine{color:#5a636c;font-size:12px;line-height:1.65;margin:5px 2px}
-@container(max-width:760px){#targets .tg-pair{grid-template-columns:1fr;gap:10px}#targets .tg-card,#targets .tg-hero{padding:16px}#targets .tg-stats{grid-template-columns:1fr 1fr}#targets .tg-stats>div:first-child{grid-column:1/-1}#targets .tg-stats>div+div{padding-left:0;border:0}#targets .tg-stats b{font-size:21px}#targets .tg-stats>div:first-child b{font-size:30px}#targets .tg-head,#targets .tg-foot{flex-wrap:wrap}#targets .tg-money{font-size:24px}#targets .tg-need{font-size:13px}}
+@container(max-width:760px){#targets .tg-card,#targets .tg-hero{padding:16px}#targets .tg-money{font-size:24px}}
 `;
-function showTargets(node,result,month,current,onDay) {
+function showTargets(node,result,month,current,attach,onDay) {
   const {rows,summary}=result;
   const days=monthDays(month),last=rows.length;
   const payments=new Map((summary.controls||[]).map(r=>[r.d,r.amount]));
-  const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24">'+path+'</svg>';
-  const icons=[icon('<path d="M4 8h16l1 13H3zM8 10V6a4 4 0 0 1 8 0v4"/>'),icon('<path d="M3 21V4h4l1 9 6-4v4l7-4v12zM7 17h1m4 0h1m4 0h1"/>')];
   const goals=Object.values(monthlyPlan),totalGoal=goals[0]+goals[1];
   const sum=values=>values.every(Number.isFinite)?Math.round(values.reduce((a,b)=>a+b,0)*100)/100:null;
   const percent=(a,g)=>a==null?'Unavailable':(100*a/g).toFixed(1)+'%';
@@ -338,25 +341,49 @@ function showTargets(node,result,month,current,onDay) {
     });
     const todaySum=sum(daily.map(values=>values.at(-1)));
     const todayGoal=sum(targets);
-    const cards=goals.map((goal,i)=>{
-      const amount=amounts[i],paid=daily[i].at(-1),need=targets[i];
-      const name=i?'Manufacturing':'Retail',type=i?'Payments received':'Net sales';
-      return `<div class="tg-card" style="--ink:${i?'#5750bd':'#087861'};--wash:${i?'#eeecff':'#e3f7ef'}">
-      <div class="tg-row"><div class="tg-title"><span class="tg-icon">${icons[i]}</span>${name}</div><span class="tg-chip">${percent(amount,goal)}</span></div>
-      <div class="tg-money">${fmt(amount)} <span class="tg-muted">of ${fmt(goal)}</span></div>
-      ${track(amount,goal)}
-      <div class="tg-row"><span class="tg-muted">${type}</span><b>${amount==null?'Unavailable':amount>=goal?'Goal reached':gap(goal,amount)+' left'}</b></div>
-      <div class="tg-detail">${line('Daily target',fmt(need))}${line(today?'Today so far':'On '+label,fmt(paid))}${line(today?'Still needed today':'Daily shortfall',need==null||!Number.isFinite(paid)?'—':paid>=need?'Target met':gap(need,paid),'tg-need')}</div></div>`;
+    const channels=goals.map((goal,i)=>{
+      const paid=daily[i].at(-1),need=targets[i];
+      const left=need==null||paid==null?"Unavailable":paid>=need?"Target met":gap(need,paid)+" left";
+      const percent=paid==null||need==null?0:need?Math.min(100,Math.max(0,paid/need*100)):100;
+      return `<div style="--ink:${i?'#b1a2ff':'#62dfc3'}">
+        <div class="tg-row"><b>${i?'Manufacturing':'Retail'}</b><b style="color:var(--ink)">${left}</b></div>
+        <div class="tg-track"><i style="width:${percent}%"></i></div>
+        <div class="tg-row tg-note"><span>${i?'Payments received':'Net sales'}</span><span>${fmt(paid)} of ${fmt(need)}</span></div></div>`;
     });
-    node.innerHTML=`<style>${targetCss}</style><div class="tg-hero">
-      <div class="tg-row tg-head"><div class="tg-title"><span class="tg-lime">${icon('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>')}</span>Monthly target</div>
-      <div class="tg-date"><button aria-label="Previous day" ${day===1?'disabled':''}>‹</button>${label}<button aria-label="Next day" ${day===last?'disabled':''}>›</button></div></div>
-      <div class="tg-stats"><div><span>Month to date</span><b>${fmt(total)}</b></div><div><span>Monthly goal</span><b>${fmt(totalGoal)}</b></div><div><span>Left this month</span><b class="tg-lime">${gap(totalGoal,total)}</b></div></div>
-      ${track(total,totalGoal)}<div class="tg-row tg-foot"><b class="tg-lime">${total==null?'Combined total unavailable':percent(total,totalGoal)+' achieved'}</b><span class="tg-note">Day ${day} of ${days} &nbsp; / &nbsp; Planned pace by day-end ${fmt(pace)}</span></div></div>
-      <div class="tg-row tg-foot tg-total"><b>${today?'Today':label} &nbsp; ${fmt(todaySum)} of ${fmt(todayGoal)}</b><span>${todayGoal==null||todaySum==null?'Combined quota unavailable':todaySum>=todayGoal?'Combined quota met':gap(todayGoal,todaySum)+(today?' still needed today':' short for the day')}</span></div>
-      <div class="tg-pair">${cards.join('')}</div>
-      <div class="tg-fine">The marker shows planned progress by day-end. Each daily target spreads the remaining goal at the start of that day over the calendar days left, including that day.<br>Retail is net of refunds. Manufacturing counts deposits and balances when paid, including DTF payments. Combined progress includes both.</div>`;
-    node.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{onDay(index+(i?1:-1))});
+    const missing=todaySum==null||todayGoal==null;
+    const met=!missing&&todaySum>=todayGoal;
+    const title=missing?"Combined quota unavailable":met?"Daily target met":today?"Still needed today":"Daily shortfall";
+    const amount=missing?"—":met?fmt(todaySum):gap(todayGoal,todaySum);
+    const monthRows=goals.map((g,i)=>`<div class="tg-row" style="margin:16px 0 4px"><b>${i?'Manufacturing':'Retail'}</b><span>${fmt(amounts[i])} / ${fmt(g)}</span></div>
+      <div class="tg-muted">${amounts[i]==null?'Unavailable':gap(g,amounts[i])+' left this month'}</div>`).join("");
+    node.innerHTML=`<style>${targetCss}
+    #targets .duo{display:grid;grid-template-columns:1.2fr 1fr;gap:16px;margin-bottom:16px}
+    #targets .tg-hero{align-items:center;gap:32px}
+    #targets .tg-hero .tg-track{background:#454b50;margin:9px 0;height:7px}
+    #targets .tg-hero .tg-track i{background:var(--ink,#bcfa39)}
+    #targets .tg-card{--ink:#119b78;min-width:0}
+    #targets .tg-card .tg-row{flex-wrap:wrap}
+    #targets .tg-date{margin-bottom:14px}
+    #targets .major{font-size:clamp(32px,4.5cqw,48px);letter-spacing:-.045em;display:block;margin:4px 0}
+    #targets .tg-row{flex-wrap:wrap}
+    #targets #planner button{color:#192023;background:#fff;border-color:#d8dfe2}
+    #targets #planner button.primary{background:#c0fa37}
+    @container(max-width:810px){#targets .duo{grid-template-columns:1fr;gap:14px}}
+    </style><div class="tg-hero duo">
+      <div><div class="tg-date"><button aria-label="Previous day" ${day===1?'disabled':''}>‹</button>${label}<button aria-label="Next day" ${day===last?'disabled':''}>›</button></div>
+      <b>${title}</b><strong class="major tg-lime">${amount}</strong>
+      <div class="tg-row tg-note"><span>${fmt(todaySum)} combined</span><span>Daily target ${fmt(todayGoal)}</span></div></div>
+      <div style="display:grid;gap:18px">${channels.join("")}</div></div>
+      <div class="${today?'duo':''}">${today?'<div id="planner"></div>':''}
+      <div class="tg-card"><div class="tg-row"><b>Monthly goal</b><span>Day ${day} of ${days}</span></div>
+      <div class="tg-money">${fmt(total)} <span class="tg-muted">of ${fmt(totalGoal)}</span></div>
+      ${track(total,totalGoal)}
+      <div class="tg-row"><b>${percent(total,totalGoal)}</b><span>${total==null?'Combined total unavailable':gap(totalGoal,total)+' left'}</span></div>
+      ${monthRows}
+      <div class="tg-detail">${line('Planned by day-end',fmt(pace))}${line('Vs. planned pace',total==null?'—':fmt(total-pace))}</div>
+      <p class="tg-fine">Daily targets divide the remaining goal at opening by calendar days left. Retail is net of refunds. Manufacturing includes deposits, balances and DTF when paid.</p></div></div>`;
+    node.querySelectorAll('.tg-date button').forEach((b,i)=>b.onclick=()=>onDay(index+(i?1:-1)));
+    if(today)attach(node.querySelector("#planner"),targets[0]);
     return {retail:targets[0]};
   };
 }
