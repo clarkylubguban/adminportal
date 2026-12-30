@@ -1,3 +1,4 @@
+import {isMixed,openMixed} from './mixedQuote.js';
 import { shirtSizes, extended, validShirt } from './shared/plainShirt.js';
 import { openShirtLookup } from './shirtLookup.js';
 import { downloadQuotation } from './quotationPdf.js';
@@ -42,7 +43,7 @@ export function placementRecord(item,rows){
  if(designs.some(d=>d.spot<0||!d.service||!d.mode)||new Set(designs.map(d=>d.spot)).size!==designs.length)return;
  const labels=[read(msg,'Garment'),...designs.map(d=>d.area+' · '+d.service),'Setup fee'];
  if(labels.some(l=>!l||/[|\r\n]/.test(l)||l.length>120))return;
- const saved=!!item.quoteBreakdown;
+ const saved=!!item.quoteBreakdown&&!isMixed(item.quoteBreakdown);
  if(saved&&(rows.length!==labels.length||rows.some((r,i)=>r.item!==labels[i]||Number(r.qty)!==(i===labels.length-1?1:qty)||r.unit!==(i===labels.length-1?'service':'pcs'))))return;
  return {item,idx,positions,qty,designs,labels,msg,prices:labels.map((_,i)=>saved?rows[i].price:i===labels.length-1?'0':'')};
 }
@@ -112,7 +113,7 @@ table{width:100%;border-collapse:separate;border-spacing:0 7px;text-align:right;
  ${msg.includes('\nNotes: ')?line('Notes',esc(msg.split('\nNotes: ').slice(1).join('\nNotes: '))):''}
  <details><summary>Original request</summary><p>${esc(msg)}</p></details></article></div>
  <article><div class=row><h2>Costing per placement</h2><span class=pill>Admin only</span></div><p>Enter cost and selling price in pesos for each unit.</p>
-<div class=row ${sizes.length?'':'style="display:none"'}><button id=lookup disabled>Plain Shirt Cost Lookup</button><small id=shirtName></small></div>
+<div class=row ${sizes.length?'':'style="display:none"'}><button id=lookup disabled>Plain Shirt Cost Lookup</button><button id=addGarment disabled>＋ Add garment</button><small id=shirtName></small></div>
 <div class=tablebox><table><thead><tr><th>Item / placement</th><th>Qty</th><th>Cost ₱</th><th>Price ₱</th><th>Line total</th></tr></thead><tbody id=rates></tbody></table></div>
 <div class=info>Each placement applies to all ${qty} pieces. Setup is charged once.</div><div id=priceErr role=alert></div>
 <hr><div class=row><h3>Estimated profit</h3><small>Internal only</small></div>
@@ -127,7 +128,7 @@ table{width:100%;border-collapse:separate;border-spacing:0 7px;text-align:right;
 <button class="primary wide preview" >Preview quotation →</button><small class=status>Preview only · Nothing will be sent.</small><button class="wide pdf" style="margin:8px 0" disabled>Download PDF</button><small role="status" class="pdfStatus"></small></aside>
 </div></main>
 
- <dialog id=shirtDialog aria-label="Plain shirt cost"></dialog><dialog id=quote><div class=row><strong>TRRY.</strong><span class=pill>Customer preview</span></div><hr><h2>${esc(item.customer)}</h2><p>${esc(item.id)} · ${qty} pcs</p><div id=client></div><p>${esc(item.quoteNotes)} ${field('Fulfillment')==='Delivery'?'Delivery fee excluded.':''}</p><p>Draft for review only.</p><button class="wide pdf" style="margin:8px 0" disabled>Download PDF</button><small role="status" class="pdfStatus"></small><button id=close class="wide primary">Back to costing</button></dialog>`;
+ <dialog id=mixed aria-label="Mixed garments"></dialog><dialog id=shirtDialog aria-label="Plain shirt cost"></dialog><dialog id=quote><div class=row><strong>TRRY.</strong><span class=pill>Customer preview</span></div><hr><h2>${esc(item.customer)}</h2><p>${esc(item.id)} · ${qty} pcs</p><div id=client></div><p>${esc(item.quoteNotes)} ${field('Fulfillment')==='Delivery'?'Delivery fee excluded.':''}</p><p>Draft for review only.</p><button class="wide pdf" style="margin:8px 0" disabled>Download PDF</button><small role="status" class="pdfStatus"></small><button id=close class="wide primary">Back to costing</button></dialog>`;
  dialog.scrollTop=0;
  function leave(id){
    if(busy||([...sessions.values()].some(s=>s.dirty)&&!confirm('Discard unsaved costing changes?')))return;
@@ -173,6 +174,12 @@ table{width:100%;border-collapse:separate;border-spacing:0 7px;text-align:right;
      $('message').textContent='Shirt cost applied · Save draft to keep changes.';
    });
  };
+ function mixed(saved){
+   openMixed({dialog:$('mixed'),item,adapter,sizes,designs,state,field,money,saved,
+    active:{ok:()=>dialog.isConnected&&actor===adapter.actor(),reload:hydrate},
+    exit:()=>leave()});
+ }
+ $('addGarment').onclick=()=>{if(!busy&&state.ready&&sizes.length)mixed(null)};
  function build(){
    $('rates').innerHTML=names.map((name,i)=>`<tr ${i&&i<end?'data-n="'+i+'"':''}><td><div class=item>${i&&i<end?'<span class=num>'+i+'</span>':''}<span>${esc(name)}<small>${esc(sub[i])}</small></span></div></td><td>${counts[i]}</td>${[0,1].map(j=>`<td><input aria-label="${esc(name)} ${j?'price':'cost'}" id="v${i}${j}" required min=0 max=99999.99 type=number step=0.01 inputmode=decimal placeholder="₱"></td>`).join('')}<td id="sum${i}"></td></tr>`).join('');
    state.values.forEach((row,i)=>row.forEach((v,j)=>{
@@ -189,7 +196,7 @@ table{width:100%;border-collapse:separate;border-spacing:0 7px;text-align:right;
  }
  function calc(){
    const lines=state.values.map((r,i)=>r.map((v,j)=>$('v'+i+j).validity.valid&&/^\d+(?:\.\d{1,2})?$/.test(v)?Math.round(+v*100)*counts[i]:NaN));
-   $('lookup').disabled=busy||!state.ready;
+   $('addGarment').disabled=$('lookup').disabled=busy||!state.ready;
    $('shirtName').textContent=state.shirt?state.shirt.name+' · '+money(extended(state.shirt.rows))+' total':'Manual cost';
    if(state.shirt)lines[0][0]=extended(state.shirt.rows);
    const [cost,total]=[0,1].map(j=>lines.reduce((sum,r)=>sum+r[j],0));
@@ -254,6 +261,13 @@ table{width:100%;border-collapse:separate;border-spacing:0 7px;text-align:right;
         !['','draft','pending'].includes(String(fresh.quoteStatus||'').toLowerCase())||!fresh.updatedAt)
        throw Error('Inquiry details or status changed. Close and refresh Inquiries.');
      const breakdown=String(fresh.quoteBreakdown||'');
+     if(isMixed(breakdown)){
+       if(!sizes.length||!costing)throw Error('Mixed garment costs unavailable. Refresh Inquiries.');
+       Object.assign(item,fresh);
+       Object.assign(state,blankState(),{ready:true,revision:fresh.updatedAt});
+       mixed(costing);
+       return;
+     }
      if(breakdown){
        const rows=breakdown.split(/\r?\n/).map(line=>line.split('|').map(v=>v.trim()));
        if(rows.length!==labels.length||rows.some((r,i)=>r.length!==4||r[0]!==labels[i]||r[1]!==counts[i]+(i===end?' service':' pcs')||!/^PHP \d+(?:\.\d{1,2})?$/.test(r[2])))

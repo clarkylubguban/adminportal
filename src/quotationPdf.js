@@ -66,6 +66,30 @@ export function downloadQuotation(q) {
   text(q.date || 'To confirm', 471, y + 21, 13, true, ink, 'right', 150);
   y += 39;
   paragraph(q.company);
+  if (q.items) {
+    y += 7;
+    for (const [index,row] of q.items.entries()) {
+      const header = index===0 || y+57>638;
+      room(57);
+      if (header) {
+        box(29,y-12,442,24,light);
+        for (const [label,x] of [['GARMENT',38],['QTY',267],['UNIT PRICE',358],['AMOUNT',463]])
+          text(label,x,y+4,9,true,muted,x===38?'left':'right');
+        y+=33;
+      }
+      text(row.name,38,y,12,true,ink,'left',174);
+      text(row.quantity,267,y,11,true,ink,'right',48);
+      text(row.unit,358,y,11,false,ink,'right',86);
+      text(row.amount,463,y,11,true,ink,'right',100);
+      text(row.detail,38,y+17,10,false,muted,'left',424);
+      box(29,y+26,442,1,light);
+      y+=44;
+    }
+    room(45);
+    paragraph('Print details',11,true);
+    q.placements.slice(q.items.length).forEach(v=>paragraph(v));
+    y+=6;
+  } else {
   y += 9;
   box(29, y - 12, 442, 24, light);
   for (const [label, value, x, width] of [
@@ -79,6 +103,7 @@ export function downloadQuotation(q) {
   y += 54;
   paragraph(q.fabric);
   q.placements.forEach(p => paragraph(p));
+  }
   if (q.setup) paragraph('One-time setup fee   ' + q.setup, 11, true);
   if (q.sizes.length) {
     y += 10;
@@ -99,7 +124,7 @@ export function downloadQuotation(q) {
       y += 54;
     }
   }
-  room(119);
+  room(124);
   box(29, y, 442, 49, ink);
   text('Quotation total', 43, y + 31, 15, true, 'white');
   text(q.total, 457, y + 32, 21, true, lime, 'right', 254);
