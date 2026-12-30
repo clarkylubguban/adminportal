@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const src=readFileSync(new URL('../src/services/adminOverview.js',import.meta.url),'utf8');
+const {posProfit}=await import('data:text/javascript;base64,'+Buffer.from(src.slice(src.indexOf('const MANILA_TIME_ZONE'))).toString('base64'));
+const item=(line_total,unit_cost)=>({line_total,quantity:1,product_name_snapshot:'Sample '+line_total,product_variants:{unit_cost}});
+const sales=[[1220,530],[115,100],[1149,220]].map(([total,gap])=>({status:'COMPLETED',total,sale_lines:[item(total-gap,10),item(gap,0)]}));
+const result=posProfit([...sales,{status:'VOIDED'},{status:'COMPLETED',archived_at:'2026-12-29'}],[]);
+assert.deepEqual([result.net,result.omitted,result.cost,result.gaps.length],[1634,850,30,3]);
+const refund=i=>({amount:10,sale_returns:{sale_return_lines:[{line_refund_total:10,sale_lines:sales[0].sale_lines[i]}]}});
+assert.equal(posProfit(sales,[refund(1)]).omitted,840);
+assert.equal(posProfit(sales,[refund(0)]).net,1624);
+assert.throws(()=>posProfit(sales,[{amount:5}]),/allocation/);
+assert.throws(()=>posProfit([{...sales[0],total:1}],[]),/detail/);
+console.log('PASS mixed receipts, returns, voids, archived sales and invalid allocations');

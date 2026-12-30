@@ -33,13 +33,13 @@ async function recentSales(token, first = dayKeys(30)[29], last = manilaDateKey(
   return Promise.all([
     readPages("sales", {
       select: "id,total,status,created_at,completed_at" +
-        (costed ? ",sale_lines(quantity,product_name_snapshot,product_variants(unit_cost))" : products ? ",sale_lines(quantity,product_name_snapshot,line_total)" : ""),
+        (costed ? ",sale_lines(id,quantity,line_total,product_name_snapshot,product_variants(unit_cost))" : products ? ",sale_lines(quantity,product_name_snapshot,line_total)" : ""),
       archived_at: "is.null",
       or: `(and(completed_at.gte.${start},completed_at.lte.${end}),and(completed_at.is.null,created_at.gte.${start},created_at.lte.${end}))`,
       order: "completed_at.desc.nullslast,id.desc",
     }, token),
     readPages("payment_reversals", {
-      select: "id,amount,created_at,sales!inner(status,archived_at)" + (costed ? ",sale_id" : ""),
+      select: "id,amount,created_at,sales!inner(status,archived_at)" + (costed ? ",sale_id,sale_returns(sale_return_lines(line_refund_total,sale_lines(product_name_snapshot,product_variants(unit_cost))))" : ""),
       reversal_type: "eq.RETURN",
       status: "eq.COMPLETED",
       "sales.status": "eq.COMPLETED",
@@ -63,7 +63,7 @@ async function historyFor(token, first, last) {
 
 async function collectionsFor(token, first, last) {
   if (!(await adminCapabilities(token)).pos) return null;
-  const rows = await executeSupabaseRpcWithAuth("admin_collections_v1", {
+  const rows = await executeSupabaseRpcWithAuth("sales_reconciliation_v2", {
     p_start: first, p_end: last,
   }, token);
   if (rows === null) return null; // Branch attribution unavailable. Never treat as zero.
@@ -74,12 +74,14 @@ async function collectionsFor(token, first, last) {
 function periodSummary(keys, retail, historyOK, collections) {
   const included = new Set(keys);
   const payments = collections?.filter(r => included.has(r.d));
-  const manufacturing = payments?.reduce((sum,r) => sum + Number(r.amount), 0);
+  const complete = payments?.length === keys.length && new Set(payments.map(r=>r.d)).size===keys.length;
+  const manufacturing = complete && payments.every(r=>r.amount!=null) ? payments.reduce((sum,r) => sum + Number(r.amount), 0) : null;
   const net = sumDayTotals(keys, retail);
   return {
     net, historyOK, manufacturing,
-    total: historyOK && payments ? net + manufacturing : null,
-    deposits: payments?.reduce((sum,r) => sum + Number(r.deposits || 0), 0),
+    controls:complete ? payments : null,
+    total: historyOK && manufacturing!=null ? net + manufacturing : null,
+    deposits: complete && payments.every(r=>r.deposits!=null) ? payments.reduce((sum,r)=>sum+Number(r.deposits),0) : null,
   };
 }
 
@@ -110,6 +112,12 @@ export async function getOverviewMonth(month) {
   const retail=sumSalesByDate(events);
   const range=start===first?keys:[...Array.from({length:7},(_,i)=>shift(start,i)),...keys];
   const insights=dailyInsights(range,events);
+  const checks=new Map((collections||[]).map(r=>[r.d,r]));
+  for(const d of keys){
+    const check=checks.get(d);
+    if(check && Math.round(check.retail*100)!==Math.round((retail.get(d)?.total||0)*100))
+      throw Error("Retail snapshot changed. Refresh.");
+  }
   return {
     rows: keys.map(d => ({insight:insights.get(d),day:d.slice(5).replace("-","/"), value:retail.get(d)?.total ?? 0})),
     summary: periodSummary(keys, retail, true, collections),
@@ -188,6 +196,8 @@ export async function getAdminOverviewSnapshot() {
     const stamp = sale.completed_at || sale.created_at;
     if (manilaDateKey(stamp) === today) hourly[Math.floor(((new Date(stamp).getUTCHours()+8)%24)/4)].value += number(sale.total);
   }
+  const untimed=(historyResult.value||[]).filter(r=>r.dateKey===today);
+  if(untimed.length)hourly.push({day:"Legacy",value:untimed.reduce((n,r)=>n+r.total,0)});
   const monthly = dayKeys(30).reverse().map(dateKey=>({
     day:dateKey.slice(5).replace("-","/"), value:salesByDate.get(dateKey)?.total ?? 0
   }));
@@ -561,46 +571,46 @@ function retailProfit(pos,history,variants) {
     catalogMissing:variants===null};
 }
 
-function posProfit(sales, refunds) {
-  const cents = value => {
-    if (value == null || value === "" || !Number.isFinite(+value) || +value < 0) throw Error("Invalid amount");
-    return Math.round(+value * 100);
+export function posProfit(sales,refunds) {
+  const cents=v=>{
+    const n=Math.round(Number(v)*100);
+    if(v==null||v===""||!Number.isSafeInteger(n)||n<0)throw Error("Invalid amount");
+    return n;
   };
-  const excluded = new Set(), missing = new Set();
-  let teeUnits=0;
-  let revenue = 0, cost = 0, covered = 0, omitted = 0, returns = 0;
-  for (const sale of sales) {
-    if (key(sale.status) !== "completed") continue;
-    const lines = sale.sale_lines;
-    let complete = Boolean(lines?.length), subtotal = 0;
-    for (const line of lines || []) {
-      const unit = line.product_variants?.unit_cost;
-      if (!(+unit > 0 && Number.isInteger(+line.quantity) && +line.quantity > 0)) {
-        complete = false;
-        missing.add(line.product_name_snapshot || "Unknown item");
-      } else subtotal += cents(unit) * +line.quantity;
-    }
-    if (!complete) {
-      excluded.add(sale.id);
-      omitted += cents(sale.total);
-      continue;
-    }
-    covered++;
-    for (const line of lines) {
-      if (/^TRRY[ -]+280$/i.test(String(line.product_name_snapshot).trim()) && cents(line.product_variants.unit_cost)===13500)
-        teeUnits+=Number(line.quantity);
-    }
-    revenue += cents(sale.total);
-    cost += subtotal;
+  const gaps=new Map();
+  let revenue=0,cost=0,covered=0,excluded=0,omitted=0,returns=0,teeUnits=0;
+  function omit(line,value){
+    const name=line?.product_name_snapshot||"Unallocated adjustment";
+    gaps.set(name,(gaps.get(name)||0)+value);
+    omitted+=value;
   }
-  for (const refund of refunds) {
-    if (!refund.sale_id) throw Error("Unlinked refund");
-    if (excluded.has(refund.sale_id)) omitted -= cents(refund.amount);
-    else returns += cents(refund.amount);
+  for(const sale of sales){
+    if(String(sale.status).toUpperCase()!=="COMPLETED"||sale.archived_at)continue;
+    const lines=sale.sale_lines||[];
+    if(!lines.length||lines.reduce((n,l)=>n+cents(l.line_total),0)!==cents(sale.total))
+      throw Error("Check sale detail");
+    for(const line of lines){
+      const qty=Number(line.quantity),unit=line.product_variants?.unit_cost;
+      if(!Number.isSafeInteger(qty)||qty<=0)throw Error("Invalid quantity");
+      if(!(Number(unit)>0)){excluded++;omit(line,cents(line.line_total));continue}
+      covered++;revenue+=cents(line.line_total);cost+=qty*cents(unit);
+      if(/^TRRY[ -]+280$/i.test(String(line.product_name_snapshot).trim())&&cents(unit)===13500)teeUnits+=qty;
+    }
   }
-  const net = revenue - returns, gross = net - cost;
-  return {net:net/100, cost:cost/100, gross:gross/100, returns:returns/100,teeUnits,
-    margin:net>0 ? gross*100/net : null, covered, excluded:excluded.size,
-    omitted:omitted/100, missing:[...missing]};
+  for(const refund of refunds){
+    const amount=cents(refund.amount);
+    const splits=[refund.sale_returns].flat().filter(Boolean).flatMap(r=>r.sale_return_lines||[]);
+    if(!splits.length||splits.reduce((n,l)=>n+cents(l.line_refund_total),0)!==amount)
+      throw Error("Return allocation needs review");
+    for(const split of splits){
+      const line=split.sale_lines,value=cents(split.line_refund_total);
+      if(!line)throw Error("Missing original return line");
+      if(Number(line.product_variants?.unit_cost)>0)returns+=value;
+      else omit(line,-value);
+    }
+  }
+  const net=revenue-returns,gross=net-cost;
+  return {net:net/100,cost:cost/100,gross:gross/100,returns:returns/100,teeUnits,
+    margin:net>0?gross*100/net:null,covered,excluded,omitted:omitted/100,missing:[...gaps.keys()],
+    gaps:[...gaps].map(([name,value])=>({name,amount:value/100}))};
 }
-

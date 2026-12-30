@@ -173,7 +173,7 @@ export async function mountSummary(host,month,api=request,loadProfit=null,today=
     if(p.provisional) issues.push(p.provisional+" provisional units");
     put("warning",issues.join(" · ")||"All sales costed");
     if(issues.length)el("warning").classList.add("warn");
-    put("receipts",`Costed sales ${money(p.net)} · ${p.covered} of ${p.covered+p.excluded} POS receipts · Refunds ${money(p.returns)}`);
+    put("receipts",`Costed sales ${money(p.net)} · ${p.covered} of ${p.covered+p.excluded} POS lines · Matched refunds ${money(p.returns)}`);
     put("excluded",[
       p.imported ? `Imported sales ${money(p.imported)} · Matched ${money(p.matched)} (${p.units} units) · Est. COGS ${money(p.historyCost)}` : "",
       p.missing.length?"Check POS costs or quantities for "+p.missing.join(", "):""
@@ -317,3 +317,4 @@ export async function overviewBudget(month) {
   const {plan,stats}=await request(month);
   return {target:plan && stats ? estimate(plan,stats) : null, margin:plan?.margin};
 }
+
