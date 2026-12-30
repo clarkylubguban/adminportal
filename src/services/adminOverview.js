@@ -33,13 +33,13 @@ async function recentSales(token, first = dayKeys(30)[29], last = manilaDateKey(
   return Promise.all([
     readPages("sales", {
       select: "id,total,status,created_at,completed_at" +
-        (costed ? ",sale_lines(id,quantity,line_total,product_name_snapshot,product_variants(unit_cost))" : products ? ",sale_lines(quantity,product_name_snapshot,line_total)" : ""),
+        (costed ? ",sale_lines(id,quantity,line_total,product_name_snapshot,product_variants(id,unit_cost))" : products ? ",sale_lines(quantity,product_name_snapshot,line_total)" : ""),
       archived_at: "is.null",
       or: `(and(completed_at.gte.${start},completed_at.lte.${end}),and(completed_at.is.null,created_at.gte.${start},created_at.lte.${end}))`,
       order: "completed_at.desc.nullslast,id.desc",
     }, token),
     readPages("payment_reversals", {
-      select: "id,amount,created_at,sales!inner(status,archived_at)" + (costed ? ",sale_id,sale_returns(sale_return_lines(line_refund_total,sale_lines(product_name_snapshot,product_variants(unit_cost))))" : ""),
+      select: "id,amount,created_at,sales!inner(status,archived_at)" + (costed ? ",sale_id,sale_returns(sale_return_lines(line_refund_total,sale_lines(product_name_snapshot,product_variants(id,unit_cost))))" : ""),
       reversal_type: "eq.RETURN",
       status: "eq.COMPLETED",
       "sales.status": "eq.COMPLETED",
@@ -520,25 +520,32 @@ export async function getPosProfit() {
   const token = (await getCurrentAdminAuthSession())?.access_token;
   if (!token) throw Error("Missing session");
   const first=today.slice(0,7)+"-01";
-  const [[sales, refunds], history] = await Promise.all([
-    recentSales(token, first, today, true), historyFor(token,first,today).catch(()=>null)
+  const [[sales, refunds], history, overrides] = await Promise.all([
+    recentSales(token, first, today, true), historyFor(token,first,today).catch(()=>null),
+    executeSupabaseRpcWithAuth("report_unit_costs_v1",{},token).catch(()=>null)
   ]);
   const variants=history?.length ? await readPages("product_variants",{
     select:"id,product_id,unit_cost,products!inner(name,archived_at)",
     archived_at:"is.null","products.archived_at":"is.null",order:"id.asc"
   },token).catch(()=>null) : [];
-  return retailProfit(posProfit(sales, refunds),history,variants);
+  return retailProfit(posProfit(sales, refunds, overrides),history,variants,overrides);
 }
 
 // Only unambiguous catalog names and the owner's confirmed alias.
 // Amounts are extended sales, while unit cost must be multiplied by quantity.
-function retailProfit(pos,history,variants) {
+function reportingCost(variant,overrides) {
+  if(!variant) return null;
+  const cost=variant.unit_cost;
+  return cost==null || Number(cost)===0 ? overrides?.[variant.id] ?? cost : cost;
+}
+
+function retailProfit(pos,history,variants,overrides) {
   const label=value=>String(value||"").trim().toUpperCase().replace(/[ -]+/g," ");
   const catalog=new Map();
   for(const v of variants||[]){
     const name=label(v.products?.name);
     if(!name) continue;
-    const cost=Math.round(Number(v.unit_cost)*100);
+    const cost=Math.round(Number(reportingCost(v,overrides))*100);
     const prev=catalog.get(name);
     const conflict=prev && (prev.id!==v.product_id || prev.cost!==cost);
     catalog.set(name,{id:v.product_id,cost:conflict || !Number.isSafeInteger(cost) || cost<=0 ? null : cost});
@@ -571,7 +578,7 @@ function retailProfit(pos,history,variants) {
     catalogMissing:variants===null};
 }
 
-export function posProfit(sales,refunds) {
+export function posProfit(sales,refunds,overrides) {
   const cents=v=>{
     const n=Math.round(Number(v)*100);
     if(v==null||v===""||!Number.isSafeInteger(n)||n<0)throw Error("Invalid amount");
@@ -590,7 +597,7 @@ export function posProfit(sales,refunds) {
     if(!lines.length||lines.reduce((n,l)=>n+cents(l.line_total),0)!==cents(sale.total))
       throw Error("Check sale detail");
     for(const line of lines){
-      const qty=Number(line.quantity),unit=line.product_variants?.unit_cost;
+      const qty=Number(line.quantity),unit=reportingCost(line.product_variants,overrides);
       if(!Number.isSafeInteger(qty)||qty<=0)throw Error("Invalid quantity");
       if(!(Number(unit)>0)){excluded++;omit(line,cents(line.line_total));continue}
       covered++;revenue+=cents(line.line_total);cost+=qty*cents(unit);
@@ -605,7 +612,7 @@ export function posProfit(sales,refunds) {
     for(const split of splits){
       const line=split.sale_lines,value=cents(split.line_refund_total);
       if(!line)throw Error("Missing original return line");
-      if(Number(line.product_variants?.unit_cost)>0)returns+=value;
+      if(Number(reportingCost(line.product_variants,overrides))>0)returns+=value;
       else omit(line,-value);
     }
   }
