@@ -1,10 +1,11 @@
+import {feeRows} from './quoteExtras.js';
 import "./thermal-slip.js";
 import { placementRecord } from "./placementCosting.js";
 // Existing production release is the operational authority. Never promote an inquiry here.
 export function buildProductionSlip(item,{released,gateClear,ref,inquiryRef,assigned}={}){
  if(!released||!gateClear||!ref||!/^TRY-POS-/.test(inquiryRef||'')||!assigned||!item.dueDate)return null;
  const rec=placementRecord({...item,id:inquiryRef,quoteStatus:'draft',quoteBreakdown:'',qty:String(item.qty||'').trim()},[]);
- if(!rec)return null;
+ if(!rec||rec.standalone)return null;
  const head=rec.msg.split(/\n(?=\d+\. )/)[0],read=k=>head.split('\n').find(l=>l.startsWith(k+' — '))?.slice(k.length+3).trim()||'';
  const itemName=read('Garment'),sizeText=read('Sizes');
  if(!itemName||!sizeText||!read('Color')||!read('Fabric')||!read('Supplied by'))return null;
@@ -19,8 +20,8 @@ export function buildProductionSlip(item,{released,gateClear,ref,inquiryRef,assi
  // Never pass the commercial columns or private costs to the production renderer.
  if(/^Fit 1 · /.test(item.quoteBreakdown||'')){
    const lines=item.quoteBreakdown.split('\n').map(row=>row.split(' | '));
-   const n=lines.length-placements.length-1;
-   if(n<1||lines.at(-1)[0]!=='Setup fee')return null;
+   const n=feeRows(lines.map(([item,s])=>({item,qty:s?.split(' ')[0],unit:s?.split(' ')[1]}))).length-placements.length-1;
+   if(n<1||!lines[n+placements.length]||lines[n+placements.length][1]!=='1 service')return null;
    let total=0;
    const fits=[];
    for(let i=0;i<n;i++){

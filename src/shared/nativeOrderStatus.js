@@ -54,7 +54,7 @@ export function nativeOrderReleaseRequirementsMissing(facts = {}) {
   if (!first(facts, ["due_date", "dueDate"])) missing.push("due date");
   if (key(first(facts, ["artwork_status", "artworkStatus"])) !== "approved") missing.push("artwork approval");
   if (!cleanText(first(facts, ["assigned_staff", "assignedStaff"]), 120)) missing.push("assigned staff");
-  if (Number(first(facts, ["quoted_amount", "quotedAmount", "amount_due", "amountDue"])) > 0 && !productionDepositMet(facts)) missing.push("confirmed payment");
+  if (!productionDepositMet(facts)) missing.push("confirmed payment");
   if (cleanText(first(facts, ["blocked_reason", "blockedReason"]), 500)) missing.push("blocked reason");
   return missing;
 }
@@ -80,10 +80,9 @@ export function productionDepositMet(facts = {}) {
 }
 
 export function nativeOrderPaymentFullyConfirmed(facts = {}) {
-  const total = number(first(facts, ["quoted_amount", "quotedAmount", "amount_due", "amountDue"]));
-  const verified = number(first(facts, ["payment_verified_amount", "paymentVerifiedAmount", "payment_confirmed_amount", "paymentConfirmedAmount"]));
-  const status = key(first(facts, ["payment_status", "paymentStatus"]));
-  return total > 0 && verified >= total && PAID_PAYMENT_STATUSES.has(status);
+  // Match the pickup gate. A remaining balance is never the approved quote.
+  return PAID_PAYMENT_STATUSES.has(key(first(facts, ["payment_status", "paymentStatus"])))
+    && productionDepositMet(facts);
 }
 
 export function isNativeOrderFulfillmentComplete(facts = {}) {

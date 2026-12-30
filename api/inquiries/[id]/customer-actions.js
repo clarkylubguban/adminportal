@@ -138,9 +138,11 @@ export default async function handler(request, response) {
         if(error) return sendJson(response,error.code==="42501"?403:409,{ok:false,error:"Unable to load the shared costing. Refresh and retry."});
         return sendJson(response,200,{ok:true,inquiry:getSafeInquiry(data.inquiry),specMessage:data.inquiry.message,costing:data.costing});
       }
+      const designOnly=/^(Layout|Digitizing) \| [1-9]\d* service \| /.test(body.quoteBreakdown||'');
+      const extraCount=String(body.quoteBreakdown||"").split("\n").filter(l=>/^(Layout fee|Digitizing fee|Screen frame fee|Setup fee|Other: [^|]{1,60}) \| 1 service \| /.test(l)).length;
       if (typeof body.expectedRevision !== "string" || !Number.isFinite(Date.parse(body.expectedRevision)) ||
           !Array.isArray(body.costsCents) || !Array.isArray(body.checks) ||
-          body.costsCents.length<3 || body.costsCents.length>32 || body.checks.length!==body.costsCents.length-2 ||
+          body.costsCents.length<(designOnly?1:3) || body.costsCents.length>32 || body.checks.length!==(designOnly?0:body.costsCents.length-1-Math.max(1,extraCount)) ||
           body.costsCents.some(v=>!Number.isSafeInteger(v)||v<0||v>9999999) ||
           body.checks.some(v=>typeof v!=="boolean")) {
         return sendJson(response,400,{ok:false,error:"Invalid costing or placement checklist."});
