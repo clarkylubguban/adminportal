@@ -216,7 +216,15 @@ export function mountPlan(host,initialMonth,api=request,preview=false) {
     const options=Object.entries(links).map(([key,name])=>`<option value="${key}">${name}</option>`).join("");
     root.innerHTML=`<style>${styles}</style><section>
     <header><h2>Operating expenses</h2><select aria-label="Budget month">${months.map(d=>`<option value="${d}" ${d===month?"selected":""}>${label(d)}</option>`).join("")}</select></header>
-    <div class="grid">${["Monthly budget","Business OPEX","Other commitments incl. loan","Daily cash target"].map(l=>`<div><small>${l}</small><strong>—</strong></div>`).join("")}</div>
+    <div id="cash" hidden>
+      <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr))">
+        <div><small>Cash on hand</small><strong id="balance"></strong></div>
+        <div><small id="reservedLabel">Monthly budget</small><strong id="reserved"></strong></div>
+        <div id="result"><small id="leftLabel"></small><strong id="available" aria-live="polite"></strong></div>
+      </div>
+      <p id="asof"></p>
+    </div>
+    <div class="grid" id="metrics">${["Monthly budget","Business OPEX","Other commitments incl. loan","Daily cash target"].map(l=>`<div><small>${l}</small><strong>—</strong></div>`).join("")}</div>
     <small id="goal"></small>
     <details id="notes" hidden open><summary>Owner breakdown · January 2027 reference</summary>
     <small>Already included in the January budget. These reference amounts stay fixed when you edit the plan.</small>
@@ -321,7 +329,23 @@ export function mountPlan(host,initialMonth,api=request,preview=false) {
       el("#rates").textContent=total==null?"Projections unavailable":`${money(total)} monthly · ${margin}% margin · Cash sales target ${money(r.cashMonthly)} · ${money(total*12/52)}/week · ${money(total/30)}/day (30 days) · ${money(total/26)}/day (26 days)`;
       el("#forecast").innerHTML=total==null?"":`<table style="width:100%;text-align:right;font-variant-numeric:tabular-nums"><thead><tr><th>Sales</th><th>Operating profit</th><th>After budget</th></tr></thead><tbody>${[350000,500000,1000000].map(s=>`<tr><td>${money(s)}</td><td>${money(s*margin/100-r.total)}</td><td>${money(s*margin/100-total)}</td></tr>`).join("")}</tbody></table>`;
       const amounts=[r?.budget,r?.total,r?.other==null?null:r.other+values.loan,r?.cashDaily];
-      root.querySelectorAll("strong").forEach((box,i)=>box.textContent=money(amounts[i]));
+      root.querySelectorAll("#metrics strong").forEach((box,i)=>box.textContent=money(amounts[i]));
+      const snapshot=record.cash_snapshot;
+      const visible=snapshot?.month===month && Number.isFinite(snapshot.amount);
+      el("#cash").hidden=!visible;
+      el("#metrics").firstElementChild.hidden=visible;
+      if(visible){
+        const budget=r?.budget;
+        const remaining=budget==null?null:(cents(snapshot.amount)-cents(budget))/100;
+        el("#balance").textContent=money(snapshot.amount);
+        el("#reservedLabel").textContent=dirty?"Monthly budget · unsaved":"Monthly budget";
+        el("#reserved").textContent=money(budget);
+        el("#leftLabel").textContent=remaining<0?"Budget shortfall":"Available after budget";
+        el("#available").textContent=money(remaining==null?null:Math.abs(remaining));
+        el("#result").style.background=remaining==null?"#f4f7f5":remaining<0?"#ffe2dc":"#ddf8b2";
+        const date=new Date(snapshot.as_of+"T00:00:00Z").toLocaleDateString("en-PH",{month:"short",day:"numeric",year:"numeric",timeZone:"UTC"});
+        el("#asof").textContent="Owner snapshot · "+date+" · Cash on hand is fixed. POS activity does not update this balance.";
+      }
       el("#goal").textContent=r?.monthly!=null?
         `Business break-even ${money(r.monthly)} · Sales to cover cash needs ${money(r.cashMonthly)} · Extra POS ${money(r.extras)} · Buffer left ${money(Math.max(0,r.buffer-r.extras))}`
         :r?"Budget "+money(r.recurring):"Check amounts, margin and days. Each category name and POS link must be unique.";
@@ -361,6 +385,7 @@ export function mountPlan(host,initialMonth,api=request,preview=false) {
         if(!dirty) return load(month,latest);
         status.textContent="Budget changed elsewhere. Reload before saving.";
       }
+      record.cash_snapshot=latest.cash_snapshot;
       stats=latest.stats;
       updatePos();
       render();
