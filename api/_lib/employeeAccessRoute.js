@@ -15,7 +15,7 @@ const config={
   return {data:data.signedUrl};
  },
  async rpc(p){
-  const {data,error}=await createServerSupabaseClient().rpc(['posRun','posLaunch','posCheck'].includes(p.op)?'cashier_pin_v1':p.op==='pair'?'employee_pair_phone_v1':p.op.startsWith('display')?'attendance_display_v1':p.qr?'employee_pin_scan_v1':'employee_access_v1',{p});
+  const {data,error}=await createServerSupabaseClient().rpc(['posRun','posLaunch','posCheck'].includes(p.op)?'cashier_pin_v1':p.op==='pair'?'employee_pair_phone_v1':p.op.startsWith('displayPin')?'attendance_display_pin_v1':p.op.startsWith('display')?'attendance_display_v1':p.qr?'employee_pin_scan_v1':'employee_access_v1',{p});
   if(error)throw error;
   return data;
  }
