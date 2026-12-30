@@ -3,7 +3,7 @@ import { shirts,shirtSizes,validShirt,extended } from '../src/shared/plainShirt.
 const msg='Garment — T-shirt\nSupplied by — TRRY\nSizes — S × 1, M × 3, L × 5, XL × 4, 2XL × 5, 3XL × 1, 4XL × 2';
 const sizes=shirtSizes(msg,21);
 assert.equal(sizes.length,7);
-assert.deepEqual(shirts,{Softext:10500,'Premium Cotton':19700,Boxtee:22200,Oversize:23700});
+assert.deepEqual(shirts,{Softext:10500,'Reductive Cotton':14200,'Premium Cotton':19700,Boxtee:22200,Oversize:23700});
 for(const [name,cents] of Object.entries(shirts)){
   const rows=sizes.map(s=>({...s,cents}));
   assert(validShirt({name,rows},msg,21,cents));
