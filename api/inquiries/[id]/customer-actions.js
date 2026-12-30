@@ -1,3 +1,4 @@
+import { validShirt } from "../../../src/shared/plainShirt.js";
 import { depositCents } from "../../../src/shared/nativeOrderStatus.js";
 import { getEffectiveModuleAccess, requireEffectiveModuleAccess } from "../../_lib/effectiveAccess.js";
 import { createServerSupabaseClient } from "../../_lib/supabaseServer.js";
@@ -111,7 +112,7 @@ export default async function handler(request, response) {
     access = await resolveCustomerActionAccess(supabase, adminUser, action);
     const { data: inquiry, error: lookupError } = await supabase
       .from("ops_inquiries")
-      .select(CUSTOMER_ACTION_SELECT)
+      .select(action==="save_placement_costing" ? CUSTOMER_ACTION_SELECT+",message" : CUSTOMER_ACTION_SELECT)
       .eq("id", inquiryReference)
       .maybeSingle();
 
@@ -133,7 +134,7 @@ export default async function handler(request, response) {
         return sendJson(response,403,{ok:false,error:"Owner or admin costing access required."});
       }
       if (action === "read_placement_costing") {
-        const {data,error}=await supabase.rpc("read_inquiry_placement_costing_v1",{p_ref:inquiryReference,p_actor:adminUser.user_id});
+        const {data,error}=await supabase.rpc("read_inquiry_placement_costing_v2",{p_ref:inquiryReference,p_actor:adminUser.user_id});
         if(error) return sendJson(response,error.code==="42501"?403:409,{ok:false,error:"Unable to load the shared costing. Refresh and retry."});
         return sendJson(response,200,{ok:true,inquiry:getSafeInquiry(data.inquiry),specMessage:data.inquiry.message,costing:data.costing});
       }
@@ -148,7 +149,11 @@ export default async function handler(request, response) {
       if (!changes || changes.error || !(changes.quoted_amount>0) || !changes.quote_breakdown) {
         return sendJson(response,400,{ok:false,error:changes?.error||"Enter valid costing and quote amounts."});
       }
-      const {data,error}=await supabase.rpc("save_inquiry_placement_costing_v1",{
+      const shirtQty = Number(changes.quote_breakdown.split('|')[1]?.trim().split(' ')[0]);
+      if(body.shirt!=null && !validShirt(body.shirt,inquiry.message,shirtQty,body.costsCents[0]))
+        return sendJson(response,400,{ok:false,error:"Check shirt sizes and costs against the inquiry."});
+      const {data,error}=await supabase.rpc("save_inquiry_placement_costing_v2",{
+        p_shirt:body.shirt??null,
         p_ref:inquiryReference,p_actor:adminUser.user_id,p_revision:body.expectedRevision,
         p_amount:changes.quoted_amount,p_breakdown:changes.quote_breakdown,p_notes:changes.quote_notes,
         p_valid_until:changes.quote_valid_until,p_costs:body.costsCents,p_checks:body.checks
