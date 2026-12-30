@@ -15,6 +15,33 @@ export function buildProductionSlip(item,{released,gateClear,ref,inquiryRef,assi
  if(Object.values(sizes).reduce((a,b)=>a+b,0)!==rec.qty)return null;
  const placements=rec.designs.map(d=>({area:d.area,service:d.service,style:d.get('Embroidery'),dimensions:d.get('Size'),colorText:d.get('Colors'),personalized:d.get('Personalized')}));
  if(placements.some(d=>!d.dimensions||!d.colorText||!d.personalized||/recommend|verify/i.test(d.dimensions+' '+d.colorText)))return null;
+ // For revised fit allocations, print only the fit specs from the approved order.
+ // Never pass the commercial columns or private costs to the production renderer.
+ if(/^Fit 1 · /.test(item.quoteBreakdown||'')){
+   const lines=item.quoteBreakdown.split('\n').map(row=>row.split(' | '));
+   const n=lines.length-placements.length-1;
+   if(n<1||lines.at(-1)[0]!=='Setup fee')return null;
+   let total=0;
+   const fits=[];
+   for(let i=0;i<n;i++){
+     const [label,name,color,detail,...rest]=lines[i][0].split(' · ');
+     if(label!=='Fit '+(i+1)||!name||!color||!detail||rest.length)return null;
+     const amounts=detail.split(', ').map(pair=>Number(pair.match(/^.+×([1-9]\d*)$/)?.[1]));
+     const pcs=amounts.reduce((a,b)=>a+b,0);
+     if(!Number.isSafeInteger(pcs)||lines[i][1]!==pcs+' pcs')return null;
+     fits.push({pcs,text:label+' · '+name+' / '+color+' / '+pcs+' pcs — '+detail});
+     total+=pcs;
+   }
+   for(const [i,p] of placements.entries()){
+     const row=lines[n+i],prefix=p.area+' · '+p.service+' · ';
+     if(!row[0].startsWith(prefix))return null;
+     const scope=row[0].slice(prefix.length);
+     const pcs=scope==='All fits'?total:fits[Number(scope.match(/^Fit (\d+)$/)?.[1])-1]?.pcs;
+     if(!pcs||row[1]!==pcs+' pcs')return null;
+     p.area+=' / '+scope+' / '+pcs+' pcs';
+   }
+   return {kind:'production',released:true,ref,inquiryRef,data:{name:item.customer,company:item.company,item:'Quoted garments',qty:total+' pcs',supply:read('Supplied by'),sizeText:fits.map(f=>f.text).join('\n'),deadline:item.dueDate,assigned,placements,notes:item.productionNote||''}};
+ }
  return {kind:'production',released:true,ref,inquiryRef,data:{name:item.customer,company:item.company,item:itemName,qty:rec.qty+' pcs',color:read('Color'),fabric:read('Fabric'),supply:read('Supplied by'),sizes,deadline:item.dueDate,assigned,placements,notes:item.productionNote||''}};
 }
 export function openProductionSlip(snapshot){
@@ -29,3 +56,4 @@ export function openProductionSlip(snapshot){
  }
  const content=document.createElement('div');api.preview(pages,content);dialog.append(title,controls,error,content);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
 }
+

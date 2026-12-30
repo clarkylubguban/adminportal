@@ -1,8 +1,7 @@
-import {isMixed,openMixed} from './mixedQuote.js';
-import { shirtSizes, extended, validShirt } from './shared/plainShirt.js';
-import { openShirtLookup } from './shirtLookup.js';
-import { downloadQuotation } from './quotationPdf.js';
-import { depositCents } from './shared/nativeOrderStatus.js';
+import {isMixed,quoteLines,restoreMixed} from './mixedQuote.js';
+import {shirts as catalog,shirtSizes,validShirt} from './shared/plainShirt.js';
+import {depositCents} from './shared/nativeOrderStatus.js';
+import {downloadQuotation} from './quotationPdf.js';
 const garments=['T-shirt','Polo shirt','Long sleeve','Hoodie','Jacket','Cap','Tote bag','Towel','Apron','Boxtee','Oversize','Tank top','Dri-fit','Jersey']
 const chest=[['Left chest',64,29],['Right chest',36,29],['Center chest',50,37],['Full front',50,55],['Lower front',50,79]], short=[['Left sleeve',85,31],['Right sleeve',15,31]],long=[['Left upper sleeve',83,36],['Right upper sleeve',17,36],['Left cuff',87,87],['Right cuff',13,87]],back=[['Back neck',50,10],['Upper back',50,29],['Full back',50,51],['Lower back',50,79]]
 const bag=[['Upper left',27,55],['Upper right',73,55],['Center',50,69],['Lower center',50,86]],towel=[['Top left',13,39],['Top right',87,39],['Center',50,56],['Bottom left',13,71],['Bottom right',87,71]]
@@ -48,280 +47,311 @@ export function placementRecord(item,rows){
  return {item,idx,positions,qty,designs,labels,msg,prices:labels.map((_,i)=>saved?rows[i].price:i===labels.length-1?'0':'')};
 }
 
+const count=g=>g.sizes.reduce((a,b)=>a+b,0);
+const price=n=>(n/100).toFixed(2);
+const cents=v=>/^\d+(?:\.\d{1,2})?$/.test(v)&&+v<=99999.99?Math.round(v*100):NaN;
+const fmt=n=>Number.isSafeInteger(n)?money(n):'—';
+const line=(a,b)=>'<div class=line><span>'+esc(a)+'</span><b>'+esc(b)+'</b></div>';
+const option=(v,title,selected)=>'<option value="'+esc(v)+'" '+(selected?'selected':'')+'>'+esc(title)+'</option>';
+
 export function openCosting(records,start,adapter,done){
- const actor=adapter.actor(), sessions=new Map();
- const dialog=document.createElement('dialog');
- dialog.setAttribute('aria-label','Costing & Quotation');
- dialog.style.cssText='margin:0;padding:0;border:0;width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;background:#f4f5f7;overflow:auto';
- const host=document.createElement('div'),root=host.attachShadow({mode:'open'});
- dialog.append(host);
- // Inquiries is redrawn while assignment data loads. Keep unsaved edits outside that subtree.
- document.body.append(dialog);
- const guard=new MutationObserver(()=>{
-   if(actor!==adapter.actor() || !document.querySelector('.mvp-inquiries-page') || !dialog.isConnected){
-     guard.disconnect();
-     dialog.close();
-     dialog.remove();
-   }
- });
+ const actor=adapter.actor(),view=document.createElement('div'),root=view.attachShadow({mode:'open'});
+ view.style.cssText='position:fixed;inset:0;overflow:auto;overscroll-behavior:contain;z-index:2147483646;background:#f4f5f7';
+ view.setAttribute('role','region');view.setAttribute('aria-label','Costing & Quotation');
+ document.body.append(view);
+ const valid=()=>view.isConnected&&actor===adapter.actor()&&!!document.querySelector('.mvp-inquiries-page');
+ const guard=new MutationObserver(()=>{if(!valid())destroy()});
  guard.observe(document.body,{childList:true,subtree:true});
+ function destroy(){guard.disconnect();view.remove()}
  const $=id=>root.getElementById(id);
- let busy=false;
- dialog.oncancel=e=>{e.preventDefault();if(!busy)$('back').click()};
- dialog.showModal();
- function show(pos){
- const {item,idx,positions,qty,designs,labels,msg,prices}=records[pos],end=labels.length-1;
- const field=k=>read(msg,k), key='trry.cost.v1:'+actor+':'+item.id;
- const names=[labels[0],...designs.map(d=>d.area),'Setup fee'];
- const counts=labels.map((_,i)=>i===end?1:qty);
- const sub=[field('Supplied by')+' · '+field('Fabric'),...designs.map(d=>d.service),'One-time'];
- const shade=Object.keys(tints).find(k=>k.toLowerCase()===field('Color').toLowerCase())||'Black';
- function blankState(){
-   return {shirt:null,values:prices.map((p,i)=>[i===end?'0':'',p]),checks:designs.map(()=>false),active:1,dirty:false,ready:false,revision:null};
- }
- const previous=sessions.get(item.id);
- const state=previous||blankState();
- sessions.set(item.id,state);
- const sizes=shirtSizes(msg,qty);
- root.innerHTML=`<style>
-.shirtGrid{display:grid;grid-template-columns:1fr .5fr 1.1fr 1.2fr;align-items:center;gap:6px;margin:7px 0;text-align:right;overflow-wrap:anywhere}
-.shirtGrid>:first-child{text-align:left}.shirtGrid input{min-width:0;width:100%}
-#shirtDialog{max-height:90dvh;overflow:auto;padding:16px}#shirtDialog .line{margin:10px 0}
-#shirtDialog .primary{margin-top:10px}#lookup{color:#294300;background:#effbd4}
-
-*{box-sizing:border-box}:host{display:block;background:#f4f5f7;color:#111419;margin:0;font:14px/1.45 Inter,Arial,sans-serif;font-variant-numeric:tabular-nums}header,.row,nav,.title,.line,.actions{display:flex;justify-content:space-between;align-items:center;gap:10px}header{background:#101215;color:white;padding:0 2.3%;height:60px}header .row{gap:24px}strong{font-size:24px;font-weight:700;letter-spacing:-1.6px}strong i{color:#adff05;font-style:normal}header small{color:#c9cdd3}main{max-width:1680px;margin:auto;padding:22px 2.3%}small,.pill,th,summary{font-size:12px}small,p,.sub{color:#5d6673}p{margin:5px 0;line-height:1.5}h1,h2,h3{margin:0;letter-spacing:-.5px}h1{font-size:24px}h2{font-size:18px}h3{font-size:16px}.pill{border-radius:6px;padding:5px 9px;background:#eef1f4;font-weight:600;white-space:nowrap}.warn{color:#924309;background:#fff1dc}.green{color:#335909;background:#e7f9cc}.title{margin:9px 0 20px}.layout{display:grid;grid-template-columns:1.14fr 1.53fr .93fr;gap:16px;align-items:start}article,aside,dialog{border-radius:12px;background:white;border:1px solid #dce0e5;padding:19px;min-width:0}article+article{margin-top:16px}hr{border:0;border-top:1px solid #e3e6e9;margin:16px 0}button,input{font:inherit;border:1px solid #d5dae0;background:white;border-radius:7px;color:inherit;padding:9px 12px}button{font-weight:600;cursor:pointer}button:hover{border-color:#222}button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid #425bc4;outline-offset:2px}button:disabled{opacity:.55;cursor:default}button.primary{background:#adff05;border-color:#adff05;color:#101215;font-size:16px;padding:13px}.wide{width:100%}.shirts{display:grid;grid-template-columns:1fr 1fr;background:radial-gradient(white,#eef0f2);padding:16px 4px 13px;border-radius:10px;margin:15px 0 8px;text-align:center}.shirts svg{display:block;width:100%;margin-bottom:7px}.shirts b{font-weight:600}.marker{cursor:pointer}.marker:hover circle,.marker:focus circle{stroke:#adff05;stroke-width:6}.hint{display:block;text-align:center}.choice{background:#f6f8fa;padding:14px;margin-top:15px;border-radius:9px}.num{display:inline-grid;place-items:center;background:#202328;color:white;font-weight:700;border-radius:50%;height:25px;width:25px;font-size:12px;flex-shrink:0}.active .num,.choice .num{background:#adff05;color:#0c0e11}.choice .row{justify-content:flex-start}.line{margin:11px 0}.line span{color:#5d6673}.line b{text-align:right;font-weight:600}.thread{display:inline-flex;align-items:center;gap:6px;margin-right:8px}.swatch{width:16px;height:16px;display:inline-block;border:1px solid #0002;border-radius:50%}.sizes{display:flex;gap:6px;margin:12px 0}.sizes div{flex:1;background:#f4f6f8;text-align:center;padding:8px;border-radius:6px}.sizes b{display:block;font-size:16px}
-table{width:100%;border-collapse:separate;border-spacing:0 7px;text-align:right;table-layout:fixed}th{text-align:right;font-weight:500;color:#606876;padding:5px 6px}th:first-child,td:first-child{text-align:left;width:36%}th:nth-child(2){width:10%}th:nth-child(3),th:nth-child(4){width:17%}th:last-child{width:20%}td{padding:15px 5px;background:#f7f8fa;border-block:1px solid transparent}td:first-child{padding-left:10px;border-radius:8px 0 0 8px;border-left:1px solid transparent}td:last-child{padding-right:10px;border-radius:0 8px 8px 0;border-right:1px solid transparent;font-weight:600}tr.active td{background:#f2fcdf;border-color:#aed768}td input{font-size:14px;width:100%;padding:9px 4px;text-align:center;appearance:textfield}input::-webkit-inner-spin-button{appearance:none}input:invalid{border-color:#c24a21}td button,.item{display:flex;gap:8px;align-items:center;text-align:left;padding:0;border:0;background:none;font-weight:600}.item small,td button small{display:block;font-weight:400;margin-top:3px}td button:hover{text-decoration:underline}.soft{background:#f5f7f9;padding:13px;border-radius:9px}.soft .line:first-child{margin-top:0}.soft .line:last-child{margin-bottom:0}.dark{background:#13161a;color:white;border-radius:10px;padding:17px;margin:17px 0}.dark small,.dark .line span{color:#c8ced7}.total{font-size:24px;letter-spacing:-.8px;font-weight:700;margin:4px 0}.dark hr{border-color:#383d45}.dark .line b{color:#bbff42}.dark .line{margin-bottom:0}aside .line{font-size:14px}.attention{color:#994814}.actions{margin-top:20px}.actions button{flex:1}.status{margin-top:12px;min-height:18px;display:block;text-align:center}dialog{max-width:520px;width:94%;padding:26px}dialog::backdrop{background:#0d111871}dialog .line{gap:18px}.info{font-size:12px;color:#5d6673;margin-top:8px}.sub{font-size:12px}.cost{margin-top:14px}details{margin-top:10px}summary{cursor:pointer;font-weight:600}#priceErr{color:#a63319}#rates tr[data-n]{cursor:pointer}#rates td:last-child{overflow-wrap:anywhere}.section{display:flex;align-items:center;gap:9px}
-@media(max-width:1360px){main{padding:15px}.layout{gap:11px}article,aside{padding:13px}td{padding:12px 3px}td:first-child{padding-left:5px}td:last-child{padding-right:6px}.num{width:22px;height:22px}}
-@media(max-width:1190px){.layout{grid-template-columns:1fr 1.45fr}aside{grid-column:1/-1}.title,.row{flex-wrap:wrap}}
-@media(max-width:870px){.layout{grid-template-columns:1fr}.title,header .row{flex-wrap:wrap}header small{display:none}.tablebox{overflow:auto}table{min-width:475px}main{padding:10px}}
-
- header{position:sticky;top:0;z-index:3;flex-wrap:wrap;height:auto;padding:10px 2%}header .row{gap:8px}header button{color:#121419}header b{border-bottom:2px solid #adff05;padding:7px 0}
- .sizes,.title,.section,.actions,.row{flex-wrap:wrap}.line b{max-width:66%;overflow-wrap:anywhere}.choice .line{gap:5px}.sizes div{min-width:44px}.status{white-space:normal}.tablebox{overflow:auto}tr[data-n]{cursor:pointer}
- .thread{display:inline-flex}summary{cursor:pointer}details p{white-space:pre-wrap;overflow-wrap:anywhere}
- @media(max-width:650px){header button{padding:6px 9px}header{gap:6px}header .row{width:100%}header b{font-size:12px}}
- .shirts{gap:6px;isolation:isolate;padding:10px 4px}.shirts .photo{width:100%;margin:auto;position:relative;aspect-ratio:1}.shirts .marker{position:absolute;display:grid;place-items:center;transform:translate(-50%,-50%);width:22px;height:22px;min-height:0;border-radius:50%;padding:0;font-size:12px;color:black;background:white;border:1px solid #888}.shirts .marker[aria-pressed=true]{background:#adff05;z-index:2}.shirts .marker:hover{z-index:3;background:#adff05}.shirts.single{grid-template-columns:1fr;max-width:235px;margin:auto}.shirts:has(.dense){grid-template-columns:1fr;max-width:275px;margin:auto}
- </style><link rel="stylesheet" href="/src/walk14.css"><svg style="position:absolute;width:0;height:0">${filters}</svg>
- <header><div class=row><button id=back>← Inquiries</button><b>Costing &amp; Quotation</b></div><div class=row><button id=prev ${pos?'':'disabled'}>← Previous</button><span>${pos+1} of ${records.length}</span><button id=next ${pos===records.length-1?'disabled':''}>Next →</button></div></header>
- <main><small>WALK-IN &nbsp; / &nbsp; ${esc(item.id)}</small>
- <div class=title><div><div class=section><h1>${esc(item.customer)}</h1><span class="pill warn">Draft quotation</span></div><p>${qty} × ${esc(field('Color')+' '+labels[0])} · ${esc([...new Set(designs.map(d=>d.service))].join(' + '))} · Due ${esc(item.dueDate||field('Deadline'))}</p></div><div class=row><button id=details>Inquiry details</button><button class=preview>Preview customer quote ↗</button></div></div>
- <div class=layout><div><article><div class=row><h2>Design placement</h2><span class=pill>${designs.length} selected</span></div>
- <div id=shirts class=shirts></div><small class=hint>Select a number to review its specifications.</small><div id=selection class=choice></div></article>
- <article><div class=row><h2>Item details</h2><span class="pill green">${qty} pcs</span></div><p>${esc(sub[0]+' · '+field('Color'))}</p>
- <div class=sizes>${field('Sizes').split(', ').map(s=>'<div>'+esc(s).replace(' × ','<b>')+'</b></div>').join('')}</div>
- ${line('Company',esc(field('Company')))}${line('Contact',esc(item.contact))}${line('Fulfillment',esc(field('Fulfillment')))}
- ${field('Address')?line('Address',esc(field('Address'))):''}
- ${msg.includes('\nNotes: ')?line('Notes',esc(msg.split('\nNotes: ').slice(1).join('\nNotes: '))):''}
- <details><summary>Original request</summary><p>${esc(msg)}</p></details></article></div>
- <article><div class=row><h2>Costing per placement</h2><span class=pill>Admin only</span></div><p>Enter cost and selling price in pesos for each unit.</p>
-<div class=row ${sizes.length?'':'style="display:none"'}><button id=lookup disabled>Plain Shirt Cost Lookup</button><button id=addGarment disabled>＋ Add garment</button><small id=shirtName></small></div>
-<div class=tablebox><table><thead><tr><th>Item / placement</th><th>Qty</th><th>Cost ₱</th><th>Price ₱</th><th>Line total</th></tr></thead><tbody id=rates></tbody></table></div>
-<div class=info>Each placement applies to all ${qty} pieces. Setup is charged once.</div><div id=priceErr role=alert></div>
-<hr><div class=row><h3>Estimated profit</h3><small>Internal only</small></div>
-<div class="soft cost"><div class=line><span>Production cost</span><b id=costSum></b></div><div class=line><span>Gross profit</span><b id=profit></b></div><div class=line><span>Gross margin</span><b class="pill green" id=margin></b></div></div>
-<details><summary>View cost and profit by line</summary><div id=breakdown></div></details>
-<div class=actions><button  id=saveBtn>Save draft</button><button  id=restoreBtn disabled>Reload shared draft</button></div><small class=status id=message>Loading shared Admin costing…</small></article>
-<aside><div class=row><h2>Quotation</h2><span class="pill green">Auto total</span></div>
-<div id=lines></div>
-<div class=dark><small>Total quotation</small><div class=total id=grand></div><small id=unit></small><hr><div class=line><span>70% deposit</span><b id=dp></b></div><div class=line><span>Pickup / release balance</span><b id=bal></b></div></div>
-<div class=row><h3>Before sending</h3><span id=pending class="pill warn"></span></div>
-<div id=approval></div><p class=info>${field('Fulfillment')==='Delivery'?'Delivery fee excluded. Confirm separately.':''}</p><hr>
-<button class="primary wide preview" >Preview quotation →</button><small class=status>Preview only · Nothing will be sent.</small><button class="wide pdf" style="margin:8px 0" disabled>Download PDF</button><small role="status" class="pdfStatus"></small></aside>
-</div></main>
-
- <dialog id=mixed aria-label="Mixed garments"></dialog><dialog id=shirtDialog aria-label="Plain shirt cost"></dialog><dialog id=quote><div class=row><strong>TRRY.</strong><span class=pill>Customer preview</span></div><hr><h2>${esc(item.customer)}</h2><p>${esc(item.id)} · ${qty} pcs</p><div id=client></div><p>${esc(item.quoteNotes)} ${field('Fulfillment')==='Delivery'?'Delivery fee excluded.':''}</p><p>Draft for review only.</p><button class="wide pdf" style="margin:8px 0" disabled>Download PDF</button><small role="status" class="pdfStatus"></small><button id=close class="wide primary">Back to costing</button></dialog>`;
- dialog.scrollTop=0;
- function leave(id){
-   if(busy||([...sessions.values()].some(s=>s.dirty)&&!confirm('Discard unsaved costing changes?')))return;
-   guard.disconnect();dialog.close();dialog.remove();done(id);
- }
- $('back').onclick=()=>leave();
- $('details').onclick=()=>leave(item.id);
- $('prev').onclick=()=>{if(!busy&&pos)show(pos-1)};
- $('next').onclick=()=>{if(!busy&&pos+1<records.length)show(pos+1)};
- function line(k,v){return '<div class=line><span>'+k+'</span><b>'+v+'</b></div>'}
- function shirt(side){
-   if(!maps[idx][side].length)return '';
-   return `<div class="${designs.filter(d=>positions[d.spot].side===side).length>4?'dense':''}"><div class=photo>${picture(idx,side,shade)}${designs.map(({spot,area},i)=>{
-     const pos=positions[spot],n=i+1;
-     if(pos.side!==side)return '';
-     return `<button type="button" class="marker" data-point="${n}" aria-label="${esc(area)}" title="${esc(area)}" aria-pressed="${state.active===n}" style="left:${pos.x}%;top:${pos.y}%">${n}</button>`;
-   }).join('')}</div><b>${side?'Back':'Front'}</b></div>`;
- }
- function pick(n){
-   state.active=n;
-   $('shirts').classList.toggle('single',!maps[idx][1].length);$('shirts').innerHTML=shirt(0)+shirt(1);
-   root.querySelectorAll('[data-point]').forEach(p=>{
-     p.onclick=()=>pick(+p.dataset.point);
-     p.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();p.onclick()}};
-   });
-   root.querySelectorAll('tr[data-n]').forEach(tr=>tr.classList.toggle('active',+tr.dataset.n===n));
-   const {area,service,mode,get}=designs[n-1];
-   $('selection').innerHTML=`<div class=row><span class=num>${n}</span><h3>${esc(area)}</h3></div>`+
-     line('Service',esc([service,get('Embroidery')].filter(Boolean).join(' · ')))+
-     line('Design size',esc(get('Size')))+line(service==='Embroidery'?'Thread colors':'Print colors',get('Colors').split(', ').map(c=>`<span class=thread><i class=swatch style="background:${shadeOf(c)||'transparent'}"></i>${esc(c)}</span>`).join(' '))+
-     line('Personalized',esc(get('Personalized')))+line('Artwork · '+esc(mode),esc(get('Artwork')))+'<hr>'+
-     line('Placement cost','<span id=pc></span>')+line('Placement price','<span id=ps></span>');
-   calc();
- }
- function changed(){state.dirty=true;$('message').textContent='Unsaved changes';calc()}
- $('lookup').onclick=()=>{
-   if(!sizes.length||busy||!state.ready)return;
-   openShirtLookup($('shirtDialog'),sizes,state.shirt,qty,money,selection=>{
-     if(busy||!state.ready||actor!==adapter.actor())return;
-     state.shirt=selection;
-     state.values[0][0]=$('v00').value=(Math.round(extended(selection.rows)/qty)/100).toFixed(2);
-     changed();
-     $('message').textContent='Shirt cost applied · Save draft to keep changes.';
-   });
- };
- function mixed(saved){
-   openMixed({dialog:$('mixed'),item,adapter,sizes,designs,state,field,money,saved,
-    active:{ok:()=>dialog.isConnected&&actor===adapter.actor(),reload:hydrate},
-    exit:()=>leave()});
- }
- $('addGarment').onclick=()=>{if(!busy&&state.ready&&sizes.length)mixed(null)};
- function build(){
-   $('rates').innerHTML=names.map((name,i)=>`<tr ${i&&i<end?'data-n="'+i+'"':''}><td><div class=item>${i&&i<end?'<span class=num>'+i+'</span>':''}<span>${esc(name)}<small>${esc(sub[i])}</small></span></div></td><td>${counts[i]}</td>${[0,1].map(j=>`<td><input aria-label="${esc(name)} ${j?'price':'cost'}" id="v${i}${j}" required min=0 max=99999.99 type=number step=0.01 inputmode=decimal placeholder="₱"></td>`).join('')}<td id="sum${i}"></td></tr>`).join('');
-   state.values.forEach((row,i)=>row.forEach((v,j)=>{
-      const input=$('v'+i+j);input.value=v;
-      input.oninput=()=>{if(i===0&&j===0)state.shirt=null;row[j]=input.value;changed()};
-      input.onfocus=()=>{if(i&&i<end)pick(i)};
-   }));
-   root.querySelectorAll('tr[data-n]').forEach(tr=>tr.onclick=()=>pick(+tr.dataset.n));
-   $('approval').innerHTML=designs.map((d,i)=>`<label class=line style="justify-content:flex-start;margin:10px 0"><input type=checkbox ${state.checks[i]?'checked':''}> Verify ${esc(labels[i+1])}</label>`).join('');
-   root.querySelectorAll('#approval input').forEach((el,i)=>el.onchange=()=>{state.checks[i]=el.checked;changed()});
-   $('restoreBtn').disabled=busy;
-   root.querySelectorAll('input').forEach(x=>x.disabled=busy||!state.ready);
-   pick(state.active);
- }
- function calc(){
-   const lines=state.values.map((r,i)=>r.map((v,j)=>$('v'+i+j).validity.valid&&/^\d+(?:\.\d{1,2})?$/.test(v)?Math.round(+v*100)*counts[i]:NaN));
-   $('addGarment').disabled=$('lookup').disabled=busy||!state.ready;
-   $('shirtName').textContent=state.shirt?state.shirt.name+' · '+money(extended(state.shirt.rows))+' total':'Manual cost';
-   if(state.shirt)lines[0][0]=extended(state.shirt.rows);
-   const [cost,total]=[0,1].map(j=>lines.reduce((sum,r)=>sum+r[j],0));
-   const fmt=n=>Number.isSafeInteger(n)?money(n):'—';
-   const dp=depositCents(total/100);
-   lines.forEach((r,i)=>$('sum'+i).textContent=fmt(r[1]));
-   $('pc').textContent=fmt(lines[state.active][0]);$('ps').textContent=fmt(lines[state.active][1]);
-   $('costSum').textContent=fmt(cost);$('profit').textContent=fmt(total-cost);
-   $('margin').textContent=total>0&&Number.isFinite(cost)?((total-cost)*100/total).toFixed(1)+'%':'—';
-   $('margin').className=total<cost?'pill warn':'pill green';
-   $('lines').innerHTML=lines.map((r,i)=>line(esc(names[i]),fmt(r[1]))).join('');
-   $('breakdown').innerHTML=lines.map(([a,b],i)=>line(esc(names[i]),fmt(a)+' cost · '+fmt(b-a)+' profit')).join('');
-   $('grand').textContent=fmt(total);$('unit').textContent=fmt(Math.round(total/qty))+' / piece incl. setup';
-   $('dp').textContent=Number.isFinite(total)?fmt(dp):'—';$('bal').textContent=fmt(total-dp);
-   const pending=state.checks.filter(v=>!v).length;
-   $('pending').textContent=pending?pending+' pending':'Checked';
-   $('pending').className=pending?'pill warn':'pill green';
-   const valid=Number.isSafeInteger(total)&&total>0&&Number.isSafeInteger(cost);
-   $('priceErr').textContent=!valid?'Enter all costs and prices to two decimals or less. Use 0 if waived. Total must be positive.':total<cost?'Selling price is below total cost.':'';
-   $('saveBtn').disabled=busy||!state.ready||!valid; $('restoreBtn').disabled=busy;
-   root.querySelectorAll('.preview').forEach(b=>b.disabled=busy||!state.ready||!(total>0));
-   root.querySelectorAll('.pdf').forEach(b=>b.disabled=busy||!state.ready||!valid);
-   return {total,lines,valid};
- }
- root.querySelectorAll('.preview').forEach(b=>b.onclick=()=>{
-   const {lines,total}=calc();if(!state.ready||!(total>0))return;
-   $('client').innerHTML=lines.map((r,i)=>line(esc(labels[i])+' · '+counts[i]+' × '+money(r[1]/counts[i]),money(r[1]))).join('')+'<hr>'+line('Total quotation',money(total))+line('70% deposit',$('dp').textContent)+line('Balance',$('bal').textContent);
-   $('quote').showModal();
- });
- root.querySelectorAll('.pdf').forEach(button=>button.onclick=()=>{
-   const {lines,total,valid}=calc();
-   if(!valid||busy||!state.ready||actor!==adapter.actor())return;
-   const status=button.nextElementSibling;
-   status.textContent='';
-   const setup=lines[end][1], subtotal=total-setup, dp=depositCents(total/100);
-   try{
-     downloadQuotation({
-       id:item.id, customer:item.customer, company:field('Company'),
-       method:field('Fulfillment')||'Fulfillment', date:item.dueDate||field('Deadline'),
-       product:[field('Color'),labels[0]].filter(Boolean).join(' '),
-       fabric:[field('Supplied by'),field('Fabric')].filter(Boolean).join(' · '),
-       qty, sizes:field('Sizes').split(/,\s*/).filter(Boolean),
-       placements:designs.map(({area,service,get})=>[
-         area,service,get('Embroidery'),get('Size'),get('Colors'),
-         get('Personalized')==='Yes'?'Personalized':''
-       ].filter(Boolean).join(' · ')),
-       pending:designs.some(d=>/send later|pending/i.test(d.get('Artwork'))),
-       unit:money(subtotal/qty), subtotal:money(subtotal), setup:setup?money(setup):'',
-       total:money(total), deposit:money(dp), balance:money(total-dp)
-     });
-   }catch{
-     status.textContent='PDF export failed. Please retry in a browser with downloads enabled.';
+ let generation=0;
+ async function show(pos){
+  const version=++generation;
+  const current=()=>valid()&&generation===version;
+  const {item,idx,positions,qty,designs,labels,msg}=records[pos];
+  const field=k=>read(msg,k), sizes=shirtSizes(msg,qty);
+  const canMix=!!sizes.length;
+  const keys=canMix?[...new Set([...sizes.map(s=>s.size),'S','M','L','XL','2XL','3XL','4XL'])]:['Qty'];
+  const original=keys.map(k=>canMix?(sizes.find(s=>s.size===k)?.qty||0):qty);
+  const printLabels=labels.slice(1,-1);
+  let groups=[],prints=[],setup,dirty=false,busy=false,revision,active=0,adjusted=false;
+  const shade=Object.keys(tints).find(k=>k.toLowerCase()===field('Color').toLowerCase())||'Black';
+  const model=[field('Garment'),field('Fabric')].find(k=>Object.hasOwn(catalog,k));
+  const baseName=model||field('Fabric')||labels[0];
+  const header=`<link rel=stylesheet href="/src/costingV2.css"><link rel=stylesheet href="/src/walk14.css">
+   <header><div class=bar><button id=back>← Inquiries</button><b>TRRY<i>.</i></b></div><span class=brand>Costing &amp; Quotation</span>
+   <div class=bar><button id=prev ${pos?'':'disabled'}>← Previous</button>${pos+1} / ${records.length}<button id=next ${pos===records.length-1?'disabled':''}>Next →</button></div></header>
+   <main><div class="bar wrap"><div><div class=ref>WALK-IN · ${esc(item.id)}</div><div class=bar style="justify-content:start;margin-top:3px"><h1>${esc(item.customer)}</h1><em class=gold>Draft quotation</em></div>
+   <p>${esc([field('Company'),field('Fulfillment'),item.dueDate||field('Deadline')].filter(Boolean).join(' · '))}</p></div><button id=details>Inquiry details</button></div><div id=feedback role=status></div>`;
+  function go(fn){
+   if(busy)return;
+   if(!dirty)return fn();
+   $('feedback').innerHTML='<article class="bar foot">Unsaved changes <button id=stay>Keep editing</button><button id=discard>Discard changes</button></article>';
+   $('stay').onclick=()=>$('feedback').replaceChildren();
+   $('discard').onclick=()=>{if(!busy)fn()};
+   view.scrollTop=0;
+  }
+  function bindNav(){
+   $('back').onclick=()=>go(()=>{destroy();done()});
+   $('details').onclick=()=>go(()=>{destroy();done(item.id)});
+   $('prev').onclick=()=>go(()=>show(pos-1));
+   $('next').onclick=()=>go(()=>show(pos+1));
+   view.scrollTop=0;
+  }
+  root.innerHTML=header+'<p>Loading shared costs…</p></main>';bindNav();
+  try{
+   const {inquiry:fresh,specMessage,costing}=await adapter.load(item);
+   if(!current())return;
+   if(String(specMessage||'').replace(/\r/g,'')!==msg||fresh.quoteSentAt||fresh.quotePublishedAt||fresh.quoteApprovedAt||
+    !['','pending','draft'].includes(String(fresh.quoteStatus||'').toLowerCase())||!fresh.updatedAt)throw Error('Inquiry changed. Refresh Inquiries.');
+   Object.assign(item,fresh);revision=fresh.updatedAt;
+   if(isMixed(item.quoteBreakdown)){
+    ({groups,prints,setup}=restoreMixed(item,costing,keys,printLabels));
+   }else{
+    const raw=item.quoteBreakdown?.split(/\r?\n/).map(l=>l.split('|').map(x=>x.trim()));
+    if(raw&&(raw.length!==labels.length||raw.some((l,i)=>l[0]!==labels[i]||l[1]!== (i===labels.length-1?'1 service':qty+' pcs')||!/^PHP \d+(?:\.\d{1,2})?$/.test(l[2]))))throw Error('Shared quotation format changed. Review inquiry details.');
+    if(costing&&(costing.costsCents?.length!==labels.length||costing.checks?.length!==designs.length))throw Error('Check the shared costs before editing.');
+    const rates=i=>({cost:costing?price(costing.costsCents[i]):i===labels.length-1?'0':'',sell:raw?raw[i][2].slice(4):'0'});
+    const base={name:baseName,color:field('Color')||'',sizes:[...original],...rates(0)};
+    if(!raw)base.sell='';
+    if(!base.cost&&canMix&&model)base.cost=price(catalog[model]);
+    if(costing?.shirt){
+     if(!validShirt(costing.shirt,msg,qty,costing.costsCents[0]))throw Error('Shirt costs and sizes no longer match.');
+     for(const r of costing.shirt.rows){
+      const cost=price(r.cents);
+      let g=groups.find(t=>t.cost===cost);
+      if(!g){g={...base,name:costing.shirt.name,cost,sizes:keys.map(()=>0)};groups.push(g)}
+      g.sizes[keys.indexOf(r.size)]+=r.qty;
+     }
+    }else groups=[base];
+    prints=printLabels.map((label,i)=>({label,target:-1,checked:!!costing?.checks[i],...rates(i+1)}));
+    setup=rates(labels.length-1);
    }
- });
- $('close').onclick=()=>$('quote').close();
- async function hydrate(){
-   busy=true;state.ready=false;build();$('message').textContent='Loading shared Admin costing…';
+   // Preserve the original charge exactly when opening older itemized drafts.
+   for(const p of prints){
+    if(+p.sell){
+     for(const [i,g] of groups.entries())if(p.target===-1||p.target===i)g.sell=price(cents(g.sell)+cents(p.sell));
+     p.sell='0';adjusted=true;
+    }
+   }
+   if(item.quoteBreakdown&&quoteLines(groups,keys,prints,setup).total!==Math.round(+item.quotedAmount*100))throw Error('Saved total mismatch. Review the quotation before editing.');
+  }catch(e){
+   if(!current())return;
+   root.innerHTML=header+'<article class=foot>'+esc(e.message)+' <button id=retry>Retry</button></article></main>';bindNav();$('retry').onclick=()=>show(pos);return;
+  }
+  root.innerHTML=header+`<svg style="position:absolute;width:0;height:0">${filters}</svg>
+   <div class=layout><div class=left><article><div class=bar><h2>Design placement</h2><em>${designs.length} selected</em></div>
+   <div id=shirts class=shirts></div><div id=selection></div></article>
+   <article><div class=bar><h2>Original request</h2><em class=gray>${qty} pcs</em></div>
+   <p>${esc([field('Color'),labels[0],field('Fabric'),field('Supplied by')].filter(Boolean).join(' · '))}</p>
+   <div class="tags wrap">${sizes.map(r=>'<div class=tag><small>'+esc(r.size)+'</small><b>'+r.qty+'</b></div>').join('')}</div>
+   ${line('Contact',item.contact||'—')}${line('Fulfillment',field('Fulfillment'))}
+   ${field('Address')?line('Address',field('Address')):''}
+   <details><summary>Original request</summary><p style="white-space:pre-wrap">${esc(msg)}</p></details></article></div>
+   <div><article><div class=bar><h2>Garments &amp; pricing</h2>${canMix?'<button id=add>＋ Add garment</button>':''}</div>
+   <p>Enter one selling price per piece, including the print.</p>
+   ${adjusted?'<p>Previous print charges are included in the displayed selling prices.</p>':''}
+   <div class="fields heads"><span>Plain shirt</span><span>Color</span><span>Qty</span><span>Blank cost</span><b>Selling ₱</b></div>
+   <div id=rows></div><div class="bar foot"><em id=match></em><span id=blanks></span></div>
+   <label id=amend hidden><input id=ack type=checkbox> Use this revised allocation for the quote only. Original inquiry unchanged.</label></article>
+   <article><div class=bar><h2>Printing</h2><em class=gray>Cost only</em></div><div id=prints></div>
+   <p>Printing is included in the selling price.</p>
+   <details ${+setup.cost||+setup.sell?'open':''}><summary>One-time setup fee</summary><div class=change><label>Setup cost ₱<input type=number id=sc min=0 step=.01></label><label>Customer fee ₱<input type=number id=sp min=0 step=.01></label></div></details></article>
+   <article id=review class=foot hidden></article></div>
+   <aside id=quote><div class=bar><h2>Quotation</h2><em id=pcs></em></div><div id=items></div>
+   <div class=dark>Total quotation<strong id=total></strong><hr><div id=payments></div></div>
+   <div class="bar foot"><h3>Estimated profit</h3><small>Internal only</small></div><div id=internal></div>
+   <div class=action><button id=save>Save draft</button><button id=pdf>↓ Download PDF</button></div>
+   <button id=approve class=primary>Proceed to approval →</button><p id=status class=note role=status></p>
+   <button id=reload class=foot>Reload shared draft</button></aside></div></main>
+   <div class="compact bar"><b id=sticky></b><button id=jump>View quotation ↑</button></div>`;
+  bindNav();
+  $('jump').onclick=()=>$('quote').scrollIntoView();
+  $('reload').onclick=()=>go(()=>show(pos));
+  $('ack').checked=!!item.quoteBreakdown;
+  $('ack').onchange=()=>calc();
+  function selectDesign(i){
+   active=i;
+   $('shirts').classList.toggle('single',!maps[idx][1].length);
+   $('shirts').innerHTML=[0,1].filter(side=>maps[idx][side].length).map(side=>
+    '<div><div class=photo>'+picture(idx,side,shade)+designs.map(({area,spot},j)=>{
+     const p=positions[spot];
+     return p.side===side?`<button class=marker data-index="${j}" aria-label="${esc(area)}" aria-pressed="${j===active}" style="left:${p.x}%;top:${p.y}%">${j+1}</button>`:'';
+    }).join('')+'</div><b>'+(side?'Back':'Front')+'</b></div>').join('');
+   root.querySelectorAll('[data-index]').forEach(el=>el.onclick=()=>selectDesign(+el.dataset.index));
+   const d=designs[i];
+   $('selection').innerHTML='<h3><span class=marker>'+(i+1)+'</span>'+esc(d.area)+'</h3>'+
+    line('Service',[d.service,d.get('Embroidery')].filter(Boolean).join(' · '))+line('Design size',d.get('Size'))+
+    line('Colors',d.get('Colors'))+line('Personalized',d.get('Personalized'))+line('Artwork · '+d.mode,d.get('Artwork'));
+  }
+  const detail=g=>keys.map((k,i)=>g.sizes[i]?k+' × '+g.sizes[i]:'').filter(Boolean).join(', ');
+  function change(allocation=false){
+   dirty=true;
+   if(allocation){$('ack').checked=false;prints.forEach((p,i)=>{p.checked=false;root.querySelectorAll('.print input[type=checkbox]')[i].checked=false})}
+   $('feedback').replaceChildren();$('review').hidden=true;calc();
+  }
+  function scopes(){
+   prints.forEach((p,i)=>{
+    const el=$('scope'+i);
+    el.innerHTML=option(-1,'All garments',p.target===-1)+groups.map((g,j)=>option(j,(j+1)+'. '+(g.name||'Choose shirt')+' · '+g.color,j===p.target)).join('');
+    el.disabled=groups.length===1;
+   });
+  }
+  function render(){
+   if(canMix)$('add').disabled=groups.length+prints.length+1>=32;
+   $('rows').innerHTML=groups.map((g,i)=>`<div class=fit><div class=fields>
+   <select aria-label="Garment ${i+1}" ${canMix?'':'disabled'}>${[...new Set([...(canMix?Object.keys(catalog):[]),g.name])].map(k=>option(k,k||'Choose shirt',g.name===k)).join('')}</select>
+   <select aria-label="Color ${i+1}" ${canMix?'':'disabled'}>${[...new Set([g.color,'Black','White','Navy','Gray','Red','Blue','Green','Maroon','Pink','Beige','Brown','Orange','Purple','Yellow','Gold','Teal','Silver','Lime'])].map(k=>option(k,k||'—',g.color===k)).join('')}</select>
+   <b id=q${i}></b><span id=c${i}></span><label class=price><input aria-label="Selling price ${i+1}" type=number min=.01 step=.01 placeholder="₱" value="${esc(g.sell)}"></label>
+   <button class=del aria-label="Remove garment ${i+1}" ${groups.length===1?'disabled':''}>×</button></div>
+   <details ${g.open??(i===0)?'open':''}><summary>${canMix?'Sizes':'Details'} <span id=s${i}></span></summary>
+   ${canMix?'<div class=sz>'+keys.map((k,j)=>'<label>'+esc(k)+'<input type=number min=0 max=100000 step=1 value="'+g.sizes[j]+'"></label>').join('')+'</div>':'<p>'+esc(field('Sizes'))+'</p>'}</details>
+   <div class=sub id=b${i}></div>
+   <details ${!g.cost?'open':''}><summary>Adjust unit cost</summary><label>Internal cost per piece ₱<input class=override type=number min=0 step=.01 value="${esc(g.cost)}"></label></details></div>`).join('');
+   root.querySelectorAll('.fit').forEach((el,i)=>{
+    const g=groups[i],[name,color]=el.querySelectorAll('select'),override=el.querySelector('.override');
+    name.onchange=()=>{g.name=name.value;g.cost=catalog[g.name]?price(catalog[g.name]):'';override.value=g.cost;scopes();change(true)};
+    color.onchange=()=>{g.color=color.value;scopes();change(true)};
+    override.oninput=()=>{g.cost=override.value;change()};
+    el.querySelector('.price input').oninput=e=>{g.sell=e.target.value;change()};
+    el.querySelector('details').ontoggle=e=>g.open=e.target.open;
+    el.querySelectorAll('.sz input').forEach((input,j)=>input.oninput=()=>{g.sizes[j]=Number(input.value);change(true)});
+    el.querySelector('.del').onclick=()=>{
+     if(prints.some(p=>p.target===i))return status('Reassign the print for this garment before removing it.',true);
+     groups.splice(i,1);
+     prints.forEach(p=>{if(p.target>i)p.target--;if(groups.length===1)p.target=-1});
+     render();change(true);
+    };
+   });
+   $('prints').innerHTML=prints.map((p,i)=>`<div class=print>
+    <div><button class=marker aria-label="View placement ${i+1}">${i+1}</button><b>${esc(designs[i].area)}</b><p>${esc(designs[i].service)}</p></div>
+    <label>Apply to<select id=scope${i}></select></label><label>Cost / pc ₱<input id=dtf${i} type=number min=0 step=.01 placeholder="₱" value="${esc(p.cost)}"></label>
+    <div style="text-align:right"><small id=count${i}></small><h3 id=ink${i}></h3></div>
+    <label style="grid-column:1/-1"><input type=checkbox ${p.checked?'checked':''}> Verify ${esc(p.label)}</label></div>`).join('');
+   scopes();
+   root.querySelectorAll('.print').forEach((el,i)=>{
+    const p=prints[i],check=el.querySelector('[type=checkbox]');
+    el.querySelector('button').onclick=()=>selectDesign(i);
+    check.onchange=()=>{p.checked=check.checked;change()};
+    $('scope'+i).onchange=e=>{p.target=+e.target.value;check.checked=p.checked=false;change()};
+    $('dtf'+i).oninput=e=>{p.cost=e.target.value;change()};
+   });
+   calc();
+  }
+  if(canMix)$('add').onclick=()=>{
+   groups.push({name:'',color:field('Color')||'Black',sizes:keys.map(()=>0),cost:'',sell:'',open:true});
+   render();change(true);$('rows').lastElementChild.querySelector('select').focus();
+  };
+  for(const [id,k] of [['sc','cost'],['sp','sell']]){
+   $(id).value=setup[k];$(id).oninput=e=>{setup[k]=e.target.value;change()};
+  }
+  function status(msg,error=false){$('status').classList.toggle('error',error);$('status').textContent=msg}
+  function calc(){
+   const q=quoteLines(groups,keys,prints,setup),dp=depositCents(q.total/100),gp=q.total-q.cost;
+   const diff=keys.map((k,i)=>{const d=groups.reduce((a,g)=>a+g.sizes[i],0)-original[i];return d?k+' '+(d>0?'+':'')+d:''}).filter(Boolean);
+   const simple=groups.length===1&&!diff.length&&groups[0].name===baseName&&groups[0].color===field('Color')&&!isMixed(item.quoteBreakdown);
+   if(simple)q.breakdown=q.lines.map((l,i)=>labels[i]+' | '+l.qty+(i===labels.length-1?' service':' pcs')+' | PHP '+price(l.sell)+' | PHP '+price(l.sell*l.qty)).join('\n');
+   $('match').className=diff.length?'warn':'';
+   $('match').textContent=diff.length?'Changed · '+diff.join(', '):'✓ All '+qty+' pcs allocated';
+   $('amend').hidden=!diff.length;
+   $('blanks').textContent='Plain total  '+fmt(groups.reduce((a,g)=>a+count(g)*cents(g.cost),0));
+   $('items').innerHTML=groups.map((g,i)=>{
+    const n=count(g),unit=cents(g.cost)+prints.reduce((a,p)=>a+(p.target===-1||p.target===i?cents(p.cost):0),0);
+    const sell=cents(g.sell);
+    $('q'+i).textContent=n;$('s'+i).textContent='· '+n+' pcs';$('c'+i).textContent=fmt(cents(g.cost)).replace(/\.00$/,'');
+    $('b'+i).innerHTML='<span>Cost / pc <b>'+fmt(unit)+'</b></span><span>Margin <b>'+(sell&&Number.isFinite(unit)?((sell-unit)*100/sell).toFixed(2)+'%':'—')+'</b></span><b>'+fmt(n*sell)+'</b>';
+    return line((g.name||'Select garment')+' × '+n,fmt(n*sell));
+   }).join('')+(+setup.sell?line('Setup fee',fmt(cents(setup.sell))):'');
+   prints.forEach((p,i)=>{const r=q.lines[groups.length+i];$('count'+i).textContent=r.qty+' prints';$('ink'+i).textContent=fmt(r.cost*r.qty)});
+   const valid=Number.isSafeInteger(q.total)&&q.total>0&&Number.isSafeInteger(q.cost);
+   $('total').textContent=fmt(q.total);$('pcs').textContent=q.pcs+' pcs';$('sticky').textContent=q.pcs+' pcs · '+fmt(q.total);
+   $('payments').innerHTML=line('70% deposit',fmt(dp))+line(field('Fulfillment')==='Pickup'?'Pickup balance':'Release balance',fmt(q.total-dp));
+   $('internal').innerHTML=line('Production cost',fmt(q.cost))+line('Gross profit',fmt(gp))+'<div class=line><span>Gross margin</span><em class="'+(gp<0?'warn':'')+'">'+(valid?(gp*100/q.total).toFixed(2)+'%':'—')+'</em></div>';
+   let error='';
+   if(groups.some(g=>!g.name||!count(g)||g.sizes.some(n=>!Number.isInteger(n)||n<0))||q.pcs>100000)error='Choose a garment and enter whole quantities for each fit.';
+   else if(!simple&&groups.some(g=>!Object.hasOwn(catalog,g.name)||!g.color.trim()||/[|·\r\n]/.test(g.color)))error='Select a catalog shirt and color for each fit.';
+   else if(diff.length&&!$('ack').checked)error='Check the revised quantities under Garments & pricing.';
+   else if(!valid||groups.some(g=>!cents(g.sell)))error='Enter costs and one selling price per garment. Use 0 for waived costs.';
+   else if(q.breakdown.length>5000||q.lines.length>32||(!simple&&q.lines.some(l=>l.label.length>120||/[|\r\n]/.test(l.label))))error='Shorten the garment or size list before saving.';
+   for(const id of ['save','pdf','approve'])$(id).disabled=busy||!!error;
+   status(error||(gp<0?'Selling below cost. ':'')+(dirty?'Unsaved changes':item.quoteBreakdown?'Shared draft loaded':'No changes sent to customer.'),!!error||gp<0);
+   return error?null:q;
+  }
+  function customer(q){
+   const dp=depositCents(q.total/100);
+   return {id:item.id,customer:item.customer,company:field('Company'),method:field('Fulfillment')||'Fulfillment',date:item.dueDate||field('Deadline'),qty:q.pcs,
+    items:groups.map((g,i)=>({name:(canMix?'':labels[0]+' · ')+(groups.length>1?'Fit '+(i+1)+' · ':'')+g.name,detail:[g.color,canMix?detail(g):field('Sizes')].filter(Boolean).join(' · '),quantity:count(g),unit:money(cents(g.sell)),amount:money(count(g)*cents(g.sell))})),
+    sizes:[],placements:[...groups.map(()=>''),...prints.map((p,i)=>{
+     const d=designs[i];
+     return [p.label,d.get('Embroidery'),d.get('Size'),d.get('Colors'),d.get('Personalized')==='Yes'?'Personalized':'',p.target===-1?'All garments':'Fit '+(p.target+1)+' · '+groups[p.target].name,q.lines[groups.length+i].qty+' pcs','Included'].filter(Boolean).join(' · ');
+    })],setup:+setup.sell?money(cents(setup.sell)):'',pending:designs.some(d=>/send later|pending/i.test(d.get('Artwork'))),total:money(q.total),deposit:money(dp),balance:money(q.total-dp)};
+  }
+  function lock(v){
+   busy=v;root.querySelector('main').inert=v;
+   root.querySelectorAll('header button').forEach(el=>el.disabled=v||el.id==='prev'&&!pos||el.id==='next'&&pos===records.length-1);
+  }
+  async function save(q){
+   if(!current()||busy||!q)return false;
+   lock(true);status('Saving shared draft…');
    try{
-     const {inquiry:fresh,specMessage,costing}=await adapter.load(item);
-     if(!dialog.isConnected||actor!==adapter.actor())return;
-     if(String(specMessage||'').replace(/\r/g,'')!==msg || fresh.quoteSentAt||fresh.quotePublishedAt||fresh.quoteApprovedAt||
-        !['','draft','pending'].includes(String(fresh.quoteStatus||'').toLowerCase())||!fresh.updatedAt)
-       throw Error('Inquiry details or status changed. Close and refresh Inquiries.');
-     const breakdown=String(fresh.quoteBreakdown||'');
-     if(isMixed(breakdown)){
-       if(!sizes.length||!costing)throw Error('Mixed garment costs unavailable. Refresh Inquiries.');
-       Object.assign(item,fresh);
-       Object.assign(state,blankState(),{ready:true,revision:fresh.updatedAt});
-       mixed(costing);
-       return;
-     }
-     if(breakdown){
-       const rows=breakdown.split(/\r?\n/).map(line=>line.split('|').map(v=>v.trim()));
-       if(rows.length!==labels.length||rows.some((r,i)=>r.length!==4||r[0]!==labels[i]||r[1]!==counts[i]+(i===end?' service':' pcs')||!/^PHP \d+(?:\.\d{1,2})?$/.test(r[2])))
-         throw Error('Shared quotation format changed. Close and refresh Inquiries.');
-       rows.forEach((r,i)=>prices[i]=r[2].slice(4));
-     }else prices.forEach((_,i)=>prices[i]=i===end?'0':'');
-     Object.assign(item,fresh);
-     Object.assign(state,blankState(),{ready:true,revision:fresh.updatedAt});
-     if(costing){
-       if(costing.costsCents?.length!==labels.length||costing.checks?.length!==designs.length||
-          costing.costsCents.some(v=>!Number.isSafeInteger(v)||v<0||v>9999999)||costing.checks.some(v=>typeof v!=='boolean'))
-         throw Error('Shared costing is invalid. Ask an admin to review.');
-       state.values.forEach((v,i)=>v[0]=(costing.costsCents[i]/100).toFixed(2));
-       if(costing.shirt && !validShirt(costing.shirt,msg,qty,costing.costsCents[0]))throw Error('Shirt costs no longer match this inquiry. Refresh to review.');
-       state.shirt=costing.shirt??null;
-       state.checks=[...costing.checks];
-       $('message').textContent='Shared draft loaded · Saved on server.';
-     }else{
-       let legacy;
-       try{legacy=JSON.parse(localStorage.getItem(key))}catch{}
-       if(breakdown&&legacy?.quote===breakdown&&legacy.costs?.length===labels.length&&legacy.checks?.length===designs.length){
-         state.values.forEach((v,i)=>v[0]=String(legacy.costs[i]??''));
-         state.checks=legacy.checks.map(Boolean);state.dirty=true;
-         $('message').textContent='Previous browser draft found. Save draft to synchronize it across Admin computers.';
-       }else $('message').textContent='No shared costs yet. Enter costs and review placements, then Save draft.';
-     }
-   }catch(err){state.ready=false;$('message').textContent=err.message||'Unable to load shared costing. Retry.'}
-   finally{busy=false;if(dialog.isConnected)build()}
- }
- $('restoreBtn').onclick=()=>{if(!busy&&(!state.dirty||confirm('Discard unsaved changes and reload shared draft?')))hydrate()};
- $('saveBtn').onclick=async()=>{
-   const {total,lines,valid}=calc();
-   if(busy||!state.ready||!state.revision||!valid||actor!==adapter.actor())return;
-   const quoteBreakdown=labels.map((l,i)=>l+' | '+counts[i]+(i===end?' service':' pcs')+' | PHP '+Number(state.values[i][1]).toFixed(2)+' | PHP '+(lines[i][1]/100).toFixed(2)).join('\n');
-   const amount=(total/100).toFixed(2), costsCents=state.values.map(v=>Math.round(Number(v[0])*100)),checks=[...state.checks];
-   busy=true;calc();$('message').textContent='Saving shared draft…';
-   root.querySelectorAll('input').forEach(x=>x.disabled=true);
-   try{
-     const {inquiry:updated,costing}=await adapter.save(item,{action:'save_placement_costing',quotedAmount:amount,amountDue:amount,quoteBreakdown,quoteNotes:item.quoteNotes||'',quoteValidUntil:item.quoteValidUntil||'',expectedRevision:state.revision,costsCents,checks,shirt:state.shirt});
-     if((costing?.shirt?.name??null)!==(state.shirt?.name??null)||
-        (state.shirt&&(!validShirt(costing.shirt,msg,qty,costsCents[0])||state.shirt.rows.some((r,i)=>r.cents!==costing.shirt.rows[i].cents)))||
-        updated?.quoteBreakdown!==quoteBreakdown||Number(updated.quotedAmount)!==Number(amount)||!updated.updatedAt||
-        JSON.stringify(costing?.costsCents)!==JSON.stringify(costsCents)||JSON.stringify(costing?.checks)!==JSON.stringify(checks))
-       throw Error('Could not verify saved draft. Reload to check.');
-     Object.assign(item,updated);state.values.forEach((v,i)=>prices[i]=v[1]);
-     state.revision=updated.updatedAt;state.dirty=false;
-     try{localStorage.removeItem(key)}catch{}
-     $('message').textContent='Draft saved · Costs and placement checklist synchronized.';
-   }catch(err){$('message').textContent=err.message||'Save failed. Reload shared draft before retrying.'}
-   finally{busy=false;if(dialog.isConnected){root.querySelectorAll('input').forEach(x=>x.disabled=!state.ready);calc()}}
- };
- build();
- if(previous?.dirty&&previous.ready){$('message').textContent='Unsaved changes';}
- else hydrate();
+    const costsCents=q.lines.map(l=>l.cost),checks=[...groups.slice(1).map(()=>true),...prints.map(p=>p.checked)];
+    const {inquiry,costing}=await adapter.save(item,{action:'save_placement_costing',quotedAmount:price(q.total),amountDue:price(q.total),quoteBreakdown:q.breakdown,quoteNotes:item.quoteNotes||'',quoteValidUntil:item.quoteValidUntil||'',expectedRevision:revision,shirt:null,costsCents,checks});
+    if(!current())return false;
+    if(!inquiry?.updatedAt||inquiry.quoteBreakdown!==q.breakdown||Math.round(Number(inquiry.quotedAmount)*100)!==q.total||
+      JSON.stringify(costing?.costsCents)!==JSON.stringify(costsCents)||JSON.stringify(costing?.checks)!==JSON.stringify(checks))throw Error('Could not verify saved draft. Reload to check.');
+    Object.assign(item,inquiry);revision=item.updatedAt;dirty=false;status('Draft saved · Shared across Admin');return true;
+   }catch(e){status(e.message||'Unable to save. Reload shared draft.',true);return false}
+   finally{if(current())lock(false)}
+  }
+  $('save').onclick=()=>save(calc());
+  $('pdf').onclick=()=>{const q=calc();if(q&&current())try{downloadQuotation(customer(q))}catch{status('Download failed. Check browser permissions.',true)}};
+  $('approve').onclick=async()=>{
+   if(!current()||busy)return;
+   const q=calc();if(!q)return;
+   if(prints.some(p=>!p.checked)){status('Verify each print placement first.',true);$('prints').scrollIntoView({block:'center'});return}
+   if((dirty||!item.quoteBreakdown||item.quoteBreakdown!==q.breakdown)&&!await save(q))return;
+   const review=$('review'),data=customer(q),approved=item.artworkStatus==='approved';
+   review.innerHTML=`<h2>Customer approval</h2><p>${esc(item.customer)} · ${esc(item.id)}</p>
+    ${data.items.map(r=>line(r.name+' × '+r.quantity,r.amount)+'<small>'+esc(r.detail)+'</small>').join('')}
+    ${data.placements.filter(Boolean).map(v=>'<p>'+esc(v)+'</p>').join('')}
+    ${data.setup?line('Setup fee',data.setup):''}
+    ${line('Total quotation',data.total)}${line('70% deposit',data.deposit)}
+    <p style="white-space:pre-wrap">${esc(item.quoteNotes)}</p>
+    <hr><p>Record only after the customer agrees. No message or payment will be sent.</p>
+    <form novalidate><div class=change>
+    <label>Approval channel<select name=channel required><option value="">Choose channel</option><option>Walk-in</option><option>Messenger</option><option>Phone</option></select></label>
+    <label>Evidence<select name=evidence required><option value="">Choose method</option><option>Verbal</option><option>Message</option><option>Signed</option></select></label></div>
+    <label>Agreed due date<input name=due type=date required value="${esc(item.dueDate||field('Deadline'))}"></label>
+    <label>Confirmation notes<textarea name=note required minlength=3 maxlength=500 placeholder="Who confirmed, when, and what was agreed?"></textarea></label>
+    <label><input type=checkbox name=consent required> Customer confirmed the price, garment details and date.</label>
+    ${approved?'<p>Artwork already approved.</p>':'<label><input type=checkbox name=artwork> I verified separate customer approval of the final artwork.</label>'}
+    <p id=hint></p><p id=issue role=alert style="color:#9b3000"></p>
+    <button class=primary type=submit></button><button type=button id=cancel>Back to editing</button></form>`;
+   const form=review.querySelector('form'),submit=form.querySelector('[type=submit]');
+   form.onchange=()=>{
+    const ready=approved||form.elements.artwork?.checked;
+    submit.textContent=ready?'Confirm & create order':'Record quote approval';
+    $('hint').textContent=ready?'Creates an order awaiting payment.':'Artwork approval is required before order creation.';
+   };
+   form.onchange();
+   $('cancel').onclick=()=>{review.hidden=true;$('approve').focus()};
+   form.onsubmit=async e=>{
+    e.preventDefault();
+    if(!current()||busy||dirty||review.hidden)return;
+    const values=new FormData(form);
+    if(!form.checkValidity()||values.get('note').trim().length<3){
+     $('issue').textContent='Complete the channel, evidence, date, notes and customer confirmation.';return;
+    }
+    lock(true);$('issue').textContent='Recording approval…';
+    try{
+     const result=await adapter.consent(item.id,{action:'record_consent',amount:q.total/100,revision,channel:values.get('channel'),evidence:values.get('evidence'),note:values.get('note').trim(),due:values.get('due'),consent:values.has('consent'),artwork:values.has('artwork')});
+     if(!result?.approved)throw Error('Refresh Inquiries to verify approval.');
+     destroy();done();adapter.refreshApproval(result);
+    }catch(err){if(current()){lock(false);$('issue').textContent=err.message||'Check the approval status before retrying.'}}
+   };
+   review.hidden=false;review.scrollIntoView({block:'start'});
+  };
+  selectDesign(0);render();
  }
  show(start);
 }

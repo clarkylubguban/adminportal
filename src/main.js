@@ -137,6 +137,20 @@ import {
 
 const mvpDashboard = createMvpDashboard({
   costing: {
+    consent: async (id,body) => {
+      const response=await fetch(`/api/inquiries/${encodeURIComponent(id)}/orders`,{
+        method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${adminAuthSession?.access_token}`},
+        body:JSON.stringify(body)
+      });
+      const result=await response.json();
+      if(!response.ok||!result.approved)throw Error(result.error?.message||result.error||"Refresh and check approval status.");
+      return result;
+    },
+    refreshApproval: async result=>{
+      hasLoadedOpsInquiries=false;
+      if(result.orderReference)navigateTo(`/orders?order=${encodeURIComponent(result.orderReference)}`);
+      await loadOpsBoardInquiries().catch(()=>location.reload());
+    },
     actor: () => ["admin","owner"].includes(adminUser?.role) && adminAuthSession?.access_token ? getAdminActorUserId() : "",
     load: async item => {
       const payload=await requestOpsCustomerAction(item.id,{action:"read_placement_costing"});
