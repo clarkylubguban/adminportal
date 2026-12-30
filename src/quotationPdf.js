@@ -73,7 +73,7 @@ export function downloadQuotation(q) {
       room(57);
       if (header) {
         box(29,y-12,442,24,light);
-        for (const [label,x] of [['GARMENT',38],['QTY',267],['UNIT PRICE',358],['AMOUNT',463]])
+        for (const [label,x] of [[q.serviceOnly?'SERVICE':'GARMENT',38],['QTY',267],['UNIT PRICE',358],['AMOUNT',463]])
           text(label,x,y+4,9,true,muted,x===38?'left':'right');
         y+=33;
       }
@@ -86,7 +86,7 @@ export function downloadQuotation(q) {
       y+=44;
     }
     room(45);
-    paragraph('Print details',11,true);
+    paragraph('Service details',11,true);
     q.placements.slice(q.items.length).forEach(v=>paragraph(v));
     y+=6;
   } else {

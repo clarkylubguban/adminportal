@@ -42,9 +42,12 @@ export function placementRecord(item,rows){
  if(designs.some(d=>d.spot<0||!d.service||!d.mode)||new Set(designs.map(d=>d.spot)).size!==designs.length)return;
  const labels=[read(msg,'Garment'),...designs.map(d=>d.area+' · '+d.service),'Setup fee'];
  if(labels.some(l=>!l||/[|\r\n]/.test(l)||l.length>120))return;
+ const serviceOnly=/^(customer|client)$/i.test(read(msg,'Supplied by'));
+ const services=[...new Set(designs.map(d=>d.service))].join(' + ');
+ const billLabel=serviceOnly?services+' only (customer-supplied '+labels[0]+')':labels[0];
  const saved=!!item.quoteBreakdown&&!isMixed(item.quoteBreakdown);
- if(saved&&(rows.length!==labels.length||rows.some((r,i)=>r.item!==labels[i]||Number(r.qty)!==(i===labels.length-1?1:qty)||r.unit!==(i===labels.length-1?'service':'pcs'))))return;
- return {item,idx,positions,qty,designs,labels,msg,prices:labels.map((_,i)=>saved?rows[i].price:i===labels.length-1?'0':'')};
+ if(saved&&(rows.length!==labels.length||rows.some((r,i)=>(r.item!==labels[i]&&(i!==0||r.item!==billLabel))||Number(r.qty)!==(i===labels.length-1?1:qty)||r.unit!==(i===labels.length-1?'service':'pcs'))))return;
+ return {item,idx,positions,qty,designs,labels,msg,serviceOnly,services,billLabel,prices:labels.map((_,i)=>saved?rows[i].price:i===labels.length-1?'0':'')};
 }
 
 const count=g=>g.sizes.reduce((a,b)=>a+b,0);
@@ -68,7 +71,7 @@ export function openCosting(records,start,adapter,done){
  async function show(pos){
   const version=++generation;
   const current=()=>valid()&&generation===version;
-  const {item,idx,positions,qty,designs,labels,msg}=records[pos];
+  const {item,idx,positions,qty,designs,labels,msg,serviceOnly,services,billLabel}=records[pos];
   const field=k=>read(msg,k), sizes=shirtSizes(msg,qty);
   const canMix=!!sizes.length;
   const keys=canMix?[...new Set([...sizes.map(s=>s.size),'S','M','L','XL','2XL','3XL','4XL'])]:['Qty'];
@@ -77,7 +80,11 @@ export function openCosting(records,start,adapter,done){
   let groups=[],prints=[],setup,dirty=false,busy=false,revision,active=0,adjusted=false;
   const shade=Object.keys(tints).find(k=>k.toLowerCase()===field('Color').toLowerCase())||'Black';
   const model=[field('Garment'),field('Fabric')].find(k=>Object.hasOwn(catalog,k));
-  const baseName=model||field('Fabric')||labels[0];
+  const fabric=field('Fabric')==='Not specified'?'':field('Fabric');
+  const baseName=serviceOnly?labels[0]:model||fabric||labels[0];
+  const serviceName=services+' only';
+  const displayName=g=>serviceOnly?serviceName:[!canMix&&g.name!==labels[0]?labels[0]:'',g.name].filter(Boolean).join(' · ');
+  let previousBlank=0;
   const header=`<link rel=stylesheet href="/src/costingV2.css"><link rel=stylesheet href="/src/walk14.css">
    <header><div class=bar><button id=back>← Inquiries</button><b>TRRY<i>.</i></b></div><span class=brand>Costing &amp; Quotation</span>
    <div class=bar><button id=prev ${pos?'':'disabled'}>← Previous</button>${pos+1} / ${records.length}<button id=next ${pos===records.length-1?'disabled':''}>Next →</button></div></header>
@@ -105,16 +112,21 @@ export function openCosting(records,start,adapter,done){
    if(String(specMessage||'').replace(/\r/g,'')!==msg||fresh.quoteSentAt||fresh.quotePublishedAt||fresh.quoteApprovedAt||
     !['','pending','draft'].includes(String(fresh.quoteStatus||'').toLowerCase())||!fresh.updatedAt)throw Error('Inquiry changed. Refresh Inquiries.');
    Object.assign(item,fresh);revision=fresh.updatedAt;
+   if(serviceOnly&&isMixed(item.quoteBreakdown))throw Error('Check garment supply before editing this mixed draft.');
    if(isMixed(item.quoteBreakdown)){
     ({groups,prints,setup}=restoreMixed(item,costing,keys,printLabels));
    }else{
     const raw=item.quoteBreakdown?.split(/\r?\n/).map(l=>l.split('|').map(x=>x.trim()));
-    if(raw&&(raw.length!==labels.length||raw.some((l,i)=>l[0]!==labels[i]||l[1]!== (i===labels.length-1?'1 service':qty+' pcs')||!/^PHP \d+(?:\.\d{1,2})?$/.test(l[2]))))throw Error('Shared quotation format changed. Review inquiry details.');
+    if(raw&&(raw.length!==labels.length||raw.some((l,i)=>(l[0]!==labels[i]&&(i!==0||l[0]!==billLabel))||l[1]!== (i===labels.length-1?'1 service':qty+' pcs')||!/^PHP \d+(?:\.\d{1,2})?$/.test(l[2]))))throw Error('Shared quotation format changed. Review inquiry details.');
     if(costing&&(costing.costsCents?.length!==labels.length||costing.checks?.length!==designs.length))throw Error('Check the shared costs before editing.');
     const rates=i=>({cost:costing?price(costing.costsCents[i]):i===labels.length-1?'0':'',sell:raw?raw[i][2].slice(4):'0'});
     const base={name:baseName,color:field('Color')||'',sizes:[...original],...rates(0)};
     if(!raw)base.sell='';
-    if(!base.cost&&canMix&&model)base.cost=price(catalog[model]);
+    if(serviceOnly){
+     previousBlank=costing?.costsCents[0]||0;
+     base.cost='0';
+    }
+    if(!base.cost&&!costing&&canMix&&model)base.cost=price(catalog[model]);
     if(costing?.shirt){
      if(!validShirt(costing.shirt,msg,qty,costing.costsCents[0]))throw Error('Shirt costs and sizes no longer match.');
      for(const r of costing.shirt.rows){
@@ -148,14 +160,15 @@ export function openCosting(records,start,adapter,done){
    ${line('Contact',item.contact||'—')}${line('Fulfillment',field('Fulfillment'))}
    ${field('Address')?line('Address',field('Address')):''}
    <details><summary>Original request</summary><p style="white-space:pre-wrap">${esc(msg)}</p></details></article></div>
-   <div><article><div class=bar><h2>Garments &amp; pricing</h2>${canMix?'<button id=add>＋ Add garment</button>':''}</div>
-   <p>Enter one selling price per piece, including the print.</p>
+   <div><article><div class=bar><h2>${esc(serviceOnly?serviceName:'Garments & pricing')}</h2>${canMix?'<button id=add>＋ Add garment</button>':''}</div>
+   <p>${serviceOnly?'Customer supplies the '+esc(labels[0])+'. Enter the service price per piece for all placements.':'TRRY supplies the garment. Enter one price per piece including '+esc(services)+'.'}</p>
+   ${previousBlank?'<label id=legacy><input type=checkbox id=confirmBlank> Previous garment cost was '+fmt(previousBlank)+' per piece. Confirm removal after checking all service costs.</label>':''}
    ${adjusted?'<p>Previous print charges are included in the displayed selling prices.</p>':''}
-   <div class="fields heads"><span>Plain shirt</span><span>Color</span><span>Qty</span><span>Blank cost</span><b>Selling ₱</b></div>
+   <div class="fields heads" ${serviceOnly?'style="display:none"':''}><span>Garment</span><span>Color</span><span>Qty</span><span>Blank cost</span><b>Selling ₱</b></div>
    <div id=rows></div><div class="bar foot"><em id=match></em><span id=blanks></span></div>
    <label id=amend hidden><input id=ack type=checkbox> Use this revised allocation for the quote only. Original inquiry unchanged.</label></article>
-   <article><div class=bar><h2>Printing</h2><em class=gray>Cost only</em></div><div id=prints></div>
-   <p>Printing is included in the selling price.</p>
+   <article><div class=bar><h2>${esc(services)} costs</h2><em class=gray>Cost only</em></div><div id=prints></div>
+   <p>Enter the internal cost per piece for each placement.</p>
    <details ${+setup.cost||+setup.sell?'open':''}><summary>One-time setup fee</summary><div class=change><label>Setup cost ₱<input type=number id=sc min=0 step=.01></label><label>Customer fee ₱<input type=number id=sp min=0 step=.01></label></div></details></article>
    <article id=review class=foot hidden></article></div>
    <aside id=quote><div class=bar><h2>Quotation</h2><em id=pcs></em></div><div id=items></div>
@@ -191,6 +204,7 @@ export function openCosting(records,start,adapter,done){
    $('feedback').replaceChildren();$('review').hidden=true;calc();
   }
   function scopes(){
+   if(serviceOnly)return;
    prints.forEach((p,i)=>{
     const el=$('scope'+i);
     el.innerHTML=option(-1,'All garments',p.target===-1)+groups.map((g,j)=>option(j,(j+1)+'. '+(g.name||'Choose shirt')+' · '+g.color,j===p.target)).join('');
@@ -198,6 +212,13 @@ export function openCosting(records,start,adapter,done){
    });
   }
   function render(){
+   if(serviceOnly){
+    const g=groups[0];
+    $('rows').innerHTML=`<div class=fit><p>${esc([g.color,field('Sizes')].filter(Boolean).join(' · '))}</p>
+     <label class=price>Service price / pc ₱<input aria-label="Service price per piece" type=number min=.01 step=.01 placeholder="₱" value="${esc(g.sell)}"></label>
+     <div class=sub id=b0></div></div>`;
+    $('rows').querySelector('input').oninput=e=>{g.sell=e.target.value;change()};
+   }else{
    if(canMix)$('add').disabled=groups.length+prints.length+1>=32;
    $('rows').innerHTML=groups.map((g,i)=>`<div class=fit><div class=fields>
    <select aria-label="Garment ${i+1}" ${canMix?'':'disabled'}>${[...new Set([...(canMix?Object.keys(catalog):[]),g.name])].map(k=>option(k,k||'Choose shirt',g.name===k)).join('')}</select>
@@ -223,9 +244,10 @@ export function openCosting(records,start,adapter,done){
      render();change(true);
     };
    });
+   }
    $('prints').innerHTML=prints.map((p,i)=>`<div class=print>
     <div><button class=marker aria-label="View placement ${i+1}">${i+1}</button><b>${esc(designs[i].area)}</b><p>${esc(designs[i].service)}</p></div>
-    <label>Apply to<select id=scope${i}></select></label><label>Cost / pc ₱<input id=dtf${i} type=number min=0 step=.01 placeholder="₱" value="${esc(p.cost)}"></label>
+    ${serviceOnly?'<span>'+qty+' pcs</span>':'<label>Apply to<select id=scope'+i+'></select></label>'}<label>Cost / pc ₱<input id=dtf${i} type=number min=0 step=.01 placeholder="₱" value="${esc(p.cost)}"></label>
     <div style="text-align:right"><small id=count${i}></small><h3 id=ink${i}></h3></div>
     <label style="grid-column:1/-1"><input type=checkbox ${p.checked?'checked':''}> Verify ${esc(p.label)}</label></div>`).join('');
    scopes();
@@ -233,11 +255,12 @@ export function openCosting(records,start,adapter,done){
     const p=prints[i],check=el.querySelector('[type=checkbox]');
     el.querySelector('button').onclick=()=>selectDesign(i);
     check.onchange=()=>{p.checked=check.checked;change()};
-    $('scope'+i).onchange=e=>{p.target=+e.target.value;check.checked=p.checked=false;change()};
+    if(!serviceOnly)$('scope'+i).onchange=e=>{p.target=+e.target.value;check.checked=p.checked=false;change()};
     $('dtf'+i).oninput=e=>{p.cost=e.target.value;change()};
    });
    calc();
   }
+  if($('confirmBlank'))$('confirmBlank').onchange=()=>change();
   if(canMix)$('add').onclick=()=>{
    groups.push({name:'',color:field('Color')||'Black',sizes:keys.map(()=>0),cost:'',sell:'',open:true});
    render();change(true);$('rows').lastElementChild.querySelector('select').focus();
@@ -250,28 +273,29 @@ export function openCosting(records,start,adapter,done){
    const q=quoteLines(groups,keys,prints,setup),dp=depositCents(q.total/100),gp=q.total-q.cost;
    const diff=keys.map((k,i)=>{const d=groups.reduce((a,g)=>a+g.sizes[i],0)-original[i];return d?k+' '+(d>0?'+':'')+d:''}).filter(Boolean);
    const simple=groups.length===1&&!diff.length&&groups[0].name===baseName&&groups[0].color===field('Color')&&!isMixed(item.quoteBreakdown);
-   if(simple)q.breakdown=q.lines.map((l,i)=>labels[i]+' | '+l.qty+(i===labels.length-1?' service':' pcs')+' | PHP '+price(l.sell)+' | PHP '+price(l.sell*l.qty)).join('\n');
+   if(simple)q.breakdown=q.lines.map((l,i)=>(i===0?billLabel:labels[i])+' | '+l.qty+(i===labels.length-1?' service':' pcs')+' | PHP '+price(l.sell)+' | PHP '+price(l.sell*l.qty)).join('\n');
    $('match').className=diff.length?'warn':'';
    $('match').textContent=diff.length?'Changed · '+diff.join(', '):'✓ All '+qty+' pcs allocated';
    $('amend').hidden=!diff.length;
-   $('blanks').textContent='Plain total  '+fmt(groups.reduce((a,g)=>a+count(g)*cents(g.cost),0));
+   $('blanks').textContent=serviceOnly?'Customer-supplied': 'Garment cost  '+fmt(groups.reduce((a,g)=>a+count(g)*cents(g.cost),0));
    $('items').innerHTML=groups.map((g,i)=>{
     const n=count(g),unit=cents(g.cost)+prints.reduce((a,p)=>a+(p.target===-1||p.target===i?cents(p.cost):0),0);
     const sell=cents(g.sell);
-    $('q'+i).textContent=n;$('s'+i).textContent='· '+n+' pcs';$('c'+i).textContent=fmt(cents(g.cost)).replace(/\.00$/,'');
+    if(!serviceOnly){$('q'+i).textContent=n;$('s'+i).textContent='· '+n+' pcs';$('c'+i).textContent=fmt(cents(g.cost)).replace(/\.00$/,'');}
     $('b'+i).innerHTML='<span>Cost / pc <b>'+fmt(unit)+'</b></span><span>Margin <b>'+(sell&&Number.isFinite(unit)?((sell-unit)*100/sell).toFixed(2)+'%':'—')+'</b></span><b>'+fmt(n*sell)+'</b>';
-    return line((g.name||'Select garment')+' × '+n,fmt(n*sell));
+    return line((displayName(g)||'Select garment')+' × '+n,fmt(n*sell));
    }).join('')+(+setup.sell?line('Setup fee',fmt(cents(setup.sell))):'');
-   prints.forEach((p,i)=>{const r=q.lines[groups.length+i];$('count'+i).textContent=r.qty+' prints';$('ink'+i).textContent=fmt(r.cost*r.qty)});
+   prints.forEach((p,i)=>{const r=q.lines[groups.length+i];$('count'+i).textContent=r.qty+' pcs';$('ink'+i).textContent=fmt(r.cost*r.qty)});
    const valid=Number.isSafeInteger(q.total)&&q.total>0&&Number.isSafeInteger(q.cost);
    $('total').textContent=fmt(q.total);$('pcs').textContent=q.pcs+' pcs';$('sticky').textContent=q.pcs+' pcs · '+fmt(q.total);
    $('payments').innerHTML=line('70% deposit',fmt(dp))+line(field('Fulfillment')==='Pickup'?'Pickup balance':'Release balance',fmt(q.total-dp));
    $('internal').innerHTML=line('Production cost',fmt(q.cost))+line('Gross profit',fmt(gp))+'<div class=line><span>Gross margin</span><em class="'+(gp<0?'warn':'')+'">'+(valid?(gp*100/q.total).toFixed(2)+'%':'—')+'</em></div>';
    let error='';
-   if(groups.some(g=>!g.name||!count(g)||g.sizes.some(n=>!Number.isInteger(n)||n<0))||q.pcs>100000)error='Choose a garment and enter whole quantities for each fit.';
+   if(previousBlank&&!$('confirmBlank').checked)error='Review the previous garment cost.';
+   else if(groups.some(g=>!g.name||!count(g)||g.sizes.some(n=>!Number.isInteger(n)||n<0))||q.pcs>100000)error='Choose a garment and enter whole quantities for each fit.';
    else if(!simple&&groups.some(g=>!Object.hasOwn(catalog,g.name)||!g.color.trim()||/[|·\r\n]/.test(g.color)))error='Select a catalog shirt and color for each fit.';
    else if(diff.length&&!$('ack').checked)error='Check the revised quantities under Garments & pricing.';
-   else if(!valid||groups.some(g=>!cents(g.sell)))error='Enter costs and one selling price per garment. Use 0 for waived costs.';
+   else if(!valid||groups.some(g=>!cents(g.sell)))error=serviceOnly?'Enter a service price and each placement cost.':'Enter garment cost, selling price and each placement cost.';
    else if(q.breakdown.length>5000||q.lines.length>32||(!simple&&q.lines.some(l=>l.label.length>120||/[|\r\n]/.test(l.label))))error='Shorten the garment or size list before saving.';
    for(const id of ['save','pdf','approve'])$(id).disabled=busy||!!error;
    status(error||(gp<0?'Selling below cost. ':'')+(dirty?'Unsaved changes':item.quoteBreakdown?'Shared draft loaded':'No changes sent to customer.'),!!error||gp<0);
@@ -279,8 +303,8 @@ export function openCosting(records,start,adapter,done){
   }
   function customer(q){
    const dp=depositCents(q.total/100);
-   return {id:item.id,customer:item.customer,company:field('Company'),method:field('Fulfillment')||'Fulfillment',date:item.dueDate||field('Deadline'),qty:q.pcs,
-    items:groups.map((g,i)=>({name:(canMix?'':labels[0]+' · ')+(groups.length>1?'Fit '+(i+1)+' · ':'')+g.name,detail:[g.color,canMix?detail(g):field('Sizes')].filter(Boolean).join(' · '),quantity:count(g),unit:money(cents(g.sell)),amount:money(count(g)*cents(g.sell))})),
+   return {serviceOnly,id:item.id,customer:item.customer,company:field('Company'),method:field('Fulfillment')||'Fulfillment',date:item.dueDate||field('Deadline'),qty:q.pcs,
+    items:groups.map((g,i)=>({name:(groups.length>1?'Fit '+(i+1)+' · ':'')+displayName(g),detail:[serviceOnly?'Customer-supplied '+labels[0]:'',g.color,canMix?detail(g):field('Sizes')].filter(Boolean).join(' · '),quantity:count(g),unit:money(cents(g.sell)),amount:money(count(g)*cents(g.sell))})),
     sizes:[],placements:[...groups.map(()=>''),...prints.map((p,i)=>{
      const d=designs[i];
      return [p.label,d.get('Embroidery'),d.get('Size'),d.get('Colors'),d.get('Personalized')==='Yes'?'Personalized':'',p.target===-1?'All garments':'Fit '+(p.target+1)+' · '+groups[p.target].name,q.lines[groups.length+i].qty+' pcs','Included'].filter(Boolean).join(' · ');
@@ -299,6 +323,7 @@ export function openCosting(records,start,adapter,done){
     if(!current())return false;
     if(!inquiry?.updatedAt||inquiry.quoteBreakdown!==q.breakdown||Math.round(Number(inquiry.quotedAmount)*100)!==q.total||
       JSON.stringify(costing?.costsCents)!==JSON.stringify(costsCents)||JSON.stringify(costing?.checks)!==JSON.stringify(checks))throw Error('Could not verify saved draft. Reload to check.');
+    if(previousBlank){previousBlank=0;$('legacy').remove()}
     Object.assign(item,inquiry);revision=item.updatedAt;dirty=false;status('Draft saved · Shared across Admin');return true;
    }catch(e){status(e.message||'Unable to save. Reload shared draft.',true);return false}
    finally{if(current())lock(false)}
