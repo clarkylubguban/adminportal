@@ -1,4 +1,4 @@
-import {ownerAccess,followUps,mountPlanner} from "./ownerPlanner.js";
+import {ownerAccess,mountPlanner} from "./ownerPlanner.js";
 import {mountDrawerReview} from "./drawer-review.js";
 import {renderInsights} from "./retailInsights.js";
 import {getOverviewMonth,getPosProfit} from "./services/adminOverview.js";
@@ -174,7 +174,7 @@ function renderProfit(el,p,budget,month) {
 export async function mountOwner(host,snapshot){
   const [data,owner]=await Promise.all([snapshot,ownerAccess().catch(()=>null)]);
   const date=new Date().toLocaleDateString("sv-SE",{timeZone:"Asia/Manila"});
-  const leads=owner?followUps(owner.token,date).catch(()=>null):null;
+
   if(!host.isConnected)return;
   const root=host.attachShadow({mode:"open"});root.innerHTML=template;
   const el=id=>root.getElementById(id),current=data.sales.currentMonth;
@@ -228,14 +228,17 @@ export async function mountOwner(host,snapshot){
     try{
       const [result,prior]=await Promise.all([getOverviewMonth(month),month===current?null:overviewBudget(month+"-01").catch(()=>null)]);
       if(request!==revision)return;
-      const quotes=await leads;
-      if(request!==revision)return;
-      const attach=(dest,goal)=>{
+      if(owner&&month===current){
+        const control=result.summary.controls?.find(r=>r.d===date);
+        const flagged=control?.shifts?.filter(s=>s.variance!==0||s.ledgerDelta!==0).length;
+        el("attention").querySelector("[data-cash]")?.remove();
+        list("attention",[["Flagged shifts today",flagged]]);
+        el("attention").lastElementChild.dataset.cash="true";
+      }
+      const attach=dest=>{
         const dateKey=month+"-"+String(result.rows.length).padStart(2,"0");
         if(dateKey!==date){dest.textContent="Refresh for the current Manila date.";return}
-        const review=()=>{el("cashCheck").open=true;el("cashCheck").scrollIntoView({block:"center"})};
-        mountPlanner(dest,{id:owner.id,date,quotes,goal,review,data,retail:result.rows.at(-1).value,
-          controls:result.summary.controls?.find(r=>r.d===date)});
+        mountPlanner(dest,{id:owner.id,date});
       };
       if(preview){
         showUpcoming(panel,result,date);
