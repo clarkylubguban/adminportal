@@ -73,7 +73,7 @@ export function downloadQuotation(q) {
       room(57);
       if (header) {
         box(29,y-12,442,24,light);
-        for (const [label,x] of [['GARMENT',38],['QTY',267],['UNIT PRICE',358],['AMOUNT',463]])
+        for (const [label,x] of [[q.serviceOnly?'SERVICE':'GARMENT',38],['QTY',267],['UNIT PRICE',358],['AMOUNT',463]])
           text(label,x,y+4,9,true,muted,x===38?'left':'right');
         y+=33;
       }
@@ -86,7 +86,7 @@ export function downloadQuotation(q) {
       y+=44;
     }
     room(45);
-    paragraph('Print details',11,true);
+    if(!q.standalone)paragraph('Service details',11,true);
     q.placements.slice(q.items.length).forEach(v=>paragraph(v));
     y+=6;
   } else {
@@ -103,6 +103,10 @@ export function downloadQuotation(q) {
   y += 54;
   paragraph(q.fabric);
   q.placements.forEach(p => paragraph(p));
+  }
+  if(q.extras?.length){
+    room(48);paragraph('Additional charges',11,true);
+    for(const x of q.extras)paragraph(x.label+'   '+x.amount,11);
   }
   if (q.setup) paragraph('One-time setup fee   ' + q.setup, 11, true);
   if (q.sizes.length) {
@@ -135,7 +139,7 @@ export function downloadQuotation(q) {
   y += 123;
   if (q.method === 'Delivery') paragraph('Delivery fee excluded.', 11, true);
   if (q.pending) paragraph('Artwork pending. Please send your artwork for review.', 11, true);
-  paragraph('Please confirm the sizes and design details. Requested date subject to confirmation.');
+  paragraph(q.standalone?'Please confirm the design brief and due date.':'Please confirm the sizes and design details. Requested date subject to confirmation.');
   finish();
   const link = document.createElement('a');
   link.download = 'TRRY-Quotation-' + q.id.replace(/[^a-z0-9_-]/gi, '-') + '.pdf';
