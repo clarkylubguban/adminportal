@@ -37,12 +37,12 @@ export function estimate(plan,stats) {
   }
   const recurring=fixed/100;
   if(!stats) return {recurring};
-  const extras=cents(stats.approved)-covered;
+  const extras=cents(stats.approved)-covered+cents(stats.manual??0);
   if(extras<0||!Number.isFinite(extras)) return null;
   const operating=fixed+extras, cash=operating+cents(loan)+other+Math.max(0,buffer-extras);
   // Whole-peso targets rounded up, with loan servicing only in the cash target.
   const target=(amount,count=1)=>Math.ceil(amount*100/(cents(margin)*count));
-  return {recurring,other:other/100,buffer:buffer/100,budget:(fixed+cents(loan)+other+buffer)/100,cash:cash/100,extras:extras/100,total:operating/100,monthly:target(operating),
+  return {recurring,other:other/100,buffer:buffer/100,budget:cash/100,cash:cash/100,extras:extras/100,total:operating/100,monthly:target(operating),
     daily:target(operating,days),cashDaily:target(cash,days),cashMonthly:target(cash)};
 }
 async function request(month, plan=null, revision=null) {
@@ -198,7 +198,143 @@ export async function mountSummary(host,month,api=request,loadProfit=null,today=
   } catch {put("warning","Retail profitability unavailable. Check access or reload.");}
 }
 
-export function mountPlan(host,initialMonth,api=request,preview=false) {
+export async function mountPlan(host,initialMonth,api=request,preview=false) {
+  if(preview) return mountAdvanced(host,initialMonth,api,preview);
+  const root=host.attachShadow({mode:"open"});
+  const next=new Date(initialMonth+"T00:00:00Z");
+  next.setUTCMonth(next.getUTCMonth()+1);
+  const months=[initialMonth,next.toISOString().slice(0,10)];
+  let month=initialMonth,record,busy=false,buffer=0;
+  const $=id=>root.getElementById(id);
+  async function read(m){
+    const data=await api(m);
+    if(!data?.plan||!Array.isArray(data.bills?.rows)) throw Error("Missing plan");
+    return data;
+  }
+  function advanced(){
+    root.innerHTML='<button id="back" style="padding:9px;border:0;border-radius:8px;margin-bottom:10px;cursor:pointer">← Monthly bills</button><div id="advanced"></div>';
+    $("back").onclick=()=>location.reload();
+    return mountAdvanced($("advanced"),initialMonth,api,false,month);
+  }
+  try {
+    record=await api(month);
+    if(!record?.bills){
+      root.innerHTML='<div id="classic"></div>';
+      const nested=$("classic");
+      host.refreshExpenses=()=>nested.refreshExpenses?.();
+      return mountAdvanced(nested,initialMonth,api);
+    }
+    if(initialMonth==="2026-12-01"&&!record.cash_snapshot){
+      try {const jan=await read(months[1]);if(jan.cash_snapshot){month=months[1];record=jan;}}catch{}
+    }
+  }catch{root.textContent="Budget unavailable. Reload to try again.";return;}
+  root.innerHTML=`<style>
+*{box-sizing:border-box}:host{display:block;margin:0;background:#f5f6f3;color:#192720;font:14px/1.4 Inter,Arial,sans-serif;font-variant-numeric:tabular-nums}main,nav>div{width:100%;margin:auto}nav{background:white;border-bottom:1px solid #dfe4de}nav>div,.flex,header,footer{display:flex;align-items:center;justify-content:space-between;gap:12px}nav>div{height:58px}nav b{font-size:22px;letter-spacing:-1.6px}nav b i{color:#7abd23}nav span{margin-right:auto;border-left:1px solid #ddd;padding-left:16px;font-size:13px;color:#647069}nav label{background:#f2f6dd;padding:5px 10px;border-radius:6px;color:#506221;font-size:12px;font-weight:600}header{margin:24px 0 18px}h1,h2,p{margin:0}h1{font-size:28px;letter-spacing:-1px}h2{font-size:19px;letter-spacing:-.6px}section{border:1px solid #dfe5de;border-radius:16px;background:white;padding:22px;min-width:0}small,.note{font-size:13px;color:#647169}.money{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:15px}.money div,.highlight{padding:17px 19px;background:#f4f7f4;border-radius:11px}.money div:last-child{background:#def8b6}strong{display:block;font-size:30px;letter-spacing:-1px;overflow-wrap:anywhere}.layout{display:grid;grid-template-columns:1.75fr 1fr;gap:18px;margin-top:18px;align-items:start}button,input{font:inherit;color:inherit}button{border:0;border-radius:8px;cursor:pointer;padding:10px 14px;font-weight:600;background:#173e31;color:white}button:hover{filter:brightness(.94)}.track{height:7px;background:#edf0eb;border-radius:10px;overflow:hidden;margin:9px 0 14px}.track div{height:100%;background:#459365;border-radius:10px}.totals{margin-top:16px;font-size:13px;color:#48564e}.totals b{color:#1d3326}table{width:100%;border-collapse:collapse;text-align:left}td,th{border-bottom:1px solid #edf0ec;padding:8px 0}th{font-size:12px;color:#657269;font-weight:500}td:nth-child(2),th:nth-child(2),td:last-child,th:last-child{text-align:right}td:first-child{overflow-wrap:anywhere;width:49%}td:nth-child(2){font-weight:600}td:last-child{width:24%}.pill{font-size:12px;border-radius:20px;background:#fff3db;color:#885305;padding:5px 9px;width:86px}.pill:before{content:"●";font-size:9px;margin-right:6px;vertical-align:1px}.paid{background:#e3f6ea;color:#16673a}.paid:before{content:"✓";font-size:12px;vertical-align:0}.line{padding:13px 0;border-bottom:1px solid #e8ece7}.big{font-size:17px}.highlight{background:#143f31;color:white;margin:17px 0 6px}.highlight strong{color:#daf9ac;font-size:36px}.highlight small{color:#c8ded5}.after{margin:18px 0 12px;border-radius:10px;padding:14px;background:#edf7df}.after strong{font-size:25px}.note{margin-top:12px}footer{margin:14px 0 25px}.plain{background:#edf1ec;color:#263e30}.reserve{color:#607064;font-size:13px}.negative{background:#ffe4da!important;color:#912b1b}dialog{width:min(400px,92vw);border:0;border-radius:18px;padding:24px;color:inherit}dialog::backdrop{background:#12241d66}input:not([type=checkbox]){width:100%;display:block;padding:10px;border-radius:8px;border:1px solid #c8d2cc;margin-top:5px}form label{display:block;margin:16px 0}input[type=checkbox]{accent-color:#173e31}#error{color:#942f20}button:focus-visible{outline:3px solid #7cb546}
+@media(max-width:760px){.layout,.money{grid-template-columns:1fr}section{padding:15px}.money{gap:6px}.money div{display:flex;justify-content:space-between;align-items:center;padding:12px}.money strong{font-size:21px}.money small{font-size:12px}.flex{gap:6px}header{margin:15px 0}h1{font-size:23px}h2{font-size:17px}small,.note,.totals{font-size:12px}nav span{font-size:11px;padding-left:8px}nav>div{gap:8px}td:first-child{width:40%}td{font-size:13px}.pill{width:73px;font-size:11px;padding:6px 3px}td:last-child{padding-left:6px}button{font-size:13px;padding:9px}footer{flex-wrap:wrap}.totals{flex-wrap:wrap}.layout{gap:12px;margin-top:12px}}
+
+  [hidden]{display:none!important}select{padding:10px;border-radius:8px;border:1px solid #dce4dc;background:white;font:inherit}button:disabled{opacity:.5;cursor:wait}#notice,#error{color:#9b381d}#notice:not(:empty){padding:8px}#notice button{font-size:12px;padding:5px}td{overflow-wrap:anywhere}dialog{max-height:90vh}header{margin-top:6px}h1{font-size:22px}
+  </style><main><header><h1>Operating expenses</h1><select aria-label="Budget month" id=month></select></header>
+<section><div class=flex><h2>My Money</h2><small id=date></small></div><div class=money><div><small>Cash on hand</small><strong id=cash>—</strong></div><div><small>Monthly budget</small><strong id=budget></strong></div><div id=box><small id=caption>Available after budget</small><strong id=available></strong></div></div></section>
+<div class=layout><section><div class=flex><h2>Monthly Bills</h2><button id=add>＋ Add Expense</button></div>
+<div class="flex totals"><span>Paid &nbsp;<b id=paid></b></span><span>Unpaid &nbsp;<b id=due></b></span></div><div class=track><div id=progress></div></div>
+<div role="alert" id=notice></div><table><thead><tr><th>Bill</th><th>Amount</th><th>Status</th></tr></thead><tbody id=rows></tbody></table>
+<div class="flex line reserve" id=posRow><span>Extra POS</span><b id=posExtra></b></div><div class="flex line reserve"><span>Additional OPEX buffer</span><b id=buffer></b></div><div class="flex big" style="margin-top:14px"><b>Total budget</b><b id=total></b></div>
+<p class=note>Tap a status to update it. This tracks bills only. No money moves in POS.</p></section>
+<section><h2>Sales Required</h2><div class=highlight>Daily sales needed<strong id=daily></strong><small id=terms></small></div>
+<div class="flex line"><span>Monthly sales needed</span><b id=required></b></div>
+<div class="flex line" id=goalRow><span>January sales goal</span><b>₱350,000</b></div>
+<div class=after id=forecast><span id=profitLabel>Left after budget at goal</span><strong id=profit></strong></div><p class=note id=explain></p></section></div>
+<footer><small id=status role=status></small><button type=button class=plain id=edit>Edit budget</button></footer></main>
+<dialog id=modal><form id=form><h2>Add Expense</h2><label>Expense name<input required maxlength=45 id=titleInput placeholder="e.g. Machine repair"></label><label>Amount (₱)<input required type=number min=.01 max=99999999 step=.01 id=amount inputmode=decimal placeholder="0.00"></label><p class=note>New expenses start Unpaid for this month only. Exclude expenses already recorded in POS.</p><p class=note id=impact></p><p id=error></p><div class=flex style="margin-top:18px"><button type=button class=plain id=cancel>Cancel</button><button>Add Expense</button></div></form></dialog>
+`;
+  const put=(id,value)=>$(id).textContent=value;
+  for(const m of months)$("month").add(new Option(new Date(m+"T00:00:00Z").toLocaleDateString("en-PH",{month:"long",year:"numeric",timeZone:"UTC"}),m));
+  function render(){
+    const {plan,bills,stats,cash_snapshot:snap}=record;
+    const r=estimate(plan,stats),rows=bills.rows;
+    const pos=r?.extras==null?0:cents(r.extras)-cents(bills.manual);
+    let paid=0,due=0;
+    $("rows").replaceChildren();
+    for(const bill of rows){
+      if(bill.paid)paid+=cents(bill.amount);else due+=cents(bill.amount);
+      const tr=$("rows").insertRow();
+      tr.insertCell().textContent=bill.name;tr.insertCell().textContent=money(bill.amount);
+      const button=document.createElement("button");
+      button.className=bill.paid?"pill paid":"pill";
+      button.textContent=bill.paid?"Paid":"Unpaid";
+      button.setAttribute("aria-pressed",String(bill.paid));
+      button.setAttribute("aria-label",bill.name+" "+button.textContent);
+      button.onclick=()=>save({bill_action:"set",name:bill.name,amount:bill.amount,paid:!bill.paid});
+      tr.insertCell().append(button);
+    }
+    $("month").value=month;
+    $("progress").style.width=(paid+due?paid*100/(paid+due):0)+"%";
+    put("paid",money(paid/100));put("due",money(due/100));
+    buffer=Math.max(0,cents(r?.buffer||0)-cents(r?.extras||0));
+    const ok=r?.cash!=null&&pos>=0&&paid+due+pos+buffer===cents(r.cash);
+    $("posRow").hidden=!pos;put("posExtra",money(pos/100));
+    const cash=snap?.month===month?snap.amount:null;
+    put("cash",money(cash));
+    put("date",cash==null?"No snapshot": "As of "+new Date(snap.as_of+"T00:00:00Z").toLocaleDateString("en-PH",{year:"numeric",month:"short",day:"numeric",timeZone:"UTC"}));
+    const left=ok&&cash!=null?cents(cash)-cents(r.cash):null;
+    put("caption",left<0?"Cash shortfall":"Available after budget");
+    $("box").classList.toggle("negative",left<0);
+    put("available",money(left==null?null:Math.abs(left)/100));
+    for(const [id,val] of Object.entries({budget:r?.cash,total:r?.cash,buffer:buffer/100,daily:r?.cashDaily,required:r?.cashMonthly}))put(id,money(ok?val:null));
+    put("terms",plan.days+" selling days · "+plan.margin+"% gross margin");
+    const jan=month==="2027-01-01";
+    for(const id of ["goalRow","forecast","explain"])$(id).hidden=!jan;
+    const gross=350000*plan.margin/100, profit=ok?gross-r.cash:null;
+    put("profitLabel",profit<0?"Shortfall at goal":"Left after budget at goal");
+    $("forecast").classList.toggle("negative",profit<0);
+    put("profit",money(profit==null?null:Math.abs(profit)));
+    put("explain","At ₱350,000 in sales, estimated gross profit is "+money(gross)+" before expenses and tax.");
+    $("add").disabled=!ok;
+    put("notice",ok?"":"Budget unavailable. Refresh before adding expenses.");
+    put("status",stats?.pending?money(stats.pending)+" pending POS review.":"");
+  }
+  function lock(flag){
+    busy=flag;root.querySelectorAll("button,select,input").forEach(n=>n.disabled=flag);
+  }
+  async function save(change){
+    if(busy)return;
+    lock(true);
+    try{
+      const saved=await api(month,{...change,version:record.bills.version},record.revision);
+      if(saved?.bills?.version!==record.bills.version+1)throw Error();
+      record=saved;$("modal").close();lock(false);render();
+      put("status","Saved");
+    }catch{
+      lock(false);
+      const msg="Save unconfirmed. Reload before retrying.";
+      put($("modal").open?"error":"notice",msg);
+    }
+  }
+  async function refresh(m){
+    if(busy||$("modal").open||!$("month"))return;
+    lock(true);
+    try{record=await read(m);month=m;lock(false);render();}
+    catch{lock(false);$("month").value=month;put("notice","Could not refresh. Reload this page.");}
+  }
+  $("month").onchange=()=>refresh($("month").value);
+  host.refreshExpenses=()=>refresh(month);
+  $("edit").onclick=advanced;
+  function impact(){
+    const excess=Math.max(0,cents(Number($("amount").value)||0)-buffer);
+    put("impact","Available buffer "+money(buffer/100)+". "+(excess?"Budget increases by "+money(excess/100)+".":"Monthly budget stays the same."));
+  }
+  $("add").onclick=()=>{$("form").reset();put("error","");impact();$("modal").showModal();};
+  $("amount").oninput=impact;$("cancel").onclick=()=>$("modal").close();
+  $("form").onsubmit=e=>{
+    e.preventDefault();
+    const name=$("titleInput").value.trim(), amount=$("amount").valueAsNumber;
+    if(!name||record.bills.rows.some(row=>row.name.toLowerCase()===name.toLowerCase())||!valid(amount)||amount<=0){put("error","Use a new bill name and a positive amount.");return;}
+    save({bill_action:"add",name,amount,paid:false});
+  };
+  render();
+}
+
+function mountAdvanced(host,initialMonth,api=request,preview=false,selected=initialMonth) {
   const root=host.attachShadow({mode:"open"});
   const next=new Date(initialMonth+"T00:00:00Z");
   next.setUTCMonth(next.getUTCMonth()+1);
@@ -347,7 +483,7 @@ export function mountPlan(host,initialMonth,api=request,preview=false) {
         el("#asof").textContent="Owner snapshot · "+date+" · Cash on hand is fixed. POS activity does not update this balance.";
       }
       el("#goal").textContent=r?.monthly!=null?
-        `Business break-even ${money(r.monthly)} · Sales to cover cash needs ${money(r.cashMonthly)} · Extra POS ${money(r.extras)} · Buffer left ${money(Math.max(0,r.buffer-r.extras))}`
+        `Business break-even ${money(r.monthly)} · Sales to cover cash needs ${money(r.cashMonthly)} · Extra costs ${money(r.extras)} · Buffer left ${money(Math.max(0,r.buffer-r.extras))}`
         :r?"Budget "+money(r.recurring):"Check amounts, margin and days. Each category name and POS link must be unique.";
       const sales=el("#scenario").valueAsNumber;
       el("#remaining").textContent=valid(sales)&&r?.total!=null ?
@@ -393,7 +529,7 @@ export function mountPlan(host,initialMonth,api=request,preview=false) {
     render();
     status.textContent=preview?"Preview only":saved?"Budget saved":record.plan?"":"No budget saved yet";
   }
-  return load(initialMonth);
+  return load(selected);
 }
 
 
