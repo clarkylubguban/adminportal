@@ -60,7 +60,7 @@ a{color:inherit;font-weight:600}#profit .row b{flex-shrink:0}
 #brief:not([hidden]){display:flex;align-items:center;gap:12px;justify-content:space-between;border-radius:12px;background:#f3f6f3;padding:14px;font-size:13px}#showInsights{background:#17231e;color:white;white-space:nowrap;font-size:13px}#signal{margin:3px 0}#insights{width:min(550px,94vw);overflow-wrap:anywhere}#closeInsights{float:right;font-size:13px}#breakdown h2{margin-bottom:18px}#breakdown .row b{text-align:right;font-size:14px}#breakdown p{color:var(--muted);font-size:12px}#breakdown summary{cursor:pointer}#monthInput{width:auto;margin:0;font-size:14px}#pick{font-size:14px}
 @container(max-width:645px){#metrics{grid-template-columns:1fr 1fr}#metrics>div{padding:8px 12px}#metrics>div:first-child{grid-column:span 2}#metrics b{font-size:21px}#brief:not([hidden]){flex-direction:column;align-items:stretch}#monthInput{max-width:158px}}
 </style><main><div class=flex><h1>Overview</h1><div id=tools><small id=stamp></small><button type="button" id="quotaRefresh">Refresh</button><a class=ov2-open-pos href="https://trry-pos.vercel.app" target="_blank" rel="noreferrer">Open POS</a></div></div>
-<section id="upcomingQuota" style="margin-bottom:16px;background:#effbd8" hidden></section><div id="targets" hidden></div><div class=top>
+<div id="targets" hidden></div><div class=top>
 <section class=sale><div class=flex><h2>Today's sales</h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 8h18l-2-5H5L3 8Zm1 0v3q2 4 5 0 3 4 6 0 3 4 5 0V8M5 13v8h14v-8M10 21v-5h4v5"/></svg></div><strong class=amount id=today></strong><div id=separate></div></section>
 <section><div class=flex><h2>Daily retail budget target</h2><button id=edit>Set target</button></div><div id=gap aria-live=polite>Checking target…</div><div id=progress><div id=fill></div></div></section></div>
 <details class="profit" id="profit" hidden></details><details id="drawerReview" style="background:white;padding:14px;margin-bottom:16px"></details><details id="cashCheck" style="background:white;padding:14px;margin-bottom:16px"><summary>Cash reconciliation</summary></details><div class=bottom><section class=graph><div class=flex><div><h2>Daily retail sales</h2><small>Net sales · Philippine time</small></div><input type=month id=monthInput min="2026-12" aria-label="Sales month"><select id=pick aria-label="Select date"></select></div><div id=metrics></div><div id=legend hidden>● Net sales　<span class=positive>━ 7-day average</span>　<span id=goalLabel></span></div><div id=plot></div>
@@ -214,10 +214,12 @@ export async function mountOwner(host,snapshot){
     const panel=el("targets");
     panel.style.marginBottom="16px";
     panel.hidden=!planned&&!(owner&&month===current);
-    const upcoming=el('upcomingQuota');
-    upcoming.hidden=!owner||!(month==='2026-12' && current===month);
-    if(!upcoming.hidden)upcoming.innerHTML='<div class="flex" style="flex-wrap:wrap"><b>January 2027 goal &nbsp; '+fmt(monthlyPlan.retail+monthlyPlan.manufacturing)+'</b><span>Net retail '+fmt(monthlyPlan.retail)+' &nbsp; / &nbsp; Manufacturing collections '+fmt(monthlyPlan.manufacturing)+'</span></div>';
-    root.querySelector(".top").hidden=planned;root.querySelector(".top").style.display=planned?"none":"";
+    const preview=!!owner&&month==="2026-12"&&current===month;
+    const top=root.querySelector(".top");
+    top.hidden=planned||preview;
+    top.style.display=top.hidden?"none":"";
+    if(preview)root.querySelector(".graph .flex").append(el("edit"));
+    else top.querySelector("section:last-child .flex").append(el("edit"));
     panel.textContent=planned?"Loading monthly progress…":"";
     el("cashCheck").replaceChildren(Object.assign(document.createElement("summary"),{textContent:"Cash reconciliation unavailable"}));active=null;el("insights").close();el("brief").hidden=el("legend").hidden=true;
     el("metrics").replaceChildren();el("breakdown").replaceChildren();
@@ -235,8 +237,9 @@ export async function mountOwner(host,snapshot){
         mountPlanner(dest,{id:owner.id,date,quotes,goal,review,data,retail:result.rows.at(-1).value,
           controls:result.summary.controls?.find(r=>r.d===date)});
       };
-      if(owner&&!planned&&month===current){
-        panel.innerHTML='<div id="planner"></div>';attach(el("planner"),null);
+      if(preview){
+        showUpcoming(panel,result,date);
+        attach(el("planner"),null);
       }
       const selectTarget=planned?showTargets(panel,result,month,current,attach,index=>{
         el("pick").value=index;
@@ -269,7 +272,7 @@ export async function mountOwner(host,snapshot){
     daily=n>0?Number(n):null;
     if(active?.month===current && !active.selectTarget)repaint(+el("pick").value);
     el('goal').value=n||"";
-    el('edit').textContent=n?"Edit target":"Set target";
+    el("edit").textContent=owner&&current==="2026-12"?"December retail budget":n?"Edit target":"Set target";
     const diff=net-n;
     el('gap').classList.toggle('done',!!n && net!=null && diff>=0);
     el('gap').innerHTML=net==null?"Retail sales unavailable.":!n?"Set a retail goal for this view.":`<b>${diff===0?"Goal reached":fmt(Math.abs(diff))+(diff>0?" above goal":" to go")}</b> · ${fmt(n)} ${temporary?"temporary":"budget"} target`;
@@ -313,7 +316,48 @@ const targetCss = `
 #targets .tg-detail>div{padding:4px 0}
 #targets .tg-fine{color:#5a636c;font-size:12px;line-height:1.65;margin:5px 2px}
 @container(max-width:760px){#targets .tg-card,#targets .tg-hero{padding:16px}#targets .tg-money{font-size:24px}}
+
+    #targets .duo{display:grid;grid-template-columns:1.2fr 1fr;gap:16px;margin-bottom:16px}
+    #targets .tg-hero{align-items:center;gap:32px}
+    #targets .tg-hero .tg-track{background:#454b50;margin:9px 0;height:7px}
+    #targets .tg-hero .tg-track i{background:var(--ink,#bcfa39)}
+    #targets .tg-card{--ink:#119b78;min-width:0}
+    #targets .tg-card .tg-row{flex-wrap:wrap}
+    #targets .tg-date{margin-bottom:14px}
+    #targets .major{font-size:clamp(32px,4.5cqw,48px);letter-spacing:-.045em;display:block;margin:4px 0}
+    #targets .tg-row{flex-wrap:wrap}
+    #targets #planner button{color:#192023;background:#fff;border-color:#d8dfe2}
+    #targets #planner button.primary{background:#c0fa37}
+    @container(max-width:810px){#targets .duo{grid-template-columns:1fr;gap:14px}}
 `;
+function showUpcoming(node,result,date){
+  const retail=result.rows.at(-1)?.value;
+  const payment=result.summary.controls?.find(row=>row.d===date)?.amount;
+  const manufacturing=payment==null?null:Number(payment);
+  const combined=Number.isFinite(retail)&&Number.isFinite(manufacturing)?retail+manufacturing:null;
+  const label=new Date(date+"T00:00:00Z").toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric",timeZone:"UTC"});
+  const goal=monthlyPlan.retail+monthlyPlan.manufacturing;
+  const channels=[["Retail","Net sales",retail,"#62dfc3"],["Manufacturing","Payments received",manufacturing,"#b1a2ff"]];
+  const sales=channels.map(([name,desc,amount,color])=>{
+    const share=combined>0&&retail>=0&&manufacturing>=0?100*amount/combined:null;
+    return `<div><div class="tg-row"><b>${name}</b><b style="color:${color}">${Number.isFinite(amount)?fmt(amount):"Unavailable"}</b></div>
+    ${share==null?"":`<div class="tg-track"><i style="--ink:${color};width:${share}%"></i></div>`}
+    <div class="tg-row tg-note"><span>${desc}</span><span>${share==null?"":share.toFixed(1)+"% of today’s total"}</span></div></div>`;
+  }).join("");
+  node.innerHTML=`<style>${targetCss}</style>
+    <div class="tg-hero duo"><div><div class="tg-date">${label}</div>
+      <b>Today’s combined total</b><strong class="major tg-lime">${combined==null?"Unavailable":fmt(combined)}</strong>
+      <span class="tg-note">Net retail sales + manufacturing collections</span></div>
+      <div style="display:grid;gap:18px">${sales}</div></div>
+    <div class="duo"><div id="planner"></div>
+      <div class="tg-card"><div class="tg-row"><b>January 2027 goal</b>
+        <span style="color:#405d09;background:#effbd8;padding:6px 10px;border-radius:20px;font-size:12px;font-weight:600">Starts Jan 1</span></div>
+        <div class="tg-money">${fmt(goal)}</div>
+        <div class="tg-track" style="display:flex;overflow:hidden"><i style="width:${monthlyPlan.retail*100/goal}%;background:#13896f;border-radius:0"></i><i style="flex:1;background:#8772dd;border-radius:0"></i></div>
+        ${channels.map(([name,desc],i)=>`<div class="tg-row" style="margin-top:20px"><b><span style="color:${i?'#8772dd':'#13896f'}">●</span> ${name}</b><b>${fmt(i?monthlyPlan.manufacturing:monthlyPlan.retail)}</b></div><div class="tg-row tg-muted"><span>${desc}</span><span>${i?25:75}% of goal</span></div>`).join("")}
+        <div class="tg-detail tg-muted">Tracking starts January 1, 2027 (Philippine time). December sales and collections stay in December.</div>
+      </div></div>`;
+}
 function showTargets(node,result,month,current,attach,onDay) {
   const {rows,summary}=result;
   const days=monthDays(month),last=rows.length;
@@ -356,20 +400,7 @@ function showTargets(node,result,month,current,attach,onDay) {
     const amount=missing?"—":met?fmt(todaySum):gap(todayGoal,todaySum);
     const monthRows=goals.map((g,i)=>`<div class="tg-row" style="margin:16px 0 4px"><b>${i?'Manufacturing':'Retail'}</b><span>${fmt(amounts[i])} / ${fmt(g)}</span></div>
       <div class="tg-muted">${amounts[i]==null?'Unavailable':gap(g,amounts[i])+' left this month'}</div>`).join("");
-    node.innerHTML=`<style>${targetCss}
-    #targets .duo{display:grid;grid-template-columns:1.2fr 1fr;gap:16px;margin-bottom:16px}
-    #targets .tg-hero{align-items:center;gap:32px}
-    #targets .tg-hero .tg-track{background:#454b50;margin:9px 0;height:7px}
-    #targets .tg-hero .tg-track i{background:var(--ink,#bcfa39)}
-    #targets .tg-card{--ink:#119b78;min-width:0}
-    #targets .tg-card .tg-row{flex-wrap:wrap}
-    #targets .tg-date{margin-bottom:14px}
-    #targets .major{font-size:clamp(32px,4.5cqw,48px);letter-spacing:-.045em;display:block;margin:4px 0}
-    #targets .tg-row{flex-wrap:wrap}
-    #targets #planner button{color:#192023;background:#fff;border-color:#d8dfe2}
-    #targets #planner button.primary{background:#c0fa37}
-    @container(max-width:810px){#targets .duo{grid-template-columns:1fr;gap:14px}}
-    </style><div class="tg-hero duo">
+    node.innerHTML=`<style>${targetCss}    </style><div class="tg-hero duo">
       <div><div class="tg-date"><button aria-label="Previous day" ${day===1?'disabled':''}>‹</button>${label}<button aria-label="Next day" ${day===last?'disabled':''}>›</button></div>
       <b>${title}</b><strong class="major tg-lime">${amount}</strong>
       <div class="tg-row tg-note"><span>${fmt(todaySum)} combined</span><span>Daily target ${fmt(todayGoal)}</span></div></div>
