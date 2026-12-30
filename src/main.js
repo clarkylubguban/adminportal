@@ -137,6 +137,7 @@ import {
 
 const mvpDashboard = createMvpDashboard({
   costing: {
+    stock: () => advanceRpc('pos_intake_v1',{op:'blank_stock',p:{}},adminAuthSession?.access_token),
     consent: async (id,body) => {
       const response=await fetch(`/api/inquiries/${encodeURIComponent(id)}/orders`,{
         method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${adminAuthSession?.access_token}`},

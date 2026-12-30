@@ -1,3 +1,4 @@
+import {monitor} from './blankStock.js';
 import {isMixed,quoteLines,restoreMixed} from './mixedQuote.js';
 import {shirts as catalog,shirtSizes,validShirt} from './shared/plainShirt.js';
 import {depositCents} from './shared/nativeOrderStatus.js';
@@ -124,6 +125,21 @@ export function openCosting(records,start,adapter,done){
       g.sizes[keys.indexOf(r.size)]+=r.qty;
      }
     }else groups=[base];
+    const fitLines=msg.split(/\n1\. /)[0].split('\n').filter(t=>t.startsWith('Fit — '));
+    if(canMix&&!raw&&fitLines.length){
+     groups=fitLines.map(t=>{
+      const [name,color,details]=t.slice(6).split(' · ');
+      if(!Object.hasOwn(catalog,name)||!color||!details)throw Error('Check walk-in garment details.');
+      const sizes=keys.map(()=>0);
+      for(const pair of details.split(', ')){
+       const [size,n]=pair.split('×');
+       if(!keys.includes(size)||!Number.isSafeInteger(+n)||+n<=0)throw Error('Check walk-in sizes.');
+       sizes[keys.indexOf(size)]+=Number(n);
+      }
+      return {name,color,sizes,cost:price(catalog[name]),sell:'',open:true};
+     });
+     if(original.some((n,i)=>groups.reduce((a,g)=>a+g.sizes[i],0)!==n))throw Error('Check fit allocation.');
+    }
     prints=printLabels.map((label,i)=>({label,target:-1,checked:!!costing?.checks[i],...rates(i+1)}));
     setup=rates(labels.length-1);
    }
@@ -152,7 +168,7 @@ export function openCosting(records,start,adapter,done){
    <p>Enter one selling price per piece, including the print.</p>
    ${adjusted?'<p>Previous print charges are included in the displayed selling prices.</p>':''}
    <div class="fields heads"><span>Plain shirt</span><span>Color</span><span>Qty</span><span>Blank cost</span><b>Selling ₱</b></div>
-   <div id=rows></div><div class="bar foot"><em id=match></em><span id=blanks></span></div>
+   <div id=rows></div><div id=stockCheck hidden></div><div class="bar foot"><em id=match></em><span id=blanks></span></div>
    <label id=amend hidden><input id=ack type=checkbox> Use this revised allocation for the quote only. Original inquiry unchanged.</label></article>
    <article><div class=bar><h2>Printing</h2><em class=gray>Cost only</em></div><div id=prints></div>
    <p>Printing is included in the selling price.</p>
@@ -246,7 +262,9 @@ export function openCosting(records,start,adapter,done){
    $(id).value=setup[k];$(id).oninput=e=>{setup[k]=e.target.value;change()};
   }
   function status(msg,error=false){$('status').classList.toggle('error',error);$('status').textContent=msg}
+  const checkBlanks=monitor($('stockCheck'),()=>adapter.stock());
   function calc(){
+   checkBlanks(canMix?groups.map(g=>({name:g.name,color:g.color,sizes:Object.fromEntries(keys.map((k,i)=>[k,g.sizes[i]]))})):null);
    const q=quoteLines(groups,keys,prints,setup),dp=depositCents(q.total/100),gp=q.total-q.cost;
    const diff=keys.map((k,i)=>{const d=groups.reduce((a,g)=>a+g.sizes[i],0)-original[i];return d?k+' '+(d>0?'+':'')+d:''}).filter(Boolean);
    const simple=groups.length===1&&!diff.length&&groups[0].name===baseName&&groups[0].color===field('Color')&&!isMixed(item.quoteBreakdown);
