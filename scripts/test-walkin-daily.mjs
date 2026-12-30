@@ -31,6 +31,13 @@ for (const [garment,service,blank] of [['T-shirt','DTF print',142],['Polo shirt'
   assert.deepEqual(nativeOrderReleaseRequirementsMissing(facts),[]);
   assert.ok(!nativeOrderPaymentFullyConfirmed(facts));
   assert.ok(nativeOrderPaymentFullyConfirmed({...facts,paymentStatus:'paid',paymentVerifiedAmount:8190}));
+  const paid={...facts,paymentStatus:'paid',paymentVerifiedAmount:8190};
+  assert.ok(!nativeOrderPaymentFullyConfirmed({...paid,paymentConfirmedAmount:5733}));
+  assert.ok(!nativeOrderPaymentFullyConfirmed({...paid,paymentVerifiedAmount:8191}));
+  assert.ok(!nativeOrderPaymentFullyConfirmed({...paid,quotedAmount:null,amountDue:8190}));
+  assert.ok(nativeOrderReleaseRequirementsMissing({...paid,quotedAmount:null}).includes('confirmed payment'));
+  assert.ok(!productionDepositMet({...facts,quotedAmount:8190.01}));
+  assert.ok(productionDepositMet({...facts,quotedAmount:8190.01,paymentVerifiedAmount:5733.01}));
   const opts={ref:'QA',inquiryRef:item.id,assigned:'QA',released:true,gateClear:true};
   assert.equal(buildProductionSlip(item,{...opts,gateClear:false}),null);
   const slip=buildProductionSlip(item,opts);
