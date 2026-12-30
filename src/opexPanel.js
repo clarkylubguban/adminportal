@@ -17,11 +17,17 @@ export function estimate(plan,stats) {
   const {categories,loan,margin,days}=normalize(plan);
   if(!valid(loan)||!valid(margin)||margin<=0||margin>100||!Number.isInteger(days)||days<1||days>31) return null;
   const names=new Set(), linked=new Set();
-  let fixed=0,covered=0;
+  let fixed=0,covered=0,other=0,buffer=0;
   for(const row of categories) {
     const key=row.name.trim().toLowerCase();
     if(!key||key.length>60||names.has(key)||!valid(row.amount)||!Object.hasOwn(links,row.match)) return null;
     names.add(key);
+    if(key==="other cash commitments" || key==="additional opex (estimate)"){
+      if(row.match) return null;
+      if(key==="other cash commitments") other=cents(row.amount);
+      else buffer=cents(row.amount);
+      continue;
+    }
     fixed+=cents(row.amount);
     if(row.match){
       if(linked.has(row.match)) return null;
@@ -33,10 +39,10 @@ export function estimate(plan,stats) {
   if(!stats) return {recurring};
   const extras=cents(stats.approved)-covered;
   if(extras<0||!Number.isFinite(extras)) return null;
-  const operating=fixed+extras, cash=operating+cents(loan);
+  const operating=fixed+extras, cash=operating+cents(loan)+other+Math.max(0,buffer-extras);
   // Whole-peso targets rounded up, with loan servicing only in the cash target.
   const target=(amount,count=1)=>Math.ceil(amount*100/(cents(margin)*count));
-  return {recurring,extras:extras/100,total:operating/100,monthly:target(operating),
+  return {recurring,other:other/100,buffer:buffer/100,budget:(fixed+cents(loan)+other+buffer)/100,cash:cash/100,extras:extras/100,total:operating/100,monthly:target(operating),
     daily:target(operating,days),cashDaily:target(cash,days),cashMonthly:target(cash)};
 }
 async function request(month, plan=null, revision=null) {
@@ -149,7 +155,7 @@ export async function mountSummary(host,month,api=request,loadProfit=null,today=
         note.hidden=true;
         el("pace").hidden=false;
         put("status",daily.status);
-        put("target",`Target ${money(result.cashDaily)}${plan.loan>0?" incl. loan":""}`);
+        put("target",`Target ${money(result.cashDaily)}${plan.loan>0?" incl. commitments":""}`);
         put("percent",daily.percent+"%");
         root.querySelector("progress").value=daily.progress;
         put("gap",daily.gap<0?money(-daily.gap)+" to go":daily.gap>0?money(daily.gap)+" above target":"On target");
@@ -210,21 +216,44 @@ export function mountPlan(host,initialMonth,api=request,preview=false) {
     const options=Object.entries(links).map(([key,name])=>`<option value="${key}">${name}</option>`).join("");
     root.innerHTML=`<style>${styles}</style><section>
     <header><h2>Operating expenses</h2><select aria-label="Budget month">${months.map(d=>`<option value="${d}" ${d===month?"selected":""}>${label(d)}</option>`).join("")}</select></header>
-    <div class="grid">${["Planned OPEX","Loan payment","Daily break-even","Daily incl. loan"].map(l=>`<div><small>${l}</small><strong>—</strong></div>`).join("")}</div>
+    <div class="grid">${["Monthly budget","Business OPEX","Other commitments incl. loan","Daily cash target"].map(l=>`<div><small>${l}</small><strong>—</strong></div>`).join("")}</div>
     <small id="goal"></small>
+    <details id="notes" hidden open><summary>Owner breakdown · January 2027 reference</summary>
+    <small>Already included in the January budget. These reference amounts stay fixed when you edit the plan.</small>
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr))"></div></details>
     <p id="pos"></p>
+    <details open><summary>Monthly sales projections</summary>
+
+    <p id="rates"></p><div id="forecast"></div>
+    <p>Operating profit uses business OPEX. After budget also deducts other commitments, loans and unused buffer. Before tax.</p></details>
     <details><summary>What would be left?</summary>
     <label>Expected monthly sales (optional)<input type="number" min="0" step="0.01" placeholder="Enter monthly sales" id="scenario"></label>
     <p id="remaining" aria-live="polite"></p></details>
     <details open><summary>Edit monthly budget</summary>
-    <form><fieldset><div id="rows"></div>
+    <form><fieldset>
+    <p id="split"></p><div id="rows"></div>
+    <details open><summary>Additional OPEX</summary>
+    <p>Enter a monthly bill. Choose a category or type your own. Use POS for one-time expenses.</p>
+    <div class="grid"><label>Category<input id="bill" list="bills" maxlength="60" placeholder="Choose or type"></label>
+    <datalist id="bills">${["Water","Other utilities","Staff benefits","Marketing","Repairs","Cleaning","Office supplies","Meals","Transport","Insurance","Permits","Bank fees","Additional OPEX (estimate)"].map(n=>`<option value="${n}"></option>`).join("")}</datalist>
+    <label>Amount (₱)<input id="cost" type="number" step=".01" min="0"></label></div>
+    <label><input style="width:auto;display:inline" type="checkbox" id="deduct"> Deduct from Additional OPEX (estimate)</label>
+    <footer><button type="button" id="include">+ Add bill</button><small role="alert" id="error"></small></footer>
+    <p>Save budget to carry these changes forward.</p></details>
     <footer><button type="button" id="add" class="light">+ Add category</button><button type="button" class="light" id="undo" hidden>Undo archive</button></footer>
     <p>Link a budget to a POS category once. Only approved spending above that budget adds to the plan. Unlinked approved transport, meals, cleaning, office and repairs are extras. Keep one-time purchases in POS.</p>
     <div class="grid">${inputs.map(([key,title])=>`<label>${title}<input required type="number" name="${key}" min="${key==="days"?1:key==="margin"?0.01:0}" max="${key==="days"?31:key==="margin"?100:99999999}" step="${key==="days"?1:0.01}"></label>`).join("")}</div>
-    <p>Enter the full loan installment separately. Targets assume the same margin on each sale. Budget changes carry forward until the next saved plan. No cash moves.</p>
+    <p>Keep Other cash commitments and Additional OPEX (estimate) unlinked. Extra POS costs use the buffer first. Enter each loan only once. Targets assume the same margin on each sale. Budget changes carry forward until the next saved plan. No cash moves.</p>
     <footer><small role="status"></small><button>${preview?"Reset preview":"Save budget"}</button></footer>
     </fieldset></form></details></section>`;
     const el=q=>root.querySelector(q), form=el("form"),select=el("header select"),status=el('[role="status"]');
+    if(Array.isArray(record.owner_notes)){
+      el("#notes").hidden=false;
+      for(const [title,description] of record.owner_notes){
+        const card=document.createElement("div"),head=document.createElement("b"),body=document.createElement("p");
+        head.textContent=title;body.textContent=description;card.append(head,body);el("#notes .grid").append(card);
+      }
+    }
     const pos=el("#pos");
     function updatePos(){
     pos.textContent=stats?`Approved eligible ${money(stats.approved)} · Pending review ${money(stats.pending)} · Excluded ${money(stats.excluded)}. Delivery, supplies, packaging, utilities and other ambiguous costs stay separate. `:"POS expenses unavailable. Combined targets paused.";
@@ -241,6 +270,10 @@ export function mountPlan(host,initialMonth,api=request,preview=false) {
         <label>Budget (₱)<input type="number" class="amount" min="0" max="99999999" step=".01" required></label>
         <label>POS link<select>${options}</select></label><button type="button" class="light">Archive</button>`;
       div.querySelector(".name").value=row.name;
+      if([reserve,"other cash commitments"].includes(row.name.toLowerCase())){
+        div.querySelector(".name").readOnly=true;
+        div.querySelector("select").disabled=true;
+      }
       div.querySelector(".amount").value=row.amount;
       div.querySelector("select").value=row.match;
       div.querySelector("button").onclick=()=>{
@@ -251,6 +284,7 @@ export function mountPlan(host,initialMonth,api=request,preview=false) {
       el("#rows").append(div);
       return div;
     }
+    const reserve="additional opex (estimate)";
     plan.categories.forEach(add);
     function read(){
       const categories=Array.from(root.querySelectorAll(".row:not([hidden])"),div=>({
@@ -258,16 +292,42 @@ export function mountPlan(host,initialMonth,api=request,preview=false) {
       }));
       return {categories,...Object.fromEntries(inputs.map(([key])=>[key,form.elements.namedItem(key).valueAsNumber]))};
     }
+
+    const isReserve=row=>row.name.trim().toLowerCase()===reserve;
+
+    el("#include").onclick=()=>{
+      const name=el("#bill").value.trim(),amount=el("#cost").valueAsNumber;
+      const rows=read().categories;
+      const error=el("#error");
+      if(!name||!valid(amount)||amount<=0||rows.some(row=>row.name.toLowerCase()===name.toLowerCase())){
+        error.textContent="Enter a unique name and positive amount.";return;
+      }
+      if(el("#deduct").checked){
+        const i=rows.findIndex(isReserve);
+        if(i<0||!valid(rows[i].amount)||rows[i].amount<amount||rows[i].match){
+          error.textContent="Check the unlinked Additional OPEX (estimate) balance.";return;
+        }
+        root.querySelectorAll(".row:not([hidden])")[i].querySelector(".amount").value=(cents(rows[i].amount)-cents(amount))/100;
+      }
+      add({name,amount,match:""});
+      el("#bill").value=el("#cost").value=error.textContent="";
+      el("#deduct").checked=false;change();
+    };
     function render(){
       const values=read(), r=estimate(values,stats);
-      const amounts=[r?.total,valid(values.loan)?values.loan:null,r?.daily,r?.cashDaily];
+      const extra=values.categories.find(isReserve)?.amount??0;
+      el("#split").textContent=r?`Itemized ${money(r.recurring+(r.other||0)+values.loan)} · Additional OPEX (estimate) ${money(extra)}`:"";
+      const total=r?.cash,margin=values.margin;
+      el("#rates").textContent=total==null?"Projections unavailable":`${money(total)} monthly · ${margin}% margin · Cash sales target ${money(r.cashMonthly)} · ${money(total*12/52)}/week · ${money(total/30)}/day (30 days) · ${money(total/26)}/day (26 days)`;
+      el("#forecast").innerHTML=total==null?"":`<table style="width:100%;text-align:right;font-variant-numeric:tabular-nums"><thead><tr><th>Sales</th><th>Operating profit</th><th>After budget</th></tr></thead><tbody>${[350000,500000,1000000].map(s=>`<tr><td>${money(s)}</td><td>${money(s*margin/100-r.total)}</td><td>${money(s*margin/100-total)}</td></tr>`).join("")}</tbody></table>`;
+      const amounts=[r?.budget,r?.total,r?.other==null?null:r.other+values.loan,r?.cashDaily];
       root.querySelectorAll("strong").forEach((box,i)=>box.textContent=money(amounts[i]));
       el("#goal").textContent=r?.monthly!=null?
-        `Budget ${money(r.recurring)} + extra POS ${money(r.extras)} · Monthly break-even ${money(r.monthly)} · With loan ${money(r.cashMonthly)}`
+        `Business break-even ${money(r.monthly)} · Sales to cover cash needs ${money(r.cashMonthly)} · Extra POS ${money(r.extras)} · Buffer left ${money(Math.max(0,r.buffer-r.extras))}`
         :r?"Budget "+money(r.recurring):"Check amounts, margin and days. Each category name and POS link must be unique.";
       const sales=el("#scenario").valueAsNumber;
       el("#remaining").textContent=valid(sales)&&r?.total!=null ?
-        "Estimated surplus after OPEX and loan payments "+money(sales*values.margin/100-r.total-values.loan)+". Before tax, owner withdrawals and other cash needs." :
+        "Estimated surplus after the full budget "+money(sales*values.margin/100-r.cash)+". Before tax." :
         "For planning only. This sales estimate is never saved.";
       return r;
     }
@@ -287,6 +347,7 @@ export function mountPlan(host,initialMonth,api=request,preview=false) {
     form.onsubmit=async e=>{
       e.preventDefault();
       if(preview){load(month);return;}
+      if(el("#bill").value.trim()||el("#cost").value){status.textContent="Add or clear the pending bill before saving.";el("#bill").closest("details").open=true;return;}
       if(!render()){status.textContent="Check inputs and duplicate names or links.";return;}
       const values=read();
       el("fieldset").disabled=select.disabled=true;status.textContent="Saving…";
@@ -317,4 +378,3 @@ export async function overviewBudget(month) {
   const {plan,stats}=await request(month);
   return {target:plan && stats ? estimate(plan,stats) : null, margin:plan?.margin};
 }
-
