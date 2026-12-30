@@ -58,8 +58,8 @@ a{color:inherit;font-weight:600}#profit .row b{flex-shrink:0}
 #metrics>div{padding:12px 9px;background:#f6f8f7;overflow-wrap:anywhere}#metrics>div:first-child{background:#e8fbc1}#metrics b{display:block;font-size:clamp(17px,3cqw,25px);letter-spacing:-.6px}#metrics small,#legend{font-size:11px;font-weight:500}.positive{color:#08765d}.negative{color:#a74821}#goalLabel{color:#93570a}
 #brief:not([hidden]){display:flex;align-items:center;gap:12px;justify-content:space-between;border-radius:12px;background:#f3f6f3;padding:14px;font-size:13px}#showInsights{background:#17231e;color:white;white-space:nowrap;font-size:13px}#signal{margin:3px 0}#insights{width:min(550px,94vw);overflow-wrap:anywhere}#closeInsights{float:right;font-size:13px}#breakdown h2{margin-bottom:18px}#breakdown .row b{text-align:right;font-size:14px}#breakdown p{color:var(--muted);font-size:12px}#breakdown summary{cursor:pointer}#monthInput{width:auto;margin:0;font-size:14px}#pick{font-size:14px}
 @container(max-width:645px){#metrics{grid-template-columns:1fr 1fr}#metrics>div{padding:8px 12px}#metrics>div:first-child{grid-column:span 2}#metrics b{font-size:21px}#brief:not([hidden]){flex-direction:column;align-items:stretch}#monthInput{max-width:158px}}
-</style><main><div class=flex><h1>Overview</h1><div id=tools><small id=stamp></small><a class=ov2-open-pos href="https://trry-pos.vercel.app" target="_blank" rel="noreferrer">Open POS</a></div></div>
-<div id="targets" hidden></div><div class=top>
+</style><main><div class=flex><h1>Overview</h1><div id=tools><small id=stamp></small><button type="button" id="quotaRefresh">Refresh</button><a class=ov2-open-pos href="https://trry-pos.vercel.app" target="_blank" rel="noreferrer">Open POS</a></div></div>
+<section id="upcomingQuota" style="margin-bottom:16px;background:#effbd8" hidden></section><div id="targets" hidden></div><div class=top>
 <section class=sale><div class=flex><h2>Today's sales</h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 8h18l-2-5H5L3 8Zm1 0v3q2 4 5 0 3 4 6 0 3 4 5 0V8M5 13v8h14v-8M10 21v-5h4v5"/></svg></div><strong class=amount id=today></strong><div id=separate></div></section>
 <section><div class=flex><h2>Daily retail budget target</h2><button id=edit>Set target</button></div><div id=gap aria-live=polite>Checking target…</div><div id=progress><div id=fill></div></div></section></div>
 <details class="profit" id="profit" hidden></details><details id="drawerReview" style="background:white;padding:14px;margin-bottom:16px"></details><details id="cashCheck" style="background:white;padding:14px;margin-bottom:16px"><summary>Cash reconciliation</summary></details><div class=bottom><section class=graph><div class=flex><div><h2>Daily retail sales</h2><small>Net sales · Philippine time</small></div><input type=month id=monthInput min="2026-12" aria-label="Sales month"><select id=pick aria-label="Select date"></select></div><div id=metrics></div><div id=legend hidden>● Net sales　<span class=positive>━ 7-day average</span>　<span id=goalLabel></span></div><div id=plot></div>
@@ -69,7 +69,7 @@ a{color:inherit;font-weight:600}#profit .row b{flex-shrink:0}
 <dialog id=target><form id=form><h2>Daily retail target</h2><label>Goal in pesos<input id=goal  type=number required min=1 max=99999999 step=1 inputmode=numeric></label><small>For this view only. Reload to restore the budget target.</small><div class=flex><button type=button id=cancel>Cancel</button><button id=apply>Apply</button></div></form></dialog>
 <dialog id=costs aria-label="Review missing costs"></dialog>`;
 
-function chart(el,month,current,rows,total,goal,selected) {
+function chart(el,month,current,rows,total,goal,selected,selectTarget) {
   const a=rows.map(r=>r.value);
   const averages=rows.map(r=>r.insight.avg).filter(Number.isFinite);
   const high=Math.max(goal||0,...a,...averages);
@@ -86,7 +86,7 @@ function chart(el,month,current,rows,total,goal,selected) {
   const solid=partial?pts.slice(0,-1):pts;
   const plot=el("plot"),pick=el("pick");
   el('brief').hidden=el('legend').hidden=false;
-  el('goalLabel').textContent=goal?'┄ Target '+fmt(goal):'';
+  el('goalLabel').textContent=goal?(selectTarget?'┄ Daily average target ':'┄ Target ')+fmt(goal):'';
   const trend=rows.flatMap(({insight:r},i)=>r.avg!=null&&!r.partial?[x(i)+','+(100-y(r.avg))]:[]);
   plot.innerHTML=`<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
     <defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#b9fb40" stop-opacity=".32"/><stop offset="1" stop-color="#b9fb40" stop-opacity=".02"/></linearGradient></defs>
@@ -103,7 +103,12 @@ function chart(el,month,current,rows,total,goal,selected) {
   }
   const select=i=>{
     pick.value=i;
-    renderInsights(el,rows[i].insight,total,goal);
+    const quota=selectTarget?.(i);
+    renderInsights(el,rows[i].insight,total,quota?.retail ?? goal);
+    if(quota?.retail===0){
+      const tile=el('metrics').children[1];
+      if(tile)tile.innerHTML='<span>Daily target</span><b>₱0</b><small>Month covered at opening</small>';
+    }
     plot.querySelectorAll('button').forEach((b,j)=>b.setAttribute("aria-pressed",String(i===j)));
   };
   pick.replaceChildren();
@@ -170,6 +175,7 @@ export async function mountOwner(host,snapshot){
   if(!host.isConnected)return;
   const root=host.attachShadow({mode:"open"});root.innerHTML=template;
   const el=id=>root.getElementById(id),current=data.sales.currentMonth;
+  el("quotaRefresh").onclick=()=>location.reload();
   mountDrawerReview(el("drawerReview"));
   const today=data.sales.available?data.sales.periods?.Today:null;
   const net=today?.historyOK?today.net:null;
@@ -197,13 +203,16 @@ export async function mountOwner(host,snapshot){
   el("showInsights").onclick=()=>el("insights").showModal();
   el("closeInsights").onclick=()=>el("insights").close();
   function repaint(index){
-    if(active)chart(el,active.month,current,active.rows,active.summary.net,active.month>="2027-01"?monthlyPlan.retail/monthDays(active.month):active.month===current?daily:active.goal,index);
+    if(active)chart(el,active.month,current,active.rows,active.summary.net,active.month>="2027-01"?monthlyPlan.retail/monthDays(active.month):active.month===current?daily:active.goal,index,active.selectTarget);
   }
   async function draw(month){
     const request=++revision;
     const planned=month>="2027-01";
     const panel=el("targets");
     panel.hidden=!planned;
+    const upcoming=el('upcomingQuota');
+    upcoming.hidden=!(month==='2026-12' && current===month);
+    if(!upcoming.hidden)upcoming.innerHTML='<div class="flex" style="flex-wrap:wrap"><b>January 2027 goal &nbsp; '+fmt(monthlyPlan.retail+monthlyPlan.manufacturing)+'</b><span>Net retail '+fmt(monthlyPlan.retail)+' &nbsp; / &nbsp; Manufacturing collections '+fmt(monthlyPlan.manufacturing)+'</span></div>';
     root.querySelector(".top").hidden=planned;
     panel.textContent=planned?"Loading monthly progress…":"";
     el("cashCheck").replaceChildren(Object.assign(document.createElement("summary"),{textContent:"Cash reconciliation unavailable"}));active=null;el("insights").close();el("brief").hidden=el("legend").hidden=true;
@@ -213,7 +222,10 @@ export async function mountOwner(host,snapshot){
     try{
       const [result,prior]=await Promise.all([getOverviewMonth(month),month===current?null:overviewBudget(month+"-01").catch(()=>null)]);
       if(request!==revision)return;
-      if(planned)showTargets(panel,result,month,current);
+      const selectTarget=planned?showTargets(panel,result,month,current,index=>{
+        el("pick").value=index;
+        el("pick").onchange();
+      }):null;
       const check=el("cashCheck"),controls=result.summary.controls;
       check.replaceChildren(document.createElement("summary"));
       const add=message=>{const p=document.createElement("p");p.textContent=message;check.append(p)};
@@ -229,7 +241,7 @@ export async function mountOwner(host,snapshot){
         for(const r of controls)if(r.errors)add(r.d+" · "+r.errors+" receipt totals need review");
         for(const r of issues)add(r.d+" · "+r.ref+" · Expected "+fmt(r.expected)+" · Counted "+fmt(r.counted)+" · "+(r.variance==null?"Count missing":r.variance===0?"Balanced":(r.variance>0?"Over ":"Short ")+fmt(Math.abs(r.variance)))+" · Ledger difference "+fmt(r.ledgerDelta));
       }
-      active={...result,month,goal:prior?.target?.cashDaily||null};repaint();
+      active={...result,month,selectTarget,goal:prior?.target?.cashDaily||null};repaint();
       foot.textContent=month===current?"Today’s sales are partial.":"Profit stays on the current month.";
      }catch{if(request===revision){foot.textContent="Month unavailable. Select another month or reload.";panel.textContent="Monthly progress unavailable. Reload to retry."}}
   }
@@ -239,7 +251,7 @@ export async function mountOwner(host,snapshot){
   
   const setGoal=(n,temporary)=>{
     daily=n>0?Number(n):null;
-    if(active?.month===current)repaint(+el("pick").value);
+    if(active?.month===current && !active.selectTarget)repaint(+el("pick").value);
     el('goal').value=n||"";
     el('edit').textContent=n?"Edit target":"Set target";
     const diff=net-n;
@@ -283,6 +295,7 @@ const targetCss = `
 #targets .tg-track i{display:block;height:100%;border-radius:5px;background:var(--ink,#bdff41)}
 #targets .tg-hero .tg-track{background:#41474a}
 #targets .tg-track em{position:absolute;top:-4px;height:17px;width:2px;background:currentColor;box-shadow:0 0 0 1px #191d2040}
+#targets .tg-total{padding:12px 20px;background:#edfacf;color:#284211;border-radius:12px;margin-top:12px;font-size:15px;flex-wrap:wrap}
 #targets .tg-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:16px 0 10px}
 #targets .tg-card{background:white;border:1px solid #dfe3e6;border-radius:16px;padding:21px 24px}
 #targets .tg-icon{display:grid;place-items:center;background:var(--wash);color:var(--ink);height:34px;width:34px;border-radius:10px}
@@ -296,7 +309,7 @@ const targetCss = `
 #targets .tg-fine{color:#5a636c;font-size:12px;line-height:1.65;margin:5px 2px}
 @container(max-width:760px){#targets .tg-pair{grid-template-columns:1fr;gap:10px}#targets .tg-card,#targets .tg-hero{padding:16px}#targets .tg-stats{grid-template-columns:1fr 1fr}#targets .tg-stats>div:first-child{grid-column:1/-1}#targets .tg-stats>div+div{padding-left:0;border:0}#targets .tg-stats b{font-size:21px}#targets .tg-stats>div:first-child b{font-size:30px}#targets .tg-head,#targets .tg-foot{flex-wrap:wrap}#targets .tg-money{font-size:24px}#targets .tg-need{font-size:13px}}
 `;
-function showTargets(node,result,month,current) {
+function showTargets(node,result,month,current,onDay) {
   const {rows,summary}=result;
   const days=monthDays(month),last=rows.length;
   const payments=new Map((summary.controls||[]).map(r=>[r.d,r.amount]));
@@ -305,8 +318,8 @@ function showTargets(node,result,month,current) {
   const goals=Object.values(monthlyPlan),totalGoal=goals[0]+goals[1];
   const sum=values=>values.every(Number.isFinite)?Math.round(values.reduce((a,b)=>a+b,0)*100)/100:null;
   const percent=(a,g)=>a==null?'Unavailable':(100*a/g).toFixed(1)+'%';
-  let day=last;
-  function paint(){
+  return function paint(index){
+    const day=index+1;
     const key=month+'-'+String(day).padStart(2,'0');
     const label=new Date(key+'T00:00:00Z').toLocaleDateString('en-US',{month:'short',year:'numeric',day:'numeric',timeZone:'UTC'});
     const today=day===last&&month===current;
@@ -319,9 +332,14 @@ function showTargets(node,result,month,current) {
     const line=(k,v,cls='')=>'<div class="tg-row '+cls+'"><span>'+k+'</span><b>'+v+'</b></div>';
     const track=(a,g)=>'<div class="tg-track"><i style="width:'+(a==null?0:Math.min(100,Math.max(0,a*100/g)))+'%"></i><em style="left:'+day*100/days+'%"></em></div>';
     const pace=Math.round(totalGoal*day/days*100)/100;
+    const targets=goals.map((goal,i)=>{
+      const before=sum(daily[i].slice(0,-1));
+      return before==null?null:Math.round(Math.max(0,Math.round((goal-before)*100))/(days-day+1))/100;
+    });
+    const todaySum=sum(daily.map(values=>values.at(-1)));
+    const todayGoal=sum(targets);
     const cards=goals.map((goal,i)=>{
-      const amount=amounts[i],paid=daily[i].at(-1),before=sum(daily[i].slice(0,-1));
-      const need=before==null?null:Math.ceil(Math.max(0,goal-before)*100/(days-day+1))/100;
+      const amount=amounts[i],paid=daily[i].at(-1),need=targets[i];
       const name=i?'Manufacturing':'Retail',type=i?'Payments received':'Net sales';
       return `<div class="tg-card" style="--ink:${i?'#5750bd':'#087861'};--wash:${i?'#eeecff':'#e3f7ef'}">
       <div class="tg-row"><div class="tg-title"><span class="tg-icon">${icons[i]}</span>${name}</div><span class="tg-chip">${percent(amount,goal)}</span></div>
@@ -334,10 +352,11 @@ function showTargets(node,result,month,current) {
       <div class="tg-row tg-head"><div class="tg-title"><span class="tg-lime">${icon('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>')}</span>Monthly target</div>
       <div class="tg-date"><button aria-label="Previous day" ${day===1?'disabled':''}>‹</button>${label}<button aria-label="Next day" ${day===last?'disabled':''}>›</button></div></div>
       <div class="tg-stats"><div><span>Month to date</span><b>${fmt(total)}</b></div><div><span>Monthly goal</span><b>${fmt(totalGoal)}</b></div><div><span>Left this month</span><b class="tg-lime">${gap(totalGoal,total)}</b></div></div>
-      ${track(total,totalGoal)}<div class="tg-row tg-foot"><b class="tg-lime">${total==null?'Combined total unavailable':percent(total,totalGoal)+' achieved'}</b><span class="tg-note">Day ${day} of ${days} &nbsp; / &nbsp; Target by day-end ${fmt(pace)}</span></div></div>
+      ${track(total,totalGoal)}<div class="tg-row tg-foot"><b class="tg-lime">${total==null?'Combined total unavailable':percent(total,totalGoal)+' achieved'}</b><span class="tg-note">Day ${day} of ${days} &nbsp; / &nbsp; Planned pace by day-end ${fmt(pace)}</span></div></div>
+      <div class="tg-row tg-foot tg-total"><b>${today?'Today':label} &nbsp; ${fmt(todaySum)} of ${fmt(todayGoal)}</b><span>${todayGoal==null||todaySum==null?'Combined quota unavailable':todaySum>=todayGoal?'Combined quota met':gap(todayGoal,todaySum)+(today?' still needed today':' short for the day')}</span></div>
       <div class="tg-pair">${cards.join('')}</div>
-      <div class="tg-fine">The marker shows planned progress by day-end. Each daily target spreads the remaining goal at the start of that day over the calendar days left, including that day.<br>Retail excludes refunds. Manufacturing counts deposits and balances when paid, including DTF payments. Combined progress includes both.</div>`;
-    node.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{day=Math.min(last,Math.max(1,day+(i?1:-1)));paint()});
-  }
-  paint();
+      <div class="tg-fine">The marker shows planned progress by day-end. Each daily target spreads the remaining goal at the start of that day over the calendar days left, including that day.<br>Retail is net of refunds. Manufacturing counts deposits and balances when paid, including DTF payments. Combined progress includes both.</div>`;
+    node.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{onDay(index+(i?1:-1))});
+    return {retail:targets[0]};
+  };
 }
