@@ -233,8 +233,12 @@ export async function mountPlan(host,initialMonth,api=request,preview=false) {
 @media(max-width:760px){.layout,.money{grid-template-columns:1fr}section{padding:15px}.money{gap:6px}.money div{display:flex;justify-content:space-between;align-items:center;padding:12px}.money strong{font-size:21px}.money small{font-size:12px}.flex{gap:6px}header{margin:15px 0}h1{font-size:23px}h2{font-size:17px}small,.note,.totals{font-size:12px}nav span{font-size:11px;padding-left:8px}nav>div{gap:8px}td:first-child{width:40%}td{font-size:13px}.pill{width:73px;font-size:11px;padding:6px 3px}td:last-child{padding-left:6px}button{font-size:13px;padding:9px}footer{flex-wrap:wrap}.totals{flex-wrap:wrap}.layout{gap:12px;margin-top:12px}}
 
   [hidden]{display:none!important}select{padding:10px;border-radius:8px;border:1px solid #dce4dc;background:white;font:inherit}button:disabled{opacity:.5;cursor:wait}#notice,#error{color:#9b381d}#notice:not(:empty){padding:8px}#notice button{font-size:12px;padding:5px}td{overflow-wrap:anywhere}dialog{max-height:90vh}header{margin-top:6px}h1{font-size:22px}
-  </style><main><header><h1>Operating expenses</h1><select aria-label="Budget month" id=month></select></header>
-<section><div class=flex><h2>My Money</h2><small id=date></small></div><div class=money><div><small>Cash on hand</small><strong id=cash>—</strong></div><div><small>Monthly budget</small><strong id=budget></strong></div><div id=box><small id=caption>Available after budget</small><strong id=available></strong></div></div></section>
+  .check{display:grid;grid-template-columns:1.15fr 1fr;gap:26px;margin-top:20px;border-top:1px solid #e5ebe6;padding-top:20px}.inputs{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0 9px}.inputs label{font-size:12px;color:#53615a}.inputs input{font-size:16px;color:#192720;font-weight:600}.result{background:#143f31;color:white;border-radius:12px;padding:18px 21px;display:flex;flex-direction:column;justify-content:center}.result strong{color:#dbfba9;font-size:34px}.result small{color:#e2eee7}.result b{border-radius:20px;color:#143f31;background:#dbfba9;font-size:12px;padding:5px 11px}.warn b{background:#ffe4af}.warn strong{color:#ffe4af}.bad b{background:#ffcabf}.bad strong{color:#ffcabf}.quick{display:flex;gap:6px}.quick button{padding:6px 11px;font-size:12px}.quick button[aria-pressed=true]{background:#def8b6}.highlight{background:#f1f5ed;color:inherit}.highlight strong,.highlight small{color:#143f31}.check p{color:#647169;font-size:12px;margin-top:4px}.result .flex{flex-wrap:wrap}input{min-width:0}.money strong{font-size:clamp(21px,2.5vw,30px)}@media(max-width:760px){.check{grid-template-columns:1fr;gap:12px;padding-top:14px;margin-top:14px}.result{padding:14px}.quick{flex-wrap:wrap}.inputs{gap:7px}.inputs label{font-size:11px}.result strong{font-size:29px}.money strong{font-size:20px}.money div{padding:9px}.inputs input{padding:8px!important}header{flex-wrap:wrap}}
+</style><main><header><h1>Operating expenses</h1><select aria-label="Budget month" id=month></select></header>
+<section><div class=flex><h2>My Money</h2><small id=date></small></div><div class=money><div><small>Cash on hand</small><strong id=cash>—</strong></div><div><small>Monthly budget</small><strong id=budget></strong></div><div id=box><small id=caption>Available after budget</small><strong id=available></strong></div></div><div class=check><div><h2>Can I Afford This?</h2><p>Try a purchase outside your budget. Nothing here is saved.</p>
+<div class=inputs><label>Purchase amount (₱)<input id=cost inputmode=decimal placeholder="0" autocomplete=off></label><label>Extra cash to keep (₱)<input id=keep autocomplete=off inputmode=decimal placeholder="0"></label></div>
+<div class=quick><button class=plain data-cost="10000">₱10k</button><button class=plain data-cost="25000">₱25k</button><button class=plain data-cost="50000">₱50k</button><button class=plain data-cost="75000">₱75k</button><button class=plain id=clear>Clear</button></div></div>
+<div class=result id=answer aria-live=polite><div class=flex><span id=label></span><b id=decision></b></div><strong id=balance></strong><small id=reason></small></div></div></section>
 <div class=layout><section><div class=flex><h2>Monthly Bills</h2><button id=add>＋ Add Expense</button></div>
 <div class="flex totals"><span>Paid &nbsp;<b id=paid></b></span><span>Unpaid &nbsp;<b id=due></b></span></div><div class=track><div id=progress></div></div>
 <div role="alert" id=notice></div><table><thead><tr><th>Bill</th><th>Amount</th><th>Status</th></tr></thead><tbody id=rows></tbody></table>
@@ -243,12 +247,45 @@ export async function mountPlan(host,initialMonth,api=request,preview=false) {
 <section><h2>Sales Required</h2><div class=highlight>Daily sales needed<strong id=daily></strong><small id=terms></small></div>
 <div class="flex line"><span>Monthly sales needed</span><b id=required></b></div>
 <div class="flex line" id=goalRow><span>January sales goal</span><b>₱350,000</b></div>
-<div class=after id=forecast><span id=profitLabel>Left after budget at goal</span><strong id=profit></strong></div><p class=note id=explain></p></section></div>
+<div class="flex line" id=goalDay><span>Daily sales for goal</span><b id=goalValue></b></div><div class=after id=forecast><span id=profitLabel>Left after budget at goal</span><strong id=profit></strong></div><p class=note id=explain></p></section></div>
 <footer><small id=status role=status></small><button type=button class=plain id=edit>Edit budget</button></footer></main>
 <dialog id=modal><form id=form><h2>Add Expense</h2><label>Expense name<input required maxlength=45 id=titleInput placeholder="e.g. Machine repair"></label><label>Amount (₱)<input required type=number min=.01 max=99999999 step=.01 id=amount inputmode=decimal placeholder="0.00"></label><p class=note>New expenses start Unpaid for this month only. Exclude expenses already recorded in POS.</p><p class=note id=impact></p><p id=error></p><div class=flex style="margin-top:18px"><button type=button class=plain id=cancel>Cancel</button><button>Add Expense</button></div></form></dialog>
 `;
   const put=(id,value)=>$(id).textContent=value;
   for(const m of months)$("month").add(new Option(new Date(m+"T00:00:00Z").toLocaleDateString("en-PH",{month:"long",year:"numeric",timeZone:"UTC"}),m));
+  // Local what-if amounts in centavos. Never submitted with bill changes.
+  let free=null;
+  function readAmount(id){
+    const raw=$(id).value.trim();
+    if(!raw)return 0;
+    if(!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(raw))return null;
+    const value=Number(raw.replaceAll(",",""));
+    return valid(value)?cents(value):null;
+  }
+  function calculate(){
+    const cost=readAmount("cost"),reserve=readAmount("keep");
+    root.querySelectorAll("[data-cost]").forEach(btn=>btn.setAttribute("aria-pressed",String(cost===cents(Number(btn.dataset.cost)))));
+    function result(style,label,status,amount,reason){
+      $("answer").className="result "+style;
+      put("label",label);put("decision",status);
+      put("balance",money(amount===null?null:Math.abs(amount)/100));put("reason",reason);
+    }
+    if(free===null)return result("warn","Available after budget","Unavailable",null,"Check the cash snapshot and budget for this month.");
+    if(cost===null||reserve===null)return result("bad","Left after purchase","Check amount",null,"Enter 0 to 99,999,999 with up to two decimal places.");
+    const left=free-cost;
+    const label=cost?"Left after purchase":"Available after budget";
+    if(left<0)return result("bad","Budget shortfall","Over budget",left,"The monthly budget would be short by "+money(-left/100)+".");
+    if(left<reserve)return result("warn",label,"Below reserve",left,"You would be "+money((reserve-left)/100)+" below your extra reserve.");
+    if(!left)return result("warn",label,"No cash left",0,"The budget is covered with no extra cash left.");
+    if(!cost)return result("",label,"Ready",free,"Enter a purchase amount to check your balance.");
+    result(left===reserve?"warn":"",label,left===reserve?"At reserve":"Fits budget",left,
+      reserve?money((left-reserve)/100)+" left above your extra reserve.":money(free/100)+" available − "+money(cost/100)+" purchase.");
+  }
+  for(const btn of root.querySelectorAll("[data-cost]"))btn.onclick=()=>{
+    $("cost").value=Number(btn.dataset.cost).toLocaleString("en-PH");calculate();
+  };
+  $("clear").onclick=()=>{$("cost").value=$("keep").value="";calculate();};
+  $("cost").oninput=$("keep").oninput=calculate;
   function render(){
     const {plan,bills,stats,cash_snapshot:snap}=record;
     const r=estimate(plan,stats),rows=bills.rows;
@@ -277,13 +314,15 @@ export async function mountPlan(host,initialMonth,api=request,preview=false) {
     put("cash",money(cash));
     put("date",cash==null?"No snapshot": "As of "+new Date(snap.as_of+"T00:00:00Z").toLocaleDateString("en-PH",{year:"numeric",month:"short",day:"numeric",timeZone:"UTC"}));
     const left=ok&&cash!=null?cents(cash)-cents(r.cash):null;
+    free=left;calculate();
     put("caption",left<0?"Cash shortfall":"Available after budget");
     $("box").classList.toggle("negative",left<0);
     put("available",money(left==null?null:Math.abs(left)/100));
     for(const [id,val] of Object.entries({budget:r?.cash,total:r?.cash,buffer:buffer/100,daily:r?.cashDaily,required:r?.cashMonthly}))put(id,money(ok?val:null));
     put("terms",plan.days+" selling days · "+plan.margin+"% gross margin");
     const jan=month==="2027-01-01";
-    for(const id of ["goalRow","forecast","explain"])$(id).hidden=!jan;
+    put("goalValue",money(ok?Math.ceil(350000/plan.days):null));
+    for(const id of ["goalDay","goalRow","forecast","explain"])$(id).hidden=!jan;
     const gross=350000*plan.margin/100, profit=ok?gross-r.cash:null;
     put("profitLabel",profit<0?"Shortfall at goal":"Left after budget at goal");
     $("forecast").classList.toggle("negative",profit<0);
@@ -313,7 +352,7 @@ export async function mountPlan(host,initialMonth,api=request,preview=false) {
   async function refresh(m){
     if(busy||$("modal").open||!$("month"))return;
     lock(true);
-    try{record=await read(m);month=m;lock(false);render();}
+    try{record=await read(m);if(month!==m)$("cost").value=$("keep").value="";month=m;lock(false);render();}
     catch{lock(false);$("month").value=month;put("notice","Could not refresh. Reload this page.");}
   }
   $("month").onchange=()=>refresh($("month").value);
@@ -539,3 +578,4 @@ export async function overviewBudget(month) {
   const {plan,stats}=await request(month);
   return {target:plan && stats ? estimate(plan,stats) : null, margin:plan?.margin};
 }
+
