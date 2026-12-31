@@ -539,6 +539,23 @@ function reportingCost(variant,overrides) {
   return cost==null || Number(cost)===0 ? overrides?.[variant.id] ?? cost : cost;
 }
 
+// December import only. Unit costs in pesos, keyed by the historical label.
+// Never change sale prices, the live catalog, or subsequent months.
+const december2026Costs = new Map([
+  ["EARRINGS 50", 10],
+  ["CROPSHIRT PLAIN 280", 209],
+  ["DENIM SHORT 430", 270],
+  ["ACIDWASH CARGO PANTS 680", 380],
+  ["BUCKETHAT 200", 100],
+  ["CARGO DENIM PANTS 480", 330],
+  ["LINING CROPSHIRT 349", 230],
+  ["CHINO SHORTS 250", 150],
+  ["PAPERBAG 35", 12],
+  ["BEANNIEHAT 110", 60],
+  ["PAPERBAG 15", 6],
+  ["PAPERBAG 25", 10],
+]);
+
 function retailProfit(pos,history,variants,overrides) {
   const label=value=>String(value||"").trim().toUpperCase().replace(/[ -]+/g," ");
   const catalog=new Map();
@@ -558,7 +575,8 @@ function retailProfit(pos,history,variants,overrides) {
     imported+=amount;
     provisional+=row.provisional||0;
     const name=label(row.item);
-    const cost=catalog.get(name==="BOXTEE 490"?"TRRY 490":name)?.cost;
+    const historical = row.dateKey?.startsWith("2026-12-") ? december2026Costs.get(name) : undefined;
+    const cost=historical !== undefined ? historical * 100 : catalog.get(name==="BOXTEE 490"?"TRRY 490":name)?.cost;
     if(!cost || !Number.isSafeInteger(row.qty) || row.qty<=0) {
       unmatched.set(name,(unmatched.get(name)||0)+amount);
       continue;
