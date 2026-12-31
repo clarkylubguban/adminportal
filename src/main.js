@@ -729,6 +729,7 @@ let inventoryEffectiveAccessError = "";
 let purchasingSuppliersEffectiveAccess = { module: "purchasing_suppliers", allowed: false, source: "none", expiresAt: null };
 let purchasingSuppliersEffectiveAccessLoadState = "idle";
 let purchasingSuppliersEffectiveAccessError = "";
+let workboardExpanded = false;
 let workboardFilterStatus = "active";
 let workboardFilterPriority = "";
 let workboardFilterSource = "";
@@ -2769,16 +2770,21 @@ function renderWorkboardPage() {
   if (!canViewWorkboardRoute()) {
     return `<section class="mvp-page workboard-page" data-dashboard="workboard"><div class="mvp-page-title"><div><span>Home › Workboard</span><h1>Workboard</h1><p>Task planning is not enabled for this account.</p></div></div></section>`;
   }
-  const visibleTasks = getVisibleWorkboardTasks();
+  const allVisible = getVisibleWorkboardTasks();
+  const expanded = workboardExpanded || workboardFilterStatus !== "active";
+  const visibleTasks = expanded ? allVisible : allVisible.slice(0, 3);
   return `<section class="mvp-page workboard-page" data-dashboard="workboard">
     <div class="mvp-page-title">
-      <div><span>Home › Workboard</span><h1>Workboard</h1><p>Assign tasks, track progress, and review completed work.</p></div>
+      <div><span>Home › Workboard</span><h1>Workboard</h1><p>${expanded ? "All tasks and filters" : "Up to 3 tasks across the board"}</p></div>
       ${canManageWorkboardTasks() ? `<button class="ops-gold-button" data-workboard-create type="button">Create Task</button>` : ""}
     </div>
     ${renderWorkboardStateNotice()}
-    ${renderAutoPlanTodayPanel()}
-    ${renderWorkboardSummary()}
-    ${renderWorkboardFilters()}
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0">
+      <button type="button" class="note-button" data-workboard-view="${expanded ? 'compact' : 'all'}" aria-expanded="${expanded}">${expanded ? "Show top 3" : "View all"}</button>
+      ${!expanded && allVisible.length>3 ? `<small>${allVisible.length-3} more</small>` : ""}
+      ${workboardFilterStatus!=="archived" ? '<button type="button" class="note-button" data-workboard-view="archived">Archived</button>' : ""}
+    </div>
+    ${expanded ? renderAutoPlanTodayPanel() + renderWorkboardSummary() + renderWorkboardFilters() : ""}
     ${workboardLoadState === "loading" ? `<div class="my-tasks-empty"><strong>Loading Workboard</strong><span>Checking task records.</span></div>` : ""}
     ${workboardLoadState === "ready" ? renderWorkboardTaskList(visibleTasks) : ""}
     ${renderWorkboardDrawer()}
@@ -12587,6 +12593,13 @@ function handleAccountEscape(event) {
   if (changed) render();
 }
 function bindWorkboardEvents() {
+  document.querySelectorAll("[data-workboard-view]").forEach((button) => button.addEventListener("click", () => {
+    const mode = button.dataset.workboardView;
+    workboardExpanded = mode !== "compact";
+    workboardFilterStatus = mode === "archived" ? "archived" : "active";
+    workboardFilterPriority = workboardFilterSource = workboardFilterAssignee = workboardFilterReviewer = workboardSearch = "";
+    loadWorkboardTasks();
+  }));
   document.querySelector("[data-workboard-create]")?.addEventListener("click", openWorkboardCreate);
   document.querySelector("[data-auto-plan-submit]")?.addEventListener("click", submitAutoPlanToday);
   document.querySelector("[data-auto-plan-drafts]")?.addEventListener("click", openAutoPlanDraftView);
