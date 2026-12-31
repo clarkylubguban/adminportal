@@ -840,15 +840,16 @@ let isMobileSidebarOpen = false;
 let isMasterCatalogNavExpanded = false;
 let isSupplyInventoryNavExpanded = false;
 
-// Keep the connected expense form (including shadow inputs, focus and open
-// dialogs) when only the surrounding Admin shell is being redrawn.
-const expenseViewOwners = new WeakMap();
+// Preserve stateful pages during background shell updates. Their shadow roots
+// must stay connected to keep data requests, focus and open dialogs intact.
+const shellViewOwners = new WeakMap();
+const persistentViews = "#store-expenses, #employee-team, .mvp-overview-page";
 function updateAdminShell(root, markup, ownerKey) {
-  const previous = ownerKey && root.querySelector("#store-expenses, #employee-team");
-  if (previous && expenseViewOwners.get(previous) === ownerKey) {
+  const previous = ownerKey && root.querySelector(persistentViews);
+  if (previous && shellViewOwners.get(previous) === ownerKey) {
     const template = document.createElement("template");
     template.innerHTML = markup;
-    const next = template.content.querySelector("#store-expenses, #employee-team");
+    const next = template.content.querySelector(persistentViews);
     if (next && previous.parentElement.matches(".workspace") &&
         next.parentElement.matches(".workspace") &&
         previous.parentElement.parentElement.matches(".app-shell") &&
@@ -860,8 +861,8 @@ function updateAdminShell(root, markup, ownerKey) {
     }
   }
   root.innerHTML = markup;
-  const mounted = ownerKey && root.querySelector("#store-expenses, #employee-team");
-  if (mounted) expenseViewOwners.set(mounted, ownerKey);
+  const mounted = ownerKey && root.querySelector(persistentViews);
+  if (mounted) shellViewOwners.set(mounted, ownerKey);
   return false;
 }
 
@@ -995,8 +996,11 @@ function render() {
   `;
 
   const actorId = (currentRoute==="Employees" ? canManageWorkboardTasks() : ["Expenses", "OPEX"].includes(currentRoute) && canViewExpenses()) && getAdminActorUserId();
-  const expenseOwner = actorId ? JSON.stringify([actorId, adminUser.role, currentRoute, location.search]) : null;
-  const keptExpenses = updateAdminShell(document.getElementById("root"), shellMarkup, expenseOwner);
+  const ownerOverview = currentRoute === "Overview" && adminUser?.role === "owner"
+    && new URLSearchParams(location.search).get("view") !== "analytics";
+  const viewActor = ownerOverview ? getAdminActorUserId() : actorId;
+  const viewKey = viewActor ? JSON.stringify([viewActor, adminUser.role, currentRoute, location.pathname, location.search]) : null;
+  const keptView = updateAdminShell(document.getElementById("root"), shellMarkup, viewKey);
   bindEvents();
   document.querySelectorAll(".shift-launch").forEach(button => {
     button.onclick = () => openShift({
@@ -1005,7 +1009,7 @@ function render() {
       scan: adminUser?.role==="staff", actor: getAdminActorUserId, mine: canViewMyTasksRoute(), board: canViewWorkboardRoute()
     });
   });
-  if(!keptExpenses && currentRoute==="Employees" && canManageWorkboardTasks()){
+  if(!keptView && currentRoute==="Employees" && canManageWorkboardTasks()){
     mountEmployeeTeam(document.getElementById("employee-team"),{
       actor:getAdminActorUserId, role:adminUser.role, session:()=>adminAuthSession,
       canAssign:!adminUser.isTest && canViewWorkboardRoute(),
@@ -1030,7 +1034,7 @@ function render() {
     mountCashAdvance(document.getElementById("cash-advance"),{admin:true,
       rpc:(op,payload)=>advanceRpc("pos_cash_advance_v1",{op,payload},adminAuthSession?.access_token)});
   }
-  if(!keptExpenses && ["Expenses", "OPEX"].includes(currentRoute) && canViewExpenses()){
+  if(!keptView && ["Expenses", "OPEX"].includes(currentRoute) && canViewExpenses()){
     mountStoreExpenses(document.getElementById("store-expenses"),()=>adminAuthSession?.access_token, currentRoute === "OPEX");
   }
 }
