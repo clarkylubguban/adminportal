@@ -57,12 +57,30 @@ function payslip(p) {
     <div class="es-row"><span>Gross pay</span><b>${money(p.gross)}</b></div>
     ${p.lines.map(l=>`<div class="es-row"><span>Cash advance · ${esc(l.ref)}</span><b>− ${money(l.amount)}</b></div>`).join("")}
     <div class="es-row"><strong>After CA</strong><h2>${money(p.net)}</h2></div>
+    ${earlyPayment(p)}
     <p>CA carried forward · ${money(p.remaining)}</p>
     ${p.records?`<p>Late ${p.late} min · Undertime ${p.early} min</p>`:""}
     <p>Other deductions and premiums are excluded.</p>
     </div><button data-print type="button">Print / Save PDF</button></details>`;
 }
 
+function earlyPayment(p) {
+  if(!p.paidEarly) return "";
+  const due=p.balanceDue;
+  return `<div class="es-row"><span>Paid early · ${esc(new Date(p.paidAt).toLocaleDateString("en-PH",{timeZone:"Asia/Manila"}))}</span><b>${money(p.paidEarly)}</b></div>
+    ${due==null?"<p>Wait for time-out and reviews before paying any balance.</p>":
+    `<div class="es-row"><strong>${due<0?"Excess · manual review":p.confirmed?"Final payment":"Still to pay"}</strong><b>${money(Math.abs(due))}</b></div>`}
+    ${due<0?"<p>No automatic deduction. Resolve separately with the employee.</p>":""}`;
+}
+function earlyOffer(p) {
+  const offer=p.earlyOffer;
+  if(!offer) return "";
+  return `<section><h3>Early Payroll Release</h3>
+    <p>Reviewed gross ${money(p.gross)} + today’s full rate ${money(offer.rate)} − CA ${money(offer.ca)}</p>
+    ${offer.excluded?`<strong>${offer.excluded} other pending item(s) excluded. This is a partial payment.</strong>`:""}
+    <p>Time out as usual. Review OT, short hours and CA at final close.</p>
+    <button type="button" class="es-action" data-early>Record early payment · ${money(offer.amount)}</button></section>`;
+}
 function paySummary(d) {
   const p=d.payroll;
   if (!p) return "<p>Salary unavailable. Refresh to retry.</p>";
@@ -75,12 +93,13 @@ function paySummary(d) {
     <div class="es-row"><span>Cash advance</span><b>− ${money(p.deduction)}</b></div>
     ${p.lines.map(line=>`<p>${esc(line.ref)} · ${money(line.amount)}</p>`).join("")}
     <div class="es-row"><strong>After CA</strong><h2>${money(p.net)}</h2></div>
+    ${earlyPayment(p)}${d.owner?earlyOffer(p):""}
     ${p.remaining?`<p>CA balance carried forward · ${money(p.remaining)}</p>`:""}
     ${p.confirmed?"<p>Payroll release recorded. CA already applied.</p>":
       p.pending?`<p>${p.pending} items pending review.</p>`:
       !p.days?"<p>No payable shifts yet.</p>":
       !eligible?`<p>Estimate only until ${esc(p.end)}.</p>`:
-      d.owner?'<button class="es-action" data-release>Confirm payroll release</button>':"<p>Awaiting owner confirmation.</p>"}
+      d.owner?`<button class="es-action" data-release>${p.paidEarly?"Finalize payroll":"Confirm payroll release"}</button>`:"<p>Awaiting owner confirmation.</p>"}
   </div>`;
 }
 
@@ -240,7 +259,7 @@ export function openShift({rpc,actor,mine,board,access,kiosk=false,focus="",scan
       data=result;
       attachAccess(data);
       draw(data,review&&data.shift?.in&&!data.shift.out);
-      if(changes.p_action) alert.textContent=changes.p_action==="schedule"?"Schedule saved.":changes.p_action==="ot"?"Overtime reviewed.":changes.p_action==="release_payroll"?"Payroll confirmed.":changes.p_action==="rate"?"Rate saved.":changes.p_action==="review"?"Day reviewed.":"Attendance recorded.";
+      if(changes.p_action) alert.textContent=changes.p_action==="early_payroll"?"Early payment recorded. Time out as usual.":changes.p_action==="schedule"?"Schedule saved.":changes.p_action==="ot"?"Overtime reviewed.":changes.p_action==="release_payroll"?"Payroll confirmed.":changes.p_action==="rate"?"Rate saved.":changes.p_action==="review"?"Day reviewed.":"Attendance recorded.";
     } catch(e) {
       alert.textContent=e.message||"Unable to load shift.";
       if(!data) content.innerHTML='<button data-refresh>Retry</button>';
@@ -277,9 +296,23 @@ export function openShift({rpc,actor,mine,board,access,kiosk=false,focus="",scan
       frame.contentWindow.print();
       return;
     }
+    if("early" in b && data.owner && data.payroll?.earlyOffer) {
+      const p=data.payroll, offer=p.earlyOffer;
+      if(confirm(`Record ${money(offer.amount)} as paid to ${p.name} for ${p.start} to ${p.end}? Includes today at ${money(offer.rate)}. Other pending items excluded: ${offer.excluded}. CA of ${money(offer.ca)} posts at final close. Confirm only once payment is made. No money is transferred.`))
+        load({p_action:"early_payroll",snapshot:p});
+      return;
+    }
     if("release" in b && data.owner && !data.payroll.confirmed) {
       const p=data.payroll;
       const name=data.people.find(person=>person.id===data.employee).name;
+      if(p.paidEarly) {
+        if(p.pending || p.balanceDue==null) return;
+        const note=p.balanceDue<0?`Excess of ${money(-p.balanceDue)} for separate manual review. No automatic recovery.`:
+          `Final payment only: ${money(p.balanceDue)}. Confirm after settling it.`;
+        if(confirm(`Close ${name}’s payroll for ${p.start} to ${p.end}? Already paid ${money(p.paidEarly)}. ${note} Post CA of ${money(p.deduction)} once and lock this cutoff?`))
+          load({p_action:"release_payroll",snapshot:p,ackEarly:p.paidEarly,creditReview:p.balanceDue<0?"manual":null});
+        return;
+      }
       if(confirm(`Record payroll release for ${name} (${p.start} to ${p.end})? Deduct ${money(p.deduction)} from CA and record ${money(p.net)} after CA. This locks the cutoff. No cash is transferred or added to the drawer.`))
         load({p_action:"release_payroll",snapshot:p});
       return;

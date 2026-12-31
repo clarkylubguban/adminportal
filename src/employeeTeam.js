@@ -14,9 +14,9 @@ const tabs={overview:'Overview',today:'Today',payroll:'Payroll',access:'Access'}
 function row(u,tab,today){
  if(tab==='payroll'){
   const p=u.pay;
-  const status=p.confirmed?badge('Released','green'):p.pending?badge(p.pending+' for review','amber'):
+  const status=p.confirmed?badge('Released','green'):p.paidEarly?badge(p.pending?'Paid early · review':'Paid early · finalize','amber'):p.earlyOffer?badge('Early release available','green'):p.pending?badge(p.pending+' for review','amber'):
     !p.days?badge('No paid shifts'):p.end>today?badge('In progress'):badge('Ready','green');
-  return [status,money(p.gross),money(p.deduction),`<b>${money(p.net)}</b>`,p.confirmed?'Payslip':'Review'];
+  return [status,money(p.gross),money(p.deduction),`<b>${money(p.net)}</b>${p.paidEarly?`<small> · Paid early ${money(p.paidEarly)}</small>`:""}`,p.confirmed?'Payslip':'Review'];
  }
  if(tab==='access')return [u.hasPin?badge('PIN set','green'):badge('No PIN','amber'),esc(u.start||'—'),esc(u.end||'—'),u.pending?badge(u.pending+' pending','amber'):'Up to date','Schedule'];
  const done=u.tasks.filter(t=>t.status==='DONE').length;
@@ -68,7 +68,7 @@ function renderList({people,today},tab){
    ${cells.map((v,n)=>`<div><small class="et-label">${labels[n]}</small>${v}</div>`).join('')}
    <button data-member="${i}" aria-label="${action} for ${esc(u.name)}">${action}</button></div>`
  }).join('')||'<p>No active staff.</p>'}</div>
- ${tab==='payroll'?'<p>Estimates exclude pending shifts. CA posts once when the owner confirms payroll release.</p>':''}`;
+ ${tab==='payroll'?'<p>Totals show earnings after CA, before early payments. Open Review for the amount still due. Estimates exclude pending shifts. CA posts once when the owner confirms payroll release.</p>':''}`;
 }
 
 // Use the Workboard commands and retain both retry keys until assignment succeeds.
