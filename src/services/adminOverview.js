@@ -554,6 +554,8 @@ const december2026Costs = new Map([
   ["BEANNIEHAT 110", 60],
   ["PAPERBAG 15", 6],
   ["PAPERBAG 25", 10],
+  ["CROPSHIRT 280", 209],
+  ["BAGGY PANTS 649", 380],
 ]);
 
 function retailProfit(pos,history,variants,overrides) {
