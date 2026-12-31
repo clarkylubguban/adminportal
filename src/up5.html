@@ -1,11 +1,11 @@
 <!DOCTYPE html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>TRRY · Stock & production</title>
-<style>*{box-sizing:border-box}body{margin:0;font:14px/1.5 Arial;color:#13171c;background:#f6f5f1}header,nav,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{background:#10151b;color:white;padding:16px 5%;justify-content:space-between}header a{color:white}a{color:inherit;font-weight:bold}main{max-width:1180px;margin:auto;padding:24px 4%}small,.tag{font:12px monospace;letter-spacing:.04em}.tag{background:#ecffad;color:black;padding:5px 9px;border-radius:5px}h1{letter-spacing:-1px;margin:18px 0 4px}h3{margin:0 0 9px}p{color:#535961;margin:6px 0 16px}button,select,input{border:1px solid #cdd1d3;background:white;padding:10px;border-radius:7px;font:inherit;color:inherit;max-width:100%}button{cursor:pointer;font-weight:bold}button:hover{border-color:black}button.on,.primary{background:#161b21;color:white}button:disabled{opacity:.45;cursor:default}section{background:white;padding:18px;border:1px solid #dedfdc;border-radius:12px;margin:14px 0}.scroll{overflow:auto;max-height:58vh}table{border-collapse:separate;border-spacing:0;width:100%;text-align:left}td,th{padding:7px;border-bottom:1px solid #eee;white-space:nowrap}th{position:sticky;top:0;background:#f6f7f4;z-index:1}td:first-child{position:sticky;left:0;background:white}td input{width:80px}input:focus{outline:2px solid #798b44}input.dirty{background:#f1ffcb}footer{position:sticky;bottom:0;padding:14px 0;background:#f6f5f1;z-index:2}.row.end{justify-content:space-between}label{display:block}.warn,#error{color:#873d00}#error{position:sticky;top:0;background:#fff1dd;z-index:5}#error:not(:empty){padding:12px}.ok{color:#286132}nav{gap:6px}@media(max-width:600px){main{padding:14px}section{padding:12px}button{padding:9px}h1{font-size:24px}nav button{font-size:13px}td input{width:62px}td,th{padding:5px}}</style>
+<style>*{box-sizing:border-box}body{margin:0;font:14px/1.5 Arial;color:#13171c;background:#f6f5f1}header,nav,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{background:#10151b;color:white;padding:16px 5%;justify-content:space-between}header a{color:white}a{color:inherit;font-weight:bold}main{max-width:1180px;margin:auto;padding:24px 4%}small,.tag{font:12px monospace;letter-spacing:.04em}.tag{background:#ecffad;color:black;padding:5px 9px;border-radius:5px}h1{letter-spacing:-1px;margin:18px 0 4px}h3{margin:0 0 9px}p{color:#535961;margin:6px 0 16px}button,select,input{border:1px solid #cdd1d3;background:white;padding:10px;border-radius:7px;font:inherit;color:inherit;max-width:100%}button{cursor:pointer;font-weight:bold}button:hover{border-color:black}button.on,.primary{background:#161b21;color:white}button:disabled{opacity:.45;cursor:default}section{background:white;padding:18px;border:1px solid #dedfdc;border-radius:12px;margin:14px 0}.scroll{overflow:auto;max-height:58vh}table{border-collapse:separate;border-spacing:0;width:100%;text-align:left}td,th{padding:7px;border-bottom:1px solid #eee;white-space:nowrap}th{position:sticky;top:0;background:#f6f7f4;z-index:1}td:first-child{position:sticky;left:0;background:white}td input{width:80px}input:focus{outline:2px solid #798b44}input.dirty{background:#f1ffcb}footer{position:sticky;bottom:0;padding:14px 0;background:#f6f5f1;z-index:2}.row.end{justify-content:space-between}label{display:block}.warn,#error{color:#873d00}#error{position:sticky;top:0;background:#fff1dd;z-index:5}#error:not(:empty){padding:12px}.ok{color:#286132}nav{gap:6px}@media(max-width:600px){main{padding:14px}section{padding:12px}button{padding:9px}h1{font-size:24px}nav button{font-size:13px}td input{width:62px}td,th{padding:5px}}summary{cursor:pointer;padding:10px 0}.garment{margin:10px 0}form input{max-width:190px}section h3{margin-top:12px}section .row{margin-top:10px}</style>
 <header><a href="catalog-v5.html">← TRRY　/　Master Catalog V5</a><small class=tag>STAGING · DUMMY ONLY</small></header>
 <main><div id=error role=alert></div><div id=root>Loading staging…</div></main><script src="/src/env.js"></script><script type=module>
 import * as api from './lib/supabaseClient.js'
 const el=id=>document.getElementById(id),root=el('root'),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
-let data,page=0,model='Boxtee',code='V5-101',draft={},review=false,src='Restock',msg='',busy=false,quant={},supplied=false
-const tabs=['Blank count','Produce','Website','Production Board','My Tasks'],sizes=['XS','S','M','L','XL','2XL','3XL','4XL']
+let data,page=location.hash==='#print'?5:0,model='Boxtee',code='V5-101',draft={},review=false,src='Restock',msg='',busy=false,quant={},supplied=false
+const tabs=['Blank count','Produce','Website','Production Board','My Tasks','Print Only'],sizes=['XS','S','M','L','XL','2XL','3XL','4XL']
 const opts=(xs,val)=>xs.map(x=>`<option ${x===val?'selected':''}>${esc(x)}</option>`).join('')
 const rows=()=>Object.entries(draft).map(([i,q])=>{const [model,color,size]=data.counts[i];return {model,color,size,q}})
 const total=()=>rows().reduce((s,r)=>s+Number(r.q),0)
@@ -43,7 +43,7 @@ function produce(){
  return `<h1>Produce</h1><p>Choose the exact blank for each design. Hybrid uses available rack stock first at checkout.</p><section><div class=row><select id=design>${data.products.map(x=>`<option value="${esc(x.code)}" ${x.code===code?'selected':''}>${esc(x.name)}</option>`).join('')}</select>
  <select id=fabric>${opts(['Choose blank',...models.filter(m=>code==='V5-101'?m==='Boxtee':code==='V5-105'?m!=='Boxtee':true)],d.model)}</select><select id=mode>${['Ready','Print','Hybrid'].map((m,i)=>`<option value=${m} ${d.mode===m?'selected':''}>${['Ready Stock','Print on Demand','Hybrid'][i]}</option>`).join('')}</select><button id=link>Save link</button></div></section>
  ${!d.model?'<p class=warn>Locked · Confirm and save the blank model first.</p>':`<section><div class="row end"><h3>${esc(d.model)} · James QA</h3><select id=src>${opts(['Restock','Inquiry','Customization'],src)}</select></div>
- ${custom?`<label><input type=checkbox id=supplied ${supplied?'checked':''}> Customer supplies garments</label>`:''}
+ ${custom?`<button data-page=5>Customer garments → Print Only</button>`:''}
  <div class=scroll><table><tr><th>Variant</th><th>Rack</th><th>Free blanks</th><th>Print qty</th></tr>${stock.map(r=>`<tr><td>${esc(r.label.replace('|',' / '))}</td><td>${r.finished}</td><td>${r.verified?r.plain-r.held:'Unverified'}</td><td><input type=number min=0 max=${supplied?99:Math.min(99,r.plain-r.held)} data-k="${esc(r.k)}" ${supplied||r.verified&&r.plain>r.held?'':'disabled'} placeholder="–"></td></tr>`).join('')}</table></div>
  ${src!=='Restock'?'<p><label><input type=checkbox id=art> QA quote and artwork approved</label>Test deposit % <input type=number min=70 max=100 id=dp></p>':''}
  <footer class=row>${due()}<button disabled id=create class=primary>Produce</button></footer></section>`}`
@@ -51,16 +51,45 @@ function produce(){
 const due=()=>'<label>Due <input type=date id=due required></label>'
 function web(){return `<h1>Website orders</h1><p>Test holds expire in 10 minutes. Verify dummy payment to allocate rack stock and queue only the print balance.</p><a href="https://trry-retail-store-jh86oi2em-clarkylubguban1.vercel.app" target=_blank rel=noopener>Open test store ↗</a>${data.receipts.length?due():'<section>No active checkouts.</section>'}${data.receipts.map(r=>`<section>${r.lines.map(l=>`<div>${esc(l.title)} · ${esc(l.k)} × ${l.q}</div>`).join('')}<p>Rack ${r.ready} · Print ${r.print}</p><button data-ticket="${r.id}">Confirm dummy payment</button></section>`).join('')}`}
 
+const entry=()=>`<div class="row garment"><input placeholder="Color" required maxlength=28 aria-label="Color"><input placeholder="Size" required maxlength=12 aria-label="Size" style="width:90px"><input type=number min=1 max=9999 placeholder="Qty" required aria-label="Qty" style="width:96px"><button type=button data-remove=1 aria-label="Remove line">×</button></div>`
+function intake(){return `<h1>Print Only</h1><p>Customer garments · ₱0 garment cost · No TRRY stock movement</p>
+<section><details ${data.prints.length?'':'open'}><summary><b>＋ New dummy order</b></summary>
+<form id=intake><p>Use test references only. Record the approved printing service total, including labor and consumables.</p>
+<div class=row><label>Test SO<br><input name=so required placeholder="QA-SO-001" ></label><label>Method<br><select name=method>${opts(['DTF','Embroidery','Screen print'])}</select></label>
+<label>Service total ₱<br><input name=amount type=number required min=.01 step=.01></label><label>Paid %<br><input name=dp required type=number min=70 max=100></label><label>Due<br><input type=date name=due required></label></div>
+<h4>Expected garments</h4><div id=pieces>${entry()}</div><button type=button id=addline>＋ Add size or color</button>
+<p><label><input name=approved type=checkbox required> Test quote and order confirmed</label><label><input name=art type=checkbox required> Final artwork approved</label></p>
+<button class=primary>Create receiving record</button></form></details></section>${data.prints.map(j=>card(j,false)).join('')}`}
+function card(j,phone){
+ const receiving=j.s===-1,release=j.s===3,transfer=receiving||release,tot=k=>j.rows.reduce((sum,r)=>sum+r[k],0)
+ const btn=(op,label)=>`<button class=primary data-po=${op} data-ticketid="${j.id}">${label}</button>`
+ const status=['Awaiting garments','Queued','Printing','QC','Ready for pickup','Released'][j.s+1]
+ return `<section id="job-${j.id}"><div class="row end"><small>PRINT ONLY · ${esc(j.ref)}</small><span class=tag>${j.events.at(-1).op==='po_return'?'Rework':status}</span></div>
+ <h3>${esc(j.so)} · ${esc(j.method)}</h3><p>James QA · Due ${esc(j.deadline)} ${phone?'':' · ₱'+j.amount+' · '+j.dp+'% paid'}</p>
+ <b>${tot('received')} / ${tot('q')} received　·　${tot('released')} released</b>
+ ${phone?j.rows.map(r=>`<p>${esc(r.k.replace('|',' / '))} × ${r.q}</p>`).join(''):`<div class=scroll><table><tr><th>Color / size</th>${transfer?'<th>'+ (receiving?'Receive now':'Release now')+'</th>':''}<th>Expected</th><th>Received</th><th>Printed</th><th>QC passed</th><th>Released</th></tr>${j.rows.map((r,i)=>{const left=receiving?r.q-r.received:r.passed-r.released;return `<tr><td>${esc(r.k.replace('|',' / '))}</td>${transfer?`<td>${left?`<input data-piece="${i}" aria-label="${esc(r.k)}" type=number min=0 max=${left} placeholder="0">`:'✓'}</td>`:''}<td>${r.q}</td><td>${r.received}</td><td>${r.printed}</td><td>${r.passed}</td><td>${r.released}</td></tr>`}).join('')}</table></div>`}
+ ${receiving?'<p>Printing stays locked until every size and color is received.</p>':''}
+ ${release?`<p>${j.dp<100?`<label><input type=checkbox class=settled> Test balance of ₱${(j.amount-Math.round(j.amount*j.dp)/100).toFixed(2)} settled</label>`:''}<label><input type=checkbox class=handoff> Confirm handoff of the quantities entered</label></p>`:''}
+ <div class=row>${receiving?btn('receive','Record receipt'):j.s===0?btn('start','Start print'):j.s===1?btn('submit','All printed · Send to QC'):j.s===2&&!phone?btn('approve','Pass all QC')+btn('return','Return for rework'):release?btn('release','Record release'):''}</div>
+ ${phone?'':`<details><summary>Transfer history</summary>${j.events.map(e=>`<p>${new Date(e.at).toLocaleString('en-PH',{timeZone:'Asia/Manila'})} · ${esc(e.op.slice(3))} ${Object.entries(e.delta).map(([k,q])=>esc(k)+' × '+q).join(', ')}</p>`).join('')}</details>`}</section>`
+}
+root.onsubmit=e=>{
+ e.preventDefault()
+ const f=new FormData(e.target),lines=Array.from(document.querySelectorAll('.garment'),row=>{const [c,s,q]=row.querySelectorAll('input');return {k:c.value.trim()+'|'+s.value.trim(),q:+q.value}})
+ if(!lines.length){el('error').textContent='Add at least one garment';return}
+ run({op:'po_new',ticket:crypto.randomUUID(),lines,amount:f.get('amount'),dp:f.get('dp'),due:f.get('due'),so:f.get('so').trim(),method:f.get('method'),confirmed:f.has('approved'),approved:f.has('approved'),art:f.has('art')})
+}
+
 function board(){
- const phone=page===4,jobs=data.jobs.filter(j=>!phone||j.s<3)
- return `<h1>${phone?'James · My Tasks':'Production Board'}</h1><p>James QA · Staging simulation · ${jobs.filter(j=>j.s<3).length} open</p>${!jobs.length?'<section>No open jobs.</section>':''}${jobs.sort((a,b)=>(a.s===3)-(b.s===3)).map(j=>`<section><div class="row end"><small>${esc(j.ref)} · ${esc(j.src)}</small><span class=tag>${actions[j.s]}</span></div><h3>${esc(j.name)}</h3><p>Due ${esc(j.deadline)} · ${esc(j.method)} ${j.supplied?'· Customer garments':''}</p>
+ const phone=page===4,prints=data.prints.filter(j=>!phone||j.s>=0&&j.s<=2),jobs=data.jobs.filter(j=>!phone||j.s<3)
+ return `<h1>${phone?'James · My Tasks':'Production Board'}</h1><p>James QA · Staging simulation · ${jobs.filter(j=>j.s<3).length+prints.filter(j=>j.s<4).length} open</p>${prints.map(j=>card(j,phone)).join("")}${!jobs.length&&!prints.length?'<section>No open jobs.</section>':''}${jobs.sort((a,b)=>(a.s===3)-(b.s===3)).map(j=>`<section><div class="row end"><small>${esc(j.ref)} · ${esc(j.src)}</small><span class=tag>${actions[j.s]}</span></div><h3>${esc(j.name)}</h3><p>Due ${esc(j.deadline)} · ${esc(j.method)} ${j.supplied?'· Customer garments':''}</p>
  ${j.rows.map((r,i)=>`<div class="row end"><b>${esc(data.stock.find(s=>s.k===r.k)?.title||r.k)} · ${esc(r.k.split('#').pop().replace('|',' / '))} × ${r.q}</b>${j.s===2&&!phone&&j.src==='Restock'?`<label>Damaged <input type=number min=0 max=${r.q} value=0 id="bad${j.id}-${i}"></label>`:j.s===3?`Passed ${r.out} · Damaged ${r.bad}`:''}</div>`).join('')}
  <br><div class=row>${(j.s===0?['start',...(!phone&&j.src==='Restock'?['cancel']:[])]:j.s===1?['submit']:j.s===2&&!phone?['approve','return']:[]).map(op=>`<button data-job=${j.id} data-op=${op}>${({start:'Start',submit:'Send to QC',approve:'Pass QC & update stock',return:'Return to print',cancel:'Cancel restock'})[op]}</button>`).join('')}</div></section>`).join('')}`
 }
 function draw(){
  models=[...new Set(data.counts.map(r=>r[0]))]
  quant={}
- root.innerHTML=`<nav>${tabs.map((x,i)=>`<button class="${i===page?'on':''}" data-page=${i}>${x}</button>`).join('')}<button id=retry>Refresh</button></nav><div role=status class=ok>${esc(msg)}</div>${[count,produce,web,board,board][page]()}`
+ root.innerHTML=`<nav>${tabs.map((x,i)=>`<button class="${i===page?'on':''}" data-page=${i}>${x}</button>`).join('')}<button id=retry>Refresh</button></nav><div role=status class=ok>${esc(msg)}</div>${[count,produce,web,board,board,intake][page]()}`
  if(el('sum'))tally()
 }
 root.oninput=({target:t})=>{
@@ -79,6 +108,16 @@ root.onchange=({target:t})=>{
 root.onclick=({target:t})=>{
  if(busy||t.tagName!=='BUTTON')return
  const a=t.dataset;msg='';el('error').textContent=''
+ if(t.id==='addline')return el('pieces').insertAdjacentHTML('beforeend',entry())
+ if(a.remove)return t.parentElement.remove()
+ if(a.po){
+ const j=data.prints.find(x=>x.id===a.ticketid),cardEl=el('job-'+j.id),delta={}
+ for(const field of cardEl.querySelectorAll('[data-piece]')){
+ if(!field.reportValidity())return
+ if(+field.value>0)delta[j.rows[field.dataset.piece].k]=+field.value
+ }
+ return run({op:'po_'+a.po,ticket:j.id,rev:j.rev,delta,handoff:!!cardEl.querySelector('.handoff')?.checked,settled:!!cardEl.querySelector('.settled')?.checked})
+ }
  if(t.id==='retry')return run()
  if(a.page){page=+a.page;review=false;return draw()}
  if(a.model){model=a.model;return draw()}
