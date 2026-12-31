@@ -38,7 +38,12 @@
   <script type="module">
 if(location.hostname.startsWith('adminportal-staging-')){
  function link(){
- const slot=document.querySelector('[data-dashboard="products"] .catalog-heading-actions');
+ if(['/production','/my-tasks'].includes(location.pathname)){
+ const title=document.querySelector('#root h1');
+ if(title&&!title.parentElement.querySelector('[data-qa-up5]')){
+ const launch=document.createElement('a');launch.dataset.qaUp5='true';launch.className='catalog-add-button';launch.href='/src/up5.html'+(location.pathname==='/production'?'#board':'#tasks');launch.textContent='Unified production · James QA';title.after(launch)}
+}
+const slot=document.querySelector('[data-dashboard="products"] .catalog-heading-actions');
  if(!slot||slot.querySelector('[data-v5]'))return;
  const a=document.createElement('a');a.href='/src/catalog-v5.html';a.dataset.v5='1';a.className='catalog-add-button';a.textContent='Master Catalog V5 · Test';slot.prepend(a)
  }
