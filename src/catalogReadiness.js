@@ -50,6 +50,9 @@ function install(){
  const host=make('div');host.dataset.produceCheck='';target.prepend(host);
  const ui=host.attachShadow({mode:'open'});ui.append(make('style',css));
  const open=make('button','Produce · Check stock');open.type='button';
+ if(location.hostname.startsWith('adminportal-staging-')){
+ open.textContent='Master Catalog V5 · Test stock';open.onclick=()=>location.assign('/src/catalog-v5.html');ui.append(open);return;
+ }
  const dialog=make('dialog'),head=make('header'),body=make('section'),foot=make('footer'),close=make('button','Close');
  dialog.setAttribute('aria-label','Production readiness');close.type='button';close.onclick=()=>dialog.close();
  head.append(make('h2','Production readiness'),close);
