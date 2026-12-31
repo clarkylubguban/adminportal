@@ -249,7 +249,7 @@ aside{min-width:0;display:grid;gap:16px}.layout{grid-template-columns:minmax(0,1
 <div role="alert" id=notice></div><table><thead><tr><th>Due date ↑</th><th>Bill</th><th>Amount</th><th>Status</th></tr></thead><tbody id=rows></tbody></table>
 <div class="flex line reserve" id=posRow><span>Extra POS</span><b id=posExtra></b></div><div class="flex line reserve"><span>Additional OPEX buffer</span><b id=buffer></b></div><div class="flex big" style="margin-top:14px"><b>Total budget</b><b id=total></b></div>
 <p class=note>Choose a date to sort unpaid bills. Paid bills move to the bottom. No money moves in POS.</p></section>
-<aside><section><div class=flex><h2>My Money</h2><small id=date></small></div><div class=money><div><small>Cash on hand</small><strong id=cash>—</strong></div><div><small>Monthly budget</small><strong id=budget></strong></div><div id=box><small id=caption>Available after budget</small><strong id=available></strong></div></div><details><summary>Can I Afford This?</summary><div class=check><div><p>Try a purchase outside your budget. Nothing here is saved.</p>
+<aside><section><div class=flex><h2>My Money</h2><small id=date></small></div><div class=money><div><small>Cash on hand</small><strong id=cash>—</strong></div><div><small>Monthly budget</small><strong id=budget></strong></div><div id=box><small id=caption>Available after budget</small><strong id=available></strong></div></div><div id="cashEditor" hidden></div><details><summary>Can I Afford This?</summary><div class=check><div><p>Try a purchase outside your budget. Nothing here is saved.</p>
 <div class=inputs><label>Purchase amount (₱)<input id=cost inputmode=decimal placeholder="0" autocomplete=off></label><label>Extra cash to keep (₱)<input id=keep autocomplete=off inputmode=decimal placeholder="0"></label></div>
 <div class=quick><button class=plain data-cost="10000">₱10k</button><button class=plain data-cost="25000">₱25k</button><button class=plain data-cost="50000">₱50k</button><button class=plain data-cost="75000">₱75k</button><button class=plain id=clear>Clear</button></div></div>
 <div class=result id=answer aria-live=polite><div class=flex><span id=label></span><b id=decision></b></div><strong id=balance></strong><small id=reason></small></div></div></details></section>
@@ -353,6 +353,9 @@ aside{min-width:0;display:grid;gap:16px}.layout{grid-template-columns:minmax(0,1
     put("date",cash==null?"No snapshot": "As of "+new Date(snap.as_of+"T00:00:00Z").toLocaleDateString("en-PH",{year:"numeric",month:"short",day:"numeric",timeZone:"UTC"}));
     const left=ok&&cash!=null?cents(cash)-cents(r.cash):null;
     free=left;calculate();
+    $("cashEditor").hidden=true;
+    $("box").hidden=Boolean(ok&&snap?.parts);
+    if(ok&&snap?.parts)mountCashEditor($("cashEditor"),month,api,record,saved=>{record=saved;render()});
     put("caption",left<0?"Cash shortfall":"Available after budget");
     $("box").classList.toggle("negative",left<0);
     put("available",money(left==null?null:Math.abs(left)/100));
@@ -388,7 +391,7 @@ aside{min-width:0;display:grid;gap:16px}.layout{grid-template-columns:minmax(0,1
     }
   }
   async function refresh(m){
-    if(busy||$("modal").open||!$("month"))return;
+    if(busy||root.querySelector("dialog[open]")||$("modal").open||!$("month"))return;
     lock(true);
     try{record=await read(m);if(month!==m)$("cost").value=$("keep").value="";month=m;lock(false);render();}
     catch{lock(false);$("month").value=month;put("notice","Could not refresh. Reload this page.");}
@@ -617,3 +620,50 @@ export async function overviewBudget(month) {
   return {target:plan && stats ? estimate(plan,stats) : null, margin:plan?.margin};
 }
 
+
+export async function mountCashEditor(host,month,api=request,record=null,onSaved=null){
+  record??=await api(month);
+  const snap=record?.cash_snapshot;
+  if(!host||!snap?.parts||!record.bills||snap.month!==month)return;
+  const reserve=estimate(record.plan,record.stats)?.cash;
+  if(!Number.isFinite(reserve))return;
+  const left=cents(snap.amount)-cents(reserve);
+  const box=document.createElement("div");
+  host.replaceChildren(box);host.hidden=false;
+  box.innerHTML='<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0"><div><small>After Budget · '+month.slice(0,7)+'</small><strong style="display:block;font-size:22px">'+money(left/100)+'</strong></div><button type="button">Edit</button></div><dialog aria-label="Edit after budget" style="width:min(390px,90vw);max-height:85vh;overflow:auto;padding:20px;border:none;border-radius:14px;background:white;color:#16332a"><form style="display:grid;gap:12px"><h2>Edit After Budget</h2><small>Monthly budget · '+money(reserve)+'</small><div data-rows></div><button type="button">+ Add amount</button><output aria-live="polite"></output><small>Updates your cash snapshot only. No POS transaction.</small><div role="alert"></div><div style="display:flex;gap:8px"><button type="button">Cancel</button><button type="submit">Save</button></div></form></dialog>';
+  const [open,add,cancel,save]=box.querySelectorAll("button");
+  const dialog=box.querySelector("dialog"),form=box.querySelector("form"),rows=box.querySelector("[data-rows]"),error=form.querySelector("[role=alert]");
+  const parts=()=>Array.from(rows.querySelectorAll("input"),i=>i.valueAsNumber);
+  const sum=()=>parts().reduce((a,v)=>a+cents(v),0);
+  function update(){
+    add.disabled=rows.childElementCount>=50;
+    form.querySelector("output").textContent="After Budget "+money(sum()/100)+" · Cash on hand "+money((sum()+cents(reserve))/100);
+    save.disabled=!rows.childElementCount||!form.checkValidity()||sum()+cents(reserve)>9999999900;
+  }
+  function row(amount){
+    const div=document.createElement("div");
+    div.style="display:flex;gap:8px;align-items:center;margin:6px 0";
+    div.innerHTML='<span>₱</span><input aria-label="Amount in pesos" style="min-width:0;width:100%;padding:9px;font-size:16px" type="number" required min="0" max="99999999" step=".01" inputmode="decimal"><button type="button" aria-label="Remove amount">×</button>';
+    div.querySelector("input").value=amount;
+    div.querySelector("button").onclick=()=>{div.remove();update()};
+    rows.append(div);update();
+  }
+  open.onclick=()=>{
+    rows.replaceChildren();error.textContent="";
+    snap.parts.forEach(row);
+    if(sum()!==left)error.textContent="Budget changed. Check the amounts before saving.";
+    dialog.showModal();
+  };
+  cancel.onclick=()=>dialog.close();add.onclick=()=>row("");form.oninput=update;
+  dialog.oncancel=e=>{if(form.inert)e.preventDefault()};
+  form.onsubmit=async e=>{
+    e.preventDefault();if(form.inert||save.disabled)return;
+    form.inert=true;error.textContent="Saving…";
+    try{
+      const result=await api(month,{bill_action:"cash_parts",parts:parts(),reserve,version:record.bills.version,cash_version:snap.version},record.revision);
+      if(result?.cash_snapshot?.version!==snap.version+1||cents(result.cash_snapshot.amount)!==sum()+cents(reserve))throw Error();
+      dialog.close();
+      if(onSaved)onSaved(result);else await mountCashEditor(host,month,api,result);
+    }catch{form.inert=false;error.textContent="Save unconfirmed. Reload to check the latest amounts."}
+  };
+}
