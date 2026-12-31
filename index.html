@@ -35,5 +35,14 @@
     <script type="module" src="/src/overviewWebsiteLabels.js"></script>
     <script type="module" src="/src/overviewPosLink.js"></script>
     <script type="module" src="/src/materials5a.js"></script>
-  </body>
+  <script type="module">
+if(location.hostname.startsWith('adminportal-staging-')){
+ function link(){
+ const slot=document.querySelector('[data-dashboard="products"] .catalog-heading-actions');
+ if(!slot||slot.querySelector('[data-v5]'))return;
+ const a=document.createElement('a');a.href='/src/catalog-v5.html';a.dataset.v5='1';a.className='catalog-add-button';a.textContent='Master Catalog V5 · Test';slot.prepend(a)
+ }
+ new MutationObserver(link).observe(document.getElementById('root'),{childList:true,subtree:true});link()
+}
+</script></body>
 </html>
