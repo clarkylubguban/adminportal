@@ -8,6 +8,7 @@ const context = {
   getCurrentAdminAuthSession: async () => ({ access_token: "test" }),
   getAdminInventory: async () => ({}),
   getPurchaseOrders: async () => ({}),
+  adminCapabilities: async () => ({pos:true}),
 };
 vm.runInNewContext(source.slice(source.indexOf("const MANILA_TIME_ZONE")).replaceAll("export ", ""), context);
 const [today, yesterday] = context.dayKeys(2);
@@ -54,9 +55,9 @@ context.executeSupabaseRpcWithAuth = async (name, args, token) => {
     {d:yesterday, qty:3, amount:75}, {d:today, qty:1, amount:12},
     {d:"2001-01-01", amount:1000},
   ];
-  assert.equal(name,"admin_collections_v1");
+  assert.equal(name,"sales_reconciliation_v2");
   assert.equal(args.p_end,today);
-  return [{d:today,amount:45,deposits:10}];
+  return context.dayKeys(30).map(d=>({d,amount:d===today?45:0,deposits:d===today?10:0}));
 };
 const combined = await context.getAdminOverviewSnapshot();
 const weekly = combined.sales.periods["7D"];
@@ -74,9 +75,10 @@ assert.equal(fallback.sales.periods["7D"].total, null);
 assert.equal(fallback.sales.periods["7D"].historyOK, false);
 assert.equal(fallback.sales.weekTotal, 18494);
 console.log("Grouped history, deposits and access fallback passed");
-const receipt=(id,total,cost)=>({id,total,status:"COMPLETED",sale_lines:[{quantity:2,product_variants:{unit_cost:cost}}]});
-const profit=context.posProfit([receipt(1,500,100),receipt(2,200,0),{status:"VOIDED",total:500}],
-  [{sale_id:1,amount:100},{sale_id:2,amount:10}]);
+const receipt=(id,total,cost)=>({id,total,status:"COMPLETED",sale_lines:[{quantity:2,line_total:total,product_name_snapshot:"Synthetic",product_variants:{unit_cost:cost}}]});
+const receipts=[receipt(1,500,100),receipt(2,200,0)];
+const refund=(i,amount)=>({sale_id:i+1,amount,sale_returns:{sale_return_lines:[{line_refund_total:amount,sale_lines:receipts[i].sale_lines[0]}]}});
+const profit=context.posProfit([...receipts,{status:"VOIDED",total:500}],[refund(0,100),refund(1,10)]);
 assert.equal(profit.net,400);
 assert.equal(profit.cost,200);
 assert.equal(profit.margin,50);
@@ -101,3 +103,4 @@ assert.equal(combinedRetail.omitted,220);
 assert.equal(context.retailProfit(profit,null,[]).total,null);
 assert.equal(context.retailProfit(profit,[imported("A",1,30)],null).total,620);
 console.log("Historical retail coverage, ambiguity and fallback passed");
+
